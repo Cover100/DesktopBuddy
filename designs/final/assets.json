@@ -1,0 +1,572 @@
+{
+  "canvas": [
+    240,
+    320
+  ],
+  "format": "RGB565",
+  "character": "peek",
+  "wake_word": {
+    "default": "Hi, ESP",
+    "configurable": true,
+    "confirmed_by_user": false
+  },
+  "timing": {
+    "idle_to_dim_ms": 60000,
+    "backlight_off_on_battery_ms": 600000,
+    "backlight_off_note": "est.",
+    "mute_long_press_ms": 1000,
+    "low_battery_percent": 15,
+    "shutdown_lbo_volts": 3.2
+  },
+  "palette": [
+    {
+      "index": 0,
+      "name": "VOID",
+      "source_hex": "#0B0E12",
+      "rgb": [
+        8,
+        12,
+        16
+      ],
+      "rgb565": "0x0862"
+    },
+    {
+      "index": 1,
+      "name": "SLATE",
+      "source_hex": "#24303A",
+      "rgb": [
+        33,
+        48,
+        57
+      ],
+      "rgb565": "0x2187"
+    },
+    {
+      "index": 2,
+      "name": "CREAM",
+      "source_hex": "#E8E4D8",
+      "rgb": [
+        239,
+        231,
+        222
+      ],
+      "rgb565": "0xEF3B"
+    },
+    {
+      "index": 3,
+      "name": "AMBER",
+      "source_hex": "#F0B43A",
+      "rgb": [
+        247,
+        182,
+        57
+      ],
+      "rgb565": "0xF5A7"
+    },
+    {
+      "index": 4,
+      "name": "TEAL",
+      "source_hex": "#3CB8A4",
+      "rgb": [
+        57,
+        186,
+        165
+      ],
+      "rgb565": "0x3DD4"
+    },
+    {
+      "index": 5,
+      "name": "ROSE",
+      "source_hex": "#E07870",
+      "rgb": [
+        231,
+        121,
+        115
+      ],
+      "rgb565": "0xE3CE"
+    },
+    {
+      "index": 6,
+      "name": "MIST",
+      "source_hex": "#8A96A0",
+      "rgb": [
+        140,
+        150,
+        165
+      ],
+      "rgb565": "0x8CB4"
+    },
+    {
+      "index": 7,
+      "name": "CRIMSON",
+      "source_hex": "#E04040",
+      "rgb": [
+        231,
+        65,
+        66
+      ],
+      "rgb565": "0xE208"
+    }
+  ],
+  "states": {
+    "idle": {
+      "frames": [
+        "idle-1",
+        "idle-2",
+        "idle-3",
+        "idle-4"
+      ],
+      "sequence": [
+        "idle-1",
+        "idle-2",
+        "idle-3",
+        "idle-2",
+        "idle-1"
+      ],
+      "timing_ms": [
+        3000,
+        60,
+        70,
+        60,
+        3000
+      ],
+      "glance": {
+        "frame": "idle-4",
+        "timing_ms": 1200,
+        "every_n_cycles": 3
+      },
+      "loop": true,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "wake": {
+      "frames": [
+        "wake-1",
+        "wake-2",
+        "wake-3"
+      ],
+      "timing_ms": [
+        80,
+        120,
+        100
+      ],
+      "loop": false,
+      "next": "listening",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "listening": {
+      "frames": [
+        "listening-1",
+        "listening-2",
+        "listening-3"
+      ],
+      "timing_ms": [
+        280,
+        280,
+        280
+      ],
+      "loop": true,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "thinking": {
+      "frames": [
+        "thinking-1",
+        "thinking-2",
+        "thinking-3",
+        "thinking-4"
+      ],
+      "timing_ms": [
+        300,
+        300,
+        300,
+        300
+      ],
+      "loop": true,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "speaking": {
+      "frames": [
+        "speaking-1",
+        "speaking-2",
+        "speaking-3"
+      ],
+      "timing_ms": [
+        140,
+        140,
+        140
+      ],
+      "loop": true,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "happy": {
+      "frames": [
+        "happy-1",
+        "happy-2"
+      ],
+      "timing_ms": [
+        180,
+        800
+      ],
+      "loop": false,
+      "next": "idle",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "sleepy": {
+      "frames": [
+        "sleepy-1",
+        "sleepy-2",
+        "sleepy-3"
+      ],
+      "timing_ms": [
+        1400,
+        1400,
+        1400
+      ],
+      "loop": true,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "error": {
+      "frames": [
+        "error-1",
+        "error-2"
+      ],
+      "timing_ms": [
+        500,
+        500
+      ],
+      "loop": true,
+      "size": [
+        240,
+        320
+      ],
+      "note": "error-1/2 pulse the E1 template; use error-E1..error-E6 for the Sage v1 codes",
+      "codes": [
+        "error-E1",
+        "error-E2",
+        "error-E3",
+        "error-E4",
+        "error-E5",
+        "error-E6"
+      ]
+    },
+    "charging": {
+      "frames": [
+        "charging-1"
+      ],
+      "timing_ms": [
+        0
+      ],
+      "loop": false,
+      "size": [
+        240,
+        320
+      ]
+    },
+    "low-battery": {
+      "frames": [
+        "low-battery-1"
+      ],
+      "timing_ms": [
+        0
+      ],
+      "loop": false,
+      "size": [
+        240,
+        320
+      ]
+    }
+  },
+  "errors": [
+    {
+      "code": "E1",
+      "tag": "MIC",
+      "line": "Can't hear: mic not found",
+      "hint": "Check the I2S mic"
+    },
+    {
+      "code": "E2",
+      "tag": "SPK",
+      "line": "Can't speak: speaker problem",
+      "hint": "Check the amp"
+    },
+    {
+      "code": "E3",
+      "tag": "WIFI",
+      "line": "No Wi-Fi",
+      "hint": "Check the network"
+    },
+    {
+      "code": "E4",
+      "tag": "SERVER",
+      "line": "Can't reach my brain",
+      "hint": "Voice server offline"
+    },
+    {
+      "code": "E5",
+      "tag": "BATT",
+      "line": "Battery problem",
+      "hint": "Charge or check the 1000C"
+    },
+    {
+      "code": "E6",
+      "tag": "WAKE",
+      "line": "Wake word didn't load",
+      "hint": "Reflash the wake model"
+    }
+  ],
+  "ui": {
+    "time": {
+      "file": "ui/time.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "time-muted": {
+      "file": "ui/time-muted.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "weather": {
+      "file": "ui/weather.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "timer-running": {
+      "file": "ui/timer-running.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "timer-done": {
+      "file": "ui/timer-done.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "charging": {
+      "file": "ui/charging.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "low-battery": {
+      "file": "ui/low-battery.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "sleep": {
+      "file": "ui/sleep.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "shutdown": {
+      "file": "ui/shutdown.png",
+      "size": [
+        240,
+        320
+      ]
+    },
+    "icon-sun": {
+      "file": "ui/icon-sun.png",
+      "size": [
+        64,
+        64
+      ]
+    },
+    "icon-cloud": {
+      "file": "ui/icon-cloud.png",
+      "size": [
+        64,
+        64
+      ]
+    },
+    "icon-rain": {
+      "file": "ui/icon-rain.png",
+      "size": [
+        64,
+        64
+      ]
+    },
+    "icon-storm": {
+      "file": "ui/icon-storm.png",
+      "size": [
+        64,
+        64
+      ]
+    }
+  },
+  "transitions": [
+    {
+      "from": "idle",
+      "to": "wake",
+      "on": "wake-word (default 'Hi, ESP', configurable, unconfirmed)"
+    },
+    {
+      "from": "idle",
+      "to": "listening",
+      "on": "short press (talk; skips wake word)"
+    },
+    {
+      "from": "sleepy",
+      "to": "listening",
+      "on": "short press (talk; skips wake word)"
+    },
+    {
+      "from": "sleep",
+      "to": "listening",
+      "on": "short press (talk; skips wake word)"
+    },
+    {
+      "from": "listening",
+      "to": "idle",
+      "on": "short press (cancel)"
+    },
+    {
+      "from": "thinking",
+      "to": "idle",
+      "on": "short press (cancel)"
+    },
+    {
+      "from": "speaking",
+      "to": "idle",
+      "on": "short press (cancel)"
+    },
+    {
+      "from": "any",
+      "to": "muted",
+      "on": "long press ~1 s (toggle mic); Rose slash in the status strip"
+    },
+    {
+      "from": "muted",
+      "to": "unmuted",
+      "on": "long press ~1 s (toggle mic)"
+    },
+    {
+      "from": "wake",
+      "to": "listening",
+      "on": "one-shot end (~300 ms)"
+    },
+    {
+      "from": "listening",
+      "to": "thinking",
+      "on": "utterance end"
+    },
+    {
+      "from": "thinking",
+      "to": "speaking",
+      "on": "response ready"
+    },
+    {
+      "from": "speaking",
+      "to": "idle",
+      "on": "TTS end"
+    },
+    {
+      "from": "speaking",
+      "to": "happy",
+      "on": "positive / timer done"
+    },
+    {
+      "from": "happy",
+      "to": "idle",
+      "on": "one-shot end (~1 s)"
+    },
+    {
+      "from": "idle",
+      "to": "sleep",
+      "on": "idle 60 s \u2014 dim clock UI"
+    },
+    {
+      "from": "idle",
+      "to": "sleepy",
+      "on": "optional lead-in face before the dim clock"
+    },
+    {
+      "from": "sleepy",
+      "to": "sleep",
+      "on": "switch to dim clock UI"
+    },
+    {
+      "from": "sleep",
+      "to": "backlight-off",
+      "on": "10 min on battery (est.); wake word still armed unless muted"
+    },
+    {
+      "from": "sleepy",
+      "to": "wake",
+      "on": "wake-word"
+    },
+    {
+      "from": "sleep",
+      "to": "wake",
+      "on": "wake-word or USB"
+    },
+    {
+      "from": "backlight-off",
+      "to": "wake",
+      "on": "wake-word, short press or USB"
+    },
+    {
+      "from": "any",
+      "to": "error",
+      "on": "fault (E1-E6)"
+    },
+    {
+      "from": "error",
+      "to": "idle",
+      "on": "short press / retry"
+    },
+    {
+      "from": "any",
+      "to": "charging",
+      "on": "USB connected (charging UI)"
+    },
+    {
+      "from": "any",
+      "to": "low-battery",
+      "on": "battery <= 15%"
+    },
+    {
+      "from": "low-battery",
+      "to": "shutdown",
+      "on": "PowerBoost LBO at 3.2 V"
+    },
+    {
+      "from": "charging",
+      "to": "idle",
+      "on": "unplug, battery ok"
+    }
+  ]
+}
