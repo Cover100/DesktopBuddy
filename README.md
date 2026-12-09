@@ -38,6 +38,7 @@ xiao/                     XIAO ESP32-S3 Plus build
     buddy_bringup.ino     bring-up sketch: blinking eyes, startup beeps, mic level
   buddy_eyes/             C++ port of the Pico round eyes (6 moods, button = next mood)
   jelly_eyes/             chosen eye design: wobbly jelly blobs, 7 moods (jelly_eyes.ino + jelly_core.h)
+  buddy_listen/           jelly eyes + offline wake word ("Hi ESP") + voice commands via ESP-SR (see its README for Tools settings + model install)
 designs/                  design spec, face/UI art, enclosure concepts
   eye-concepts/           5 eye-style proofs of concept (mood sheets, GIFs, overview);
                           src/ = the Python generators + jelly_host_test (checks the C++ against the renders)
