@@ -36,7 +36,11 @@ xiao/                     XIAO ESP32-S3 Plus build
   PINMAP.md               breadboard pin map (standard pins only)
   buddy_bringup/
     buddy_bringup.ino     bring-up sketch: blinking eyes, startup beeps, mic level
+  buddy_eyes/             C++ port of the Pico round eyes (6 moods, button = next mood)
+  jelly_eyes/             chosen eye design: wobbly jelly blobs, 7 moods (jelly_eyes.ino + jelly_core.h)
 designs/                  design spec, face/UI art, enclosure concepts
+  eye-concepts/           5 eye-style proofs of concept (mood sheets, GIFs, overview);
+                          src/ = the Python generators + jelly_host_test (checks the C++ against the renders)
   design.md               early design spec
   generate_designs.py     script that generated the face/UI art
   final/, states/, ui/, styles/, enclosure/
