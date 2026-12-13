@@ -266,7 +266,7 @@ function vCharts(){
   h+='<div class="card sec"><h2>Exercise progression</h2><select class="in" style="margin:10px 0 8px" data-c="rpex" aria-label="Exercise">'+exList.map(k=>'<option value="'+esc(k)+'"'+(k===ex?' selected':'')+'>'+esc(CAT[k][0])+'</option>').join('')+'</select>'+
     (mDefs.length===2?'<div class="seg" style="margin-bottom:6px">'+mDefs.map(([k,l])=>'<button data-a="rpexm" data-ex="'+esc(ex)+'" data-v="'+k+'" aria-pressed="'+(m===k)+'">'+l+'</button>').join('')+'</div>':
      mDefs.length>2?'<div class="chips" style="margin-bottom:6px">'+mDefs.map(([k,l])=>'<button class="chip" data-a="rpexm" data-ex="'+esc(ex)+'" data-v="'+k+'" aria-pressed="'+(m===k)+'">'+l+'</button>').join('')+'</div>':'')+
-    chart({cid:'ex',kind:'line',pts:exPts,hl,pr:prPt,int:m!=='maxw',empty:'No '+CAT[ex][0]+' entries in this range yet',a:CAT[ex][0]+' progression, best '+pbTxt(ex)})+
+    chart({cid:'ex',kind:'line',pts:exPts,hl,pr:prPt,int:m!=='maxw',empty:'No '+CAT[ex][0]+' entries in this range yet',a:CAT[ex][0]+' progression'+(prPt?', best '+prPt.vf:'')})+
     '<div class="row sm" style="margin-top:8px"><span class="pill">'+ic('i-star',14)+' PB '+pbTxt(ex)+'</span><span class="mut">Last '+lastTxt(ex)+'</span></div></div>';
 
   // 4.3 Cardio History

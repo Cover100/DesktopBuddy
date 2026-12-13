@@ -318,6 +318,7 @@ def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
             {"ex": "pullup", "sets": [{"reps": 5, "completed": True}, {"reps": 5, "completed": True}]},
             {"ex": "db_bench_flat", "sets": [{"reps": 10, "weight_kg": 15, "completed": True}]},
             {"ex": "custom_old_ex", "sets": [{"reps": 12, "completed": True}]},
+            {"ex": "mystery_lift", "sets": [{"reps": 5, "weight_kg": 20, "completed": True}]},
         ],
     }).encode())
     store.append_log_line("2026-09", json.dumps({
@@ -351,6 +352,11 @@ def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
             "t": "cardio", "id": f"202612{day}-cardio", "date": f"2026-12-{day}", "session": "cardio",
             "mode": "intervals", "duration_min": 25, "speed_kmh": 8.0, "incline_pct": 1, "distance_km": 3.4,
         }).encode())
+    store.append_log_line("2026-12", json.dumps({
+        "t": "session", "id": "20261205-mystery", "date": "2026-12-05", "day": "sat",
+        "session": "strength_a", "duration_min": 20,
+        "ex": [{"ex": "mystery_lift", "sets": [{"reps": 5, "weight_kg": 20, "completed": True}]}],
+    }).encode())
     store.append_log_line("2026-12", json.dumps({
         "t": "body", "id": "20261212-body", "date": "2026-12-12",
         "weight_kg": 71.7, "body_fat_pct": 18.3, "lean_mass_kg": 58.6,
@@ -496,6 +502,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (octBtn2.getAttribute('aria-expanded') !== 'true') return 'aria-expanded-not-true';
       if (window.__XSS_NOTE) return 'xss-note-executed';
       if (!document.body.innerText.includes('custom_old_ex')) return 'unknown-ex-missing';
+      if (!document.body.innerText.includes('mystery_lift')) return 'weighted-unknown-ex-missing';
       if (!document.body.innerText.includes('<img src=x')) return 'escaped-note-missing';
 
       // Filter by Cardio hides exercise dropdown

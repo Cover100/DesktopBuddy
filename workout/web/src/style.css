@@ -120,7 +120,7 @@ pre{background:var(--soft);border-radius:12px;padding:10px;font-size:11px;overfl
 .bm{padding:12px}.bm b{display:block;font-size:22px;font-weight:800;margin-top:8px}.bm small{color:var(--mut);font-size:12px;display:block}
 .bm .d{font-size:12px;font-weight:800;color:#0B6E9E}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0 6px}.meter i{display:block;height:100%;background:var(--blue)}
-.big{display:flex;gap:6px}.big>div{flex:1;background:var(--soft);border-radius:16px;padding:10px 12px}.big b{display:block;font-size:22px;font-weight:800}.big small{color:var(--mut);font-size:12px;font-weight:600}
+.big{display:flex;gap:6px}.big>div{flex:1;min-width:0;background:var(--soft);border-radius:16px;padding:10px 12px}.big b{display:block;font-size:22px;font-weight:800;overflow-wrap:anywhere}.big small{color:var(--mut);font-size:12px;font-weight:600}
 svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 /* overlays */
 .ov{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:20}

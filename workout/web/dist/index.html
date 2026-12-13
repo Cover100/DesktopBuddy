@@ -120,7 +120,7 @@ pre{background:var(--soft);border-radius:12px;padding:10px;font-size:11px;overfl
 .bm{padding:12px}.bm b{display:block;font-size:22px;font-weight:800;margin-top:8px}.bm small{color:var(--mut);font-size:12px;display:block}
 .bm .d{font-size:12px;font-weight:800;color:#0B6E9E}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0 6px}.meter i{display:block;height:100%;background:var(--blue)}
-.big{display:flex;gap:6px}.big>div{flex:1;background:var(--soft);border-radius:16px;padding:10px 12px}.big b{display:block;font-size:22px;font-weight:800}.big small{color:var(--mut);font-size:12px;font-weight:600}
+.big{display:flex;gap:6px}.big>div{flex:1;min-width:0;background:var(--soft);border-radius:16px;padding:10px 12px}.big b{display:block;font-size:22px;font-weight:800;overflow-wrap:anywhere}.big small{color:var(--mut);font-size:12px;font-weight:600}
 svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 /* overlays */
 .ov{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:20}
@@ -367,7 +367,7 @@ function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].
  return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
  warmup:{status:stat(w.warmup,wl),items:wl.filter(i=>w.warmup[i])},cooldown:{status:stat(w.cooldown,cl),items:cl.filter(i=>w.cooldown[i])},ex}}
 const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
-const volume=l=>l.ex.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+(s.weight_kg?s.reps*s.weight_kg*(CAT[e.ex][2]==='hand'?2:1):0),0),0);
+const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>{const c=CAT[e.ex],mul=c&&c[2]==='hand'?2:1;return a+(Array.isArray(e.sets)?e.sets.reduce((b,s)=>{const w=Number(s&&s.weight_kg),r=Number(s&&s.reps);return b+(Number.isFinite(w)&&w>0&&Number.isFinite(r)&&r>0?r*w*mul:0)},0):0)},0):0;
 // draft in localStorage on every state change (architecture §11)
 function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
 let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
@@ -705,7 +705,7 @@ function vCharts(){
   h+='<div class="card sec"><h2>Exercise progression</h2><select class="in" style="margin:10px 0 8px" data-c="rpex" aria-label="Exercise">'+exList.map(k=>'<option value="'+esc(k)+'"'+(k===ex?' selected':'')+'>'+esc(CAT[k][0])+'</option>').join('')+'</select>'+
     (mDefs.length===2?'<div class="seg" style="margin-bottom:6px">'+mDefs.map(([k,l])=>'<button data-a="rpexm" data-ex="'+esc(ex)+'" data-v="'+k+'" aria-pressed="'+(m===k)+'">'+l+'</button>').join('')+'</div>':
      mDefs.length>2?'<div class="chips" style="margin-bottom:6px">'+mDefs.map(([k,l])=>'<button class="chip" data-a="rpexm" data-ex="'+esc(ex)+'" data-v="'+k+'" aria-pressed="'+(m===k)+'">'+l+'</button>').join('')+'</div>':'')+
-    chart({cid:'ex',kind:'line',pts:exPts,hl,pr:prPt,int:m!=='maxw',empty:'No '+CAT[ex][0]+' entries in this range yet',a:CAT[ex][0]+' progression, best '+pbTxt(ex)})+
+    chart({cid:'ex',kind:'line',pts:exPts,hl,pr:prPt,int:m!=='maxw',empty:'No '+CAT[ex][0]+' entries in this range yet',a:CAT[ex][0]+' progression'+(prPt?', best '+prPt.vf:'')})+
     '<div class="row sm" style="margin-top:8px"><span class="pill">'+ic('i-star',14)+' PB '+pbTxt(ex)+'</span><span class="mut">Last '+lastTxt(ex)+'</span></div></div>';
 
   // 4.3 Cardio History
