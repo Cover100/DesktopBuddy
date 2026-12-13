@@ -46,6 +46,8 @@ int main(void) {
   CHECK(hudParseEvent("{\"event\":\"workout_start\"}", &ev) && ev.type == HUD_EV_WORKOUT_START);
   CHECK(hudParseEvent("{\"event\":\"nudge_dismiss\"}", &ev) && ev.type == HUD_EV_NUDGE_DISMISS);
   CHECK(!hudParseEvent("{\"event\":\"explode\"}", &ev));
+  CHECK(!hudParseEvent("{\"event\":\"\"}", &ev));                 /* Hale S1: empty name, no OOB read */
+  CHECK(!hudParseEvent("{\"event\":\"\",\"s\":5}", &ev));
   CHECK(!hudParseEvent("{\"event\":\"workout_started_x\"}", &ev));
   CHECK(!hudParseEvent("{\"event\":42}", &ev));
   CHECK(!hudParseEvent("{}", &ev));
@@ -76,6 +78,20 @@ int main(void) {
   CHECK(!hudApplySettings("{\"day_names\":\"Upper A\"}", &s, 20261214));
   CHECK(!hudApplySettings("{\"day_names\":[1,2,3,4,5,6,7]}", &s, 20261214));
   CHECK(strcmp(s.names[0], "A'B") == 0);   /* rejected PUTs change nothing */
+  CHECK(hudApplySettings("{\"day_names\":[\"Caf\xc3\xa9\",\"\\\\x\",\"b\",\"c\",\"d\",\"e\",\"f\"]}", &s, 20261214));
+  CHECK(strcmp(s.names[0], "Caf??") == 0 && strcmp(s.names[1], "'x") == 0);   /* raw UTF-8 bytes -> '?', backslash -> ' */
+  CHECK(!hudApplySettings("{\"day_names\":[\"\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"]}", &s, 20261214)); /* 18 bytes */
+  CHECK(!hudApplySettings("{\"day_names\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"}", &s, 20261214));   /* missing ] */
+  CHECK(!hudApplySettings("{\"day_names\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"unterminated]}", &s, 20261214));
+  /* index mapping: Mon..Sun names vs wday 0 = Sunday */
+  CHECK(hudDayNameIndex(1) == 0 && hudDayNameIndex(0) == 6 && hudDayNameIndex(6) == 5);
+  /* Hale S3: only a line dated today counts; a future-dated line can't silence the nudge */
+  CHECK(hudLoggedTodayUpdate(0, 20261214, 20261214) == 20261214);
+  CHECK(hudLoggedTodayUpdate(0, 20991231, 20261214) == 0);
+  CHECK(hudLoggedTodayUpdate(20261213, 20261201, 20261214) == 20261213);
+  CHECK(hudLoggedTodayUpdate(0, 20261214, 0) == 0);   /* clock not synced */
+  { HudNudgeIn in2; memset(&in2, 0, sizeof(in2)); in2.enabled = 1; in2.timeOk = 1; in2.minutes = 17 * 60; in2.wday = 1; in2.todayYmd = 20261214; in2.days = 0x7F; in2.idle = 1;
+    in2.lastWorkoutYmd = hudLoggedTodayUpdate(0, 20991231, 20261214); CHECK(hudNudgeDue(&in2) == 1); }
 
   /* --- PR before a rest (Wren decision 4): overlay waits for the PR cheer, clock does not drift --- */
   CHECK(hudRestOverlayDeferred(1, 0, 2) == 1);   /* PR cheer playing: rest waits */

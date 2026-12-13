@@ -321,9 +321,13 @@ def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) 
         return False
     names = known.get("day_names")
     if names is not None:
-        if not isinstance(names, list) or len(names) != 7 or not all(isinstance(n, str) and len(n) <= 16 for n in names):
+        if not isinstance(names, list) or len(names) != 7 or not all(isinstance(n, str) for n in names):
             return False
-        known["day_names"] = ["".join("'" if c in '"\\|' else (c if 32 <= ord(c) <= 126 else "?") for c in n) for n in names]
+        # firmware semantics: limit and sanitise per UTF-8 byte (raw bytes > 126 become '?')
+        raw = [n.encode("utf-8") for n in names]
+        if any(len(b) > 16 for b in raw):
+            return False
+        known["day_names"] = ["".join("'" if c in '"\\|' else (c if 32 <= ord(c) <= 126 else "?") for c in b.decode("latin-1")) for b in raw]
     if known.get("quiet_today") is True and not today_ymd:
         return False
     for k in ("rest", "cheer", "nudge", "days", "day_names"):

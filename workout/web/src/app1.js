@@ -82,7 +82,8 @@ const api={
   },
   async loadBuddy(){
     try{const r=await api.raw('GET','/api/buddy');if(!r.ok)throw 0;S.bd=await r.json();
-     const m=trainMask(),dn=dayNames(),p={};if(S.bd.days!==m)p.days=m;if(JSON.stringify(S.bd.day_names||[])!==JSON.stringify(dn))p.day_names=dn;if(Object.keys(p).length)api.putBuddy(p).catch(()=>{})}catch(e){S.bd=null}
+     // Hale S4: only sync days/day_names from a plan that actually came from the device
+     if(DB.planLoaded){const m=trainMask(),dn=dayNames(),p={};if(S.bd.days!==m)p.days=m;if(JSON.stringify(S.bd.day_names||[])!==JSON.stringify(dn))p.day_names=dn;if(Object.keys(p).length)api.putBuddy(p).catch(()=>{})}}catch(e){S.bd=null}
     if(S.screen==='backup')render();
   },
   async putBuddy(patch){
@@ -101,7 +102,7 @@ const api={
       const stR=await api.raw('GET','/api/status');
       if(stR.ok){S.status=await stR.json();S.online=true;if(!S.status.time_ok){api.raw('POST','/api/time',JSON.stringify({epoch_ms:clk()}),{'Content-Type':'application/json'}).catch(()=>{})}}
       const pR=await api.raw('GET','/api/plan');
-      if(pR.ok){const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
+      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
       const mR=await api.raw('GET','/api/meta');
       if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
       const lR=await api.raw('GET','/api/log');
@@ -184,12 +185,14 @@ function startWorkout(){const day=DB.plan.days[S.day]||PLAN.days[S.day],exs=day.
 const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
 // New best vs logged history (first PR per exercise per workout only; no PR without history)
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=Number(r.weight_kg)||0;if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
+// rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
+const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
 function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
- if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
-function nextStep(){const w=S.wo;if(S.screen==='rest')api.buddy({event:'rest_end'});beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+ if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
+function nextStep(){const w=S.wo;hudRestEnd();beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
 const blockItems=(w,b)=>b==='warmup'?DB.plan.blocks.warmup.concat(primer(w.type)):DB.plan.blocks.cooldown;
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);

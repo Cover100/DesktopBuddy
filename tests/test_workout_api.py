@@ -317,3 +317,15 @@ def test_buddy_settings_day_names(buddy):
     for bad in (names[:6], names + ["x"], ["12345678901234567"] + names[1:], "Upper A", [1, 2, 3, 4, 5, 6, 7]):
         assert _bj(url, "PUT", {"day_names": bad})[0] == 400, bad
     assert json.loads(_bj(url, "GET", None)[2])["day_names"][0] == "A'B"
+
+
+def test_buddy_day_names_bytes_cap_and_mapping(buddy):
+    """Hale re-check: body cap, byte length, quotes, non-ASCII, Mon..Sun order (mirrors hudParseDayNames)."""
+    _, url = buddy
+    code, _, body = _bj(url, "PUT", {"day_names": ["Café", "é" * 8, 'q"q', "back\\s", "pipe|", "Sat name", "Sun name"]})
+    assert code == 200
+    dn = json.loads(body)["day_names"]
+    assert dn == ["Caf??", "?" * 16, "q'q", "back's", "pipe'", "Sat name", "Sun name"]   # index 0 = Monday
+    assert _bj(url, "PUT", {"day_names": ["é" * 9] + [""] * 6})[0] == 400                 # 18 UTF-8 bytes
+    big = json.dumps({"day_names": ["a"] * 7, "pad": "x" * 600}).encode()
+    assert _bj(url, "PUT", None, raw=big)[0] == 413                                       # PUT body cap 512

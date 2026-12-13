@@ -410,7 +410,7 @@ static void hudNudgeDraw(int wday) {
   nudgeClosed = false;
   nudgeBlinkAt = millis() + 5000u;
   HudSettings cfg = hudCfgSnapshot();
-  const char *nm = cfg.names[(wday + 6) % 7];   // day_names are Mon..Sun; wday 0 = Sunday
+  const char *nm = cfg.names[hudDayNameIndex(wday)];
   hudText("Workout time?", 160, 142, 4, C_CREAM);
   char b[32];
   snprintf(b, sizeof(b), "%s \xFA ~30 min", nm[0] ? nm : DAYS[wday % 7]);
@@ -549,7 +549,7 @@ static void hudScanTodayLog(int32_t ymd) {
     while (f && f.available()) {
       size_t n = f.readBytesUntil('\n', line, sizeof(line) - 1);
       line[n] = '\0';
-      if (hudWorkoutYmdFromLine(line) == ymd) { if (ymd > g_last_workout_ymd) g_last_workout_ymd = ymd; break; }
+      if (hudWorkoutYmdFromLine(line) == ymd) { g_last_workout_ymd = hudLoggedTodayUpdate(g_last_workout_ymd, ymd, ymd); break; }
     }
     if (f) f.close();
   }

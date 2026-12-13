@@ -74,7 +74,9 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
   const char *p = hudFindValue(body, "\"event\"");
   char name[16];
   if (!p || !hudCopyText(p, name, sizeof(name) - 1)) return 0;
-  if (name[strlen(name) - 1] == '.' && strlen(name) == sizeof(name) - 1) return 0;   // too long
+  size_t nl = strlen(name);
+  if (nl == 0) return 0;                                           // {"event":""} (Hale S1)
+  if (nl == sizeof(name) - 1 && name[nl - 1] == '.') return 0;     // too long
   memset(out, 0, sizeof(*out));
   if (strcmp(name, "rest_end") == 0) out->type = HUD_EV_REST_END;
   else if (strcmp(name, "set_done") == 0) out->type = HUD_EV_SET_DONE;
@@ -243,6 +245,15 @@ static inline int hudNudgeDue(const HudNudgeIn *in) {
   if ((mask >> k) & 1) return -1;
   return k;
 }
+
+// Hale S3: remember a workout only when it is dated today, so one future-dated line can't silence
+// the nudge forever. Returns the new "workout logged on" date.
+static inline int32_t hudLoggedTodayUpdate(int32_t cur, int32_t lineYmd, int32_t todayYmd) {
+  return (todayYmd > 0 && lineYmd == todayYmd) ? todayYmd : cur;
+}
+
+// day_names are Mon..Sun; HudLocal.wday is 0 = Sunday.
+static inline int hudDayNameIndex(int wday) { return ((wday % 7) + 6) % 7; }
 
 // For one NDJSON log line: YYYYMMDD of a strength/baseline session or cardio entry, else 0.
 static inline int32_t hudWorkoutYmdFromLine(const char *line) {

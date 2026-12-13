@@ -586,8 +586,7 @@ static esp_err_t hLogMonthPost(httpd_req_t *req) {
   bool ok = storeAppendLogLine(mo, body, len);
   xSemaphoreGive(g_fs_mutex);
   if (ok) {   // Slice 4: a logged workout silences today's nudge (plain int store, read by loop())
-    int32_t ymd = hudWorkoutYmdFromLine((const char *)body);
-    if (ymd > g_last_workout_ymd) g_last_workout_ymd = ymd;
+    g_last_workout_ymd = hudLoggedTodayUpdate(g_last_workout_ymd, hudWorkoutYmdFromLine((const char *)body), hudTodayYmd());
   }
   free(body);
   if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"append_failed\"}");

@@ -663,7 +663,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.toast && /listening|Offline/.test(S.toast.m)) return 'hud-failure-toasted';
       if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
-      A.mdiscard();
+      // Hale S2: the final set never sends rest_start (phone shows "Last set done", LCD must not show GO!)
+      S.wo.si = S.wo.steps.length - 1; S.screen = 'active';
+      A.done(); await idle();
+      if (S.screen !== 'rest') return 'last-set-screen-' + S.screen;
+      A.mdiscard(); await idle();
+      // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
+      await T.api.putBuddy({ day_names: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] });
+      const puts = [];
+      window.fetch = (u, o) => {
+        if (String(u).includes('/api/plan') && (!o || !o.method || o.method === 'GET')) return Promise.resolve(new Response('{"err":"x"}', { status: 500 }));
+        if (String(u).includes('/api/buddy') && o && o.method === 'PUT') puts.push(o.body);
+        return realFetch(u, o);
+      };
+      T.DB.planLoaded = false;
+      await T.api.loadAll(); await wait(200);
+      window.fetch = realFetch;
+      if (puts.length) return 'synced-built-in-plan-after-plan-failure';
+      if (!T.S.bd || T.S.bd.day_names[0] !== 'x') return 'device-names-overwritten';
+      await T.api.loadAll(); await wait(200);   // plan OK again -> names restored from the device plan
+      if (T.S.bd.day_names[0] !== 'Upper A') return 'no-sync-after-plan-load';
       return 'ok';
     })()`);
     if (flow !== 'ok') throw new Error('Slice 4 SPA flow failed: ' + flow);
@@ -723,7 +742,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end"], ev
+        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"], ev
+        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
         assert ev[5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
