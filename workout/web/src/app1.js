@@ -7,7 +7,7 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+p2(s%60)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk=n=>String(+(+n).toFixed(1)),nf=n=>Math.round(n).toLocaleString('en-AU');
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
-const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true};
+const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:seed(),etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
@@ -66,6 +66,30 @@ const api={
     if(!api.key())return Promise.resolve();
     return api.raw('POST','/api/react',JSON.stringify(ev),{'Content-Type':'application/json'}).catch(()=>{});
   },
+  // Slice 4 LCD HUD: fire-and-forget, one request in flight, max 4 waiting, 2 s timeout, never retried
+  // (a late HUD event is useless), never touches S.online, toasts or the save queue.
+  hq:[],hb:false,
+  buddy(ev){
+    if(!api.key())return;
+    if(api.hq.length>=4)api.hq.shift();
+    api.hq.push(ev);api.hpump();
+  },
+  hpump(){
+    if(api.hb||!api.hq.length)return;
+    api.hb=true;const ev=api.hq.shift(),ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),2000);
+    const h={'Content-Type':'application/json','X-Buddy-Key':api.key()};
+    fetch('/api/buddy',{method:'POST',headers:h,body:JSON.stringify(ev),cache:'no-store',signal:ac?ac.signal:undefined}).catch(()=>{}).then(()=>{clearTimeout(t);api.hb=false;api.hpump()});
+  },
+  async loadBuddy(){
+    try{const r=await api.raw('GET','/api/buddy');if(!r.ok)throw 0;S.bd=await r.json();
+     // Hale S4: only sync days/day_names from a plan that actually came from the device
+     if(DB.planLoaded){const m=trainMask(),dn=dayNames(),p={};if(S.bd.days!==m)p.days=m;if(JSON.stringify(S.bd.day_names||[])!==JSON.stringify(dn))p.day_names=dn;if(Object.keys(p).length)api.putBuddy(p).catch(()=>{})}}catch(e){S.bd=null}
+    if(S.screen==='backup')render();
+  },
+  async putBuddy(patch){
+    const r=await api.raw('PUT','/api/buddy',JSON.stringify(patch),{'Content-Type':'application/json'});
+    if(!r.ok)throw new Error('HTTP '+r.status);S.bd=await r.json();return S.bd;
+  },
   async pair(pin){
     const r=await api.raw('POST','/api/pair',JSON.stringify({pin}),{'Content-Type':'application/json'});
     if(r.ok){const j=await r.json();api.setKey(j.key);return{ok:true}}
@@ -78,7 +102,7 @@ const api={
       const stR=await api.raw('GET','/api/status');
       if(stR.ok){S.status=await stR.json();S.online=true;if(!S.status.time_ok){api.raw('POST','/api/time',JSON.stringify({epoch_ms:clk()}),{'Content-Type':'application/json'}).catch(()=>{})}}
       const pR=await api.raw('GET','/api/plan');
-      if(pR.ok){const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
+      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
       const mR=await api.raw('GET','/api/meta');
       if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
       const lR=await api.raw('GET','/api/log');
@@ -98,10 +122,14 @@ const api={
         DB.logsLoaded=true;
         api.rebuildLogs();
       }
+      api.loadBuddy();
       render();
     }catch(e){S.online=false;render()}
   }
 };
+// Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return String(d&&d.session?(SN[d.session]||d.session):'').slice(0,16)});
+const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
   api.busy=true;
@@ -153,13 +181,18 @@ function startWorkout(){const day=DB.plan.days[S.day]||PLAN.days[S.day],exs=day.
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
  const nd=nowDate();
  S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
- exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save()}
+ exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save();api.buddy({event:'workout_start'})}
 const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
+// New best vs logged history (first PR per exercise per workout only; no PR without history)
+function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=Number(r.weight_kg)||0;if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
+// rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
+const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
+const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
 function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
- w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;
- if(st.rest===0&&w.si<w.steps.length-1){w.si++}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest'}save();render()}
-function nextStep(){const w=S.wo;beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+ w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
+ if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
+function nextStep(){const w=S.wo;hudRestEnd();beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
 const blockItems=(w,b)=>b==='warmup'?DB.plan.blocks.warmup.concat(primer(w.type)):DB.plan.blocks.cooldown;
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);

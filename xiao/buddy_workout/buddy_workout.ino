@@ -26,7 +26,7 @@
 #include <ESP_SR.h>        // ensures srmodels.bin is flashed to the model partition
 #include "esp_heap_caps.h"
 #include "buddy_sr.h"
-#include "buddy_web.h"
+#include "buddy_web.h"   // also pulls in buddy_hud.h (Slice 4 pure HUD logic)
 
 // ============================ TUNABLES ============================
 const int      LISTEN_MS           = 5000;
@@ -269,12 +269,349 @@ static void printHeap(const char *tag) {
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
+// ======================= Slice 4: LCD HUD (rest overlay, cheers, nudge) =======================
+// Wren's hud-design.md. Everything below runs only from loop(); the /api/buddy handler just
+// xQueueSend()s a HudEvent (buddy_web.h) and never touches tft or fb.
+// Priority: PIN/IP overlay > voice > rest overlay (incl. GO!) > cheer > nudge > idle eyes.
+#define C_CREAM 0xEF3B
+#define C_TEAL  0x3DD4
+#define C_AMBER 0xF5A7
+#define C_GOLD  0xFEAB   // #FFD65C (spec table lists 0xFEB7, which decodes to a pink #FFD6BD)
+#define C_MIST  0x8CB4
+#define C_TRACK 0x2187
+
+enum { HUD_IDLE, HUD_REST, HUD_GO, HUD_NUDGE };
+static int hudScreen = HUD_IDLE;            // full-screen HUD currently on the LCD (IDLE = eyes)
+// rest countdown (runs on millis() even while voice hides it)
+static bool restActive = false, restGo = false;
+static uint32_t restEnd = 0, restTotal = 0, goUntil = 0;
+static char restNext[HUD_NEXT_MAX + 1] = "";
+static int restDrawnN = 0, restDrawnDig[3] = {-1, -1, -1}, restDrawnBar = -1;
+static bool restDrawnAmber = false;
+// cheers
+static int cheerKind = 0;                    // 0 none, 1 set done, 2 PR
+static uint32_t cheerT0 = 0;
+static bool cheerBack = false, cheerTextOn = false;
+static Box starBox = {SCR_W, SCR_H, -1, -1};
+static int pendingCheer = 0;
+static uint32_t pendingCheerAt = 0;
+// nudge
+static uint32_t nudgeUntil = 0, snoozeUntil = 0, nudgeCheckAt = 0;
+static bool snoozed = false;
+static uint8_t nudgeShownMask = 0;
+static int32_t nudgeShownYmd = 0, suppressYmd = 0, scannedYmd = 0;
+
+static void hudText(const char *s, int cx, int cy, int size, uint16_t col) {
+  int w = (int)strlen(s) * 6 * size - size, h = 7 * size;
+  tft.setTextWrap(false);
+  tft.setTextSize(size);
+  tft.setTextColor(col);
+  tft.setCursor(cx - w / 2, cy - h / 2);
+  tft.print(s);
+}
+
+// One 7-segment glyph in the box (x, top, w, h) with stroke T. Only segments that differ from 'prev'
+// are touched (prev < 0 = full draw), so a 10 -> 9 tick costs a few small rects (spec §2 partial redraw).
+static void hudSegGlyph(int x, int top, int w, int h, int T, int mask, int prev, uint16_t col) {
+  const int L = x, R = x + w, TOP = top, BOT = top + h, MID = top + h / 2, rr = T / 3;
+  uint8_t on = (uint8_t)mask, was = prev >= 0 ? (uint8_t)prev : 0;
+  for (int sgm = 0; sgm < 7; sgm++) {
+    bool a = (on >> sgm) & 1, b = (was >> sgm) & 1;
+    if (prev >= 0 && a == b) continue;
+    if (!a && !b) continue;
+    uint16_t c = a ? col : C_BG;
+    switch (sgm) {
+      case 0: tft.fillRoundRect(L + 3, TOP, R - L - 6, T, rr, c); break;                     // a
+      case 1: tft.fillRoundRect(R - T, TOP + 3, T, MID - TOP + T / 2 - 3, rr, c); break;     // b
+      case 2: tft.fillRoundRect(R - T, MID - T / 2, T, BOT - MID + T / 2 - 3, rr, c); break; // c
+      case 3: tft.fillRoundRect(L + 3, BOT - T, R - L - 6, T, rr, c); break;                 // d
+      case 4: tft.fillRoundRect(L, MID - T / 2, T, BOT - MID + T / 2 - 3, rr, c); break;     // e
+      case 5: tft.fillRoundRect(L, TOP + 3, T, MID - TOP + T / 2 - 3, rr, c); break;         // f
+      default: tft.fillRoundRect(L + 3, MID - T / 2, R - L - 6, T, rr, c); break;            // g
+    }
+  }
+  // segments overlap at the corners: repaint lit ones a cleared neighbour may have nicked
+  if (prev >= 0 && (was & ~on)) hudSegGlyph(x, top, w, h, T, mask, -1, col);
+}
+
+// Rest digit d in the 84 px tabular cell at x: 68x124 glyph, 18 px strokes (Wren decision 5).
+static void hudSegDigit(int x, int d, int prev, uint16_t col) {
+  hudSegGlyph(x + 8, 48, 68, 124, 18, d >= 0 ? HUD_SEG[d] : 0, prev >= 0 ? HUD_SEG[prev] : -1, col);
+}
+
+static void hudRestBar(int w, uint16_t col) {
+  tft.fillRoundRect(24, 190, 272, 10, 5, C_TRACK);
+  if (w > 0) tft.fillRoundRect(24, 190, w, 10, 5, col);
+}
+
+static void hudRestDraw(uint32_t now, bool full) {
+  uint32_t secs = hudRestSecondsLeft(now, restEnd);
+  int32_t leftMs = (int32_t)(restEnd - now);
+  int bar = hudRestBarW(leftMs > 0 ? (uint32_t)leftMs : 0, restTotal);
+  bool amber = secs <= 3;
+  uint16_t col = amber ? C_AMBER : C_CREAM;
+  int xs[3], dig[3];
+  int n = hudDigitCells(secs, xs, dig);
+  if (amber != restDrawnAmber || n != restDrawnN) full = true;   // colour/width change: redraw once
+  if (full) {
+    tft.fillScreen(C_BG);
+    hudText("REST", 160, 17, 2, amber ? C_AMBER : C_MIST);
+    if (restNext[0]) { char b[32]; snprintf(b, sizeof(b), "Next: %s", restNext); hudText(b, 160, 220, 2, C_CREAM); }
+    for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
+    hudRestBar(bar, amber ? C_AMBER : C_TEAL);
+    hudScreen = HUD_REST;
+  } else {
+    for (int i = 0; i < n; i++) if (dig[i] != restDrawnDig[i]) hudSegDigit(xs[i], dig[i], restDrawnDig[i], col);
+    if (bar != restDrawnBar) {
+      if (bar < restDrawnBar) tft.fillRect(24 + bar, 190, restDrawnBar - bar, 10, C_TRACK);
+      if (bar > 0) tft.fillRoundRect(24, 190, bar, 10, 5, amber ? C_AMBER : C_TEAL);
+    }
+  }
+  restDrawnN = n; restDrawnAmber = amber; restDrawnBar = bar;
+  for (int i = 0; i < 3; i++) restDrawnDig[i] = i < n ? dig[i] : -1;
+}
+
+static void hudGoDraw() {
+  tft.fillScreen(C_BG);
+  hudText("REST OVER", 160, 18, 2, C_TEAL);
+  // "GO!" as 90 px segment glyphs with 16 px strokes (G = a,c,d,e,f; O = 0; ! = bar + dot)
+  hudSegGlyph(77, 68, 60, 90, 16, 0x3D, -1, C_TEAL);
+  tft.fillRoundRect(77 + 30, 68 + 45 - 8, 30, 16, 5, C_TEAL);   // G's inner bar
+  hudSegGlyph(149, 68, 60, 90, 16, 0x3F, -1, C_TEAL);
+  tft.fillRoundRect(227, 68, 16, 62, 5, C_TEAL);
+  tft.fillRoundRect(227, 68 + 90 - 16, 16, 16, 5, C_TEAL);
+  if (restNext[0]) { char b[32]; snprintf(b, sizeof(b), "Next: %s", restNext); hudText(b, 160, 206, 2, C_CREAM); }
+  tft.fillRoundRect(24, 228, 272, 8, 4, C_TEAL);
+  hudScreen = HUD_GO;
+}
+
+static uint32_t nudgeBlinkAt = 0;
+static bool nudgeClosed = false;
+static void hudNudgeEyes(bool closed) {   // gentle eyes, JELLY neutral at ~0.7x; closed = slow blink
+  tft.fillRect(116 - 38, 64 - 42, 164, 84, C_BG);
+  for (int cx = 116; cx <= 204; cx += 88) {
+    if (closed) tft.fillRoundRect(cx - 38, 60, 76, 8, 4, C_EYE);
+    else tft.fillRoundRect(cx - 38, 64 - 42, 76, 84, 34, C_EYE);
+  }
+}
+
+// One slow blink every ~5 s while the nudge shows (Wren decision 2: optional, ~2 small rects per blink).
+static void hudNudgeBlink(uint32_t now) {
+  if ((int32_t)(now - nudgeBlinkAt) < 0) return;
+  nudgeClosed = !nudgeClosed;
+  hudNudgeEyes(nudgeClosed);
+  nudgeBlinkAt = now + (nudgeClosed ? 160u : 5000u);
+}
+
+static void hudNudgeDraw(int wday) {
+  static const char *DAYS[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+  tft.fillScreen(C_BG);
+  hudNudgeEyes(false);
+  nudgeClosed = false;
+  nudgeBlinkAt = millis() + 5000u;
+  HudSettings cfg = hudCfgSnapshot();
+  const char *nm = cfg.names[hudDayNameIndex(wday)];
+  hudText("Workout time?", 160, 142, 4, C_CREAM);
+  char b[32];
+  snprintf(b, sizeof(b), "%s \xFA ~30 min", nm[0] ? nm : DAYS[wday % 7]);
+  hudText(b, 160, 180, 2, C_TEAL);
+  hudText("Start on your phone", 160, 216, 2, C_MIST);
+  hudScreen = HUD_NUDGE;
+}
+
+// Back to the eyes: clear the LCD; the next frame re-blits the eye boxes from fb.
+static void hudLeaveScreen() {
+  if (hudScreen == HUD_IDLE) return;
+  tft.fillScreen(C_BG);
+  hudScreen = HUD_IDLE;
+  restDrawnN = 0;
+}
+
+static void hudStarPoly(float cx, float cy, float r, uint16_t col) {
+  Pt q[10];
+  for (int i = 0; i < 10; i++) {
+    float a = -1.5707963f + i * 0.6283185f, rr = (i & 1) ? r * 0.45f : r;
+    q[i].x = cx + rr * cosf(a); q[i].y = cy + rr * sinf(a);
+  }
+  fillPoly(q, 10, col);
+}
+
+static void hudEndCheerExtras() {
+  if (!boxIsEmpty(starBox)) { fillBox(starBox, C_BG); blit(starBox); starBox = boxEmpty(); }
+  if (cheerTextOn) { tft.fillRect(0, 202, SCR_W, 26, C_BG); cheerTextOn = false; }
+}
+
+static void hudStartCheer(int kind, uint32_t now) {
+  if (cheerKind == 2 && kind == 1) return;   // PR wins over a set-done cheer
+  if (cheerKind) hudEndCheerExtras();
+  cheerKind = kind;
+  cheerT0 = now;
+  cheerBack = false;
+  fromP = curP;
+  toP = moodParams(HAPPY);   // squint (cheek 0.48) without HAPPY's continuous bounce
+  toP.bounce = 0;
+  transActive = true;
+  transT0 = now;
+  reactRevertAt = 0;
+}
+
+static void hudCancelCheer() {
+  if (!cheerKind) return;
+  hudEndCheerExtras();
+  cheerKind = 0;
+}
+
+// Per-frame cheer update; returns the shared vertical hop offset for both eyes.
+static float hudCheerStep(uint32_t now) {
+  if (!cheerKind) return 0.0f;
+  uint32_t t = now - cheerT0, dur = cheerKind == 2 ? HUD_CHEER_PR_MS : HUD_CHEER_SET_MS;
+  if (!cheerBack && t + BLINK_MS >= dur) {   // blink + morph back to the exact prior mood
+    cheerBack = true;
+    fromP = curP; toP = moodParams(moodIdx); transActive = true; transT0 = now;
+    if (cheerKind == 2) hudEndCheerExtras();
+  }
+  if (t >= dur) { hudCancelCheer(); return 0.0f; }
+  return hudCheerOffset(cheerKind == 2, t);
+}
+
+// PR extras drawn after the eyes each frame (stars into fb, text straight to the LCD below the eyes).
+static void hudCheerOverlay(uint32_t now) {
+  if (cheerKind != 2 || cheerBack) return;
+  uint32_t t = now - cheerT0;
+  if (t < 300) return;
+  bool swap = t >= 550 && t < 900 && ((t / 100) & 1);   // one twinkle: swap GOLD/AMBER
+  uint16_t a = swap ? C_GOLD : C_AMBER, g = swap ? C_AMBER : C_GOLD;
+  Box old = starBox;
+  gBox = boxEmpty();
+  hudStarPoly(160, 40, 20, a);
+  hudStarPoly(30, 52, 11, g);
+  hudStarPoly(290, 52, 11, g);
+  hudStarPoly(44, 196, 8, a);
+  hudStarPoly(276, 196, 8, a);
+  starBox = boxUnion(old, gBox);
+  if (boxIsEmpty(old)) blit(starBox);
+  else { blit(Box{140, 20, 180, 60}); blit(Box{19, 41, 41, 63}); blit(Box{279, 41, 301, 63}); blit(Box{36, 188, 52, 204}); blit(Box{268, 188, 284, 204}); }
+  if (!cheerTextOn) { hudText("NEW PR!", 160, 214, 3, C_AMBER); cheerTextOn = true; }
+}
+
+static void hudQueueCheer(int kind, uint32_t now) {
+  if (restActive) {   // a cheer during the rest overlay waits for it to end (PR wins)
+    if (kind > pendingCheer) { pendingCheer = kind; pendingCheerAt = now; }
+    return;
+  }
+  if (listening) return;
+  hudStartCheer(kind, now);
+}
+
+static void hudDrainEvents(uint32_t now) {
+  if (!g_hud_queue) return;
+  HudSettings cfg = hudCfgSnapshot();
+  HudEvent ev;
+  while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) {
+    switch (ev.type) {
+      case HUD_EV_REST_START:
+        if (!cfg.rest) break;
+        restActive = true; restGo = false;
+        restTotal = (uint32_t)ev.seconds * 1000u;
+        restEnd = now + restTotal;
+        memcpy(restNext, ev.next, sizeof(restNext));
+        restDrawnN = 0;                            // force a full redraw (replaces any rest)
+        if (hudScreen == HUD_NUDGE) { hudLeaveScreen(); nudgeUntil = 0; }
+        if (hudScreen == HUD_GO) hudScreen = HUD_IDLE;
+        if (cheerKind != 2) hudCancelCheer();   // a PR cheer finishes first; the clock already runs
+        Serial.printf("[hud] rest %us next '%s'\n", (unsigned)ev.seconds, restNext);
+        break;
+      case HUD_EV_REST_END:
+        if (restActive && !restGo) { restActive = false; if (!listening) hudLeaveScreen(); }   // skip: no GO!
+        break;
+      case HUD_EV_SET_DONE: if (cfg.cheer) hudQueueCheer(1, now); break;
+      case HUD_EV_PR:       if (cfg.cheer) hudQueueCheer(2, now); break;
+      case HUD_EV_WORKOUT_START:
+      case HUD_EV_NUDGE_DISMISS:
+        suppressYmd = hudTodayYmd();
+        if (hudScreen == HUD_NUDGE) hudLeaveScreen();
+        nudgeUntil = 0;
+        break;
+      default: break;
+    }
+  }
+}
+
+// Read today's month file once a day so a reboot does not forget an already-logged workout.
+static void hudScanTodayLog(int32_t ymd) {
+  if (!g_fs_ok || ymd <= 0) return;
+  char path[40];
+  snprintf(path, sizeof(path), "/data/log/%04ld-%02ld.ndjson", (long)(ymd / 10000), (long)((ymd / 100) % 100));
+  static char line[1024];
+  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  if (LittleFS.exists(path)) {
+    File f = LittleFS.open(path, "r");
+    while (f && f.available()) {
+      size_t n = f.readBytesUntil('\n', line, sizeof(line) - 1);
+      line[n] = '\0';
+      if (hudWorkoutYmdFromLine(line) == ymd) { g_last_workout_ymd = hudLoggedTodayUpdate(g_last_workout_ymd, ymd, ymd); break; }
+    }
+    if (f) f.close();
+  }
+  xSemaphoreGive(g_fs_mutex);
+}
+
+// Returns true when a full-screen HUD owns the LCD this frame (loop() then skips the eyes).
+static bool hudUpdate(uint32_t now) {
+  if (listening) {                       // voice outranks rest/cheer/nudge; rest keeps counting
+    hudCancelCheer();
+    if (hudScreen == HUD_NUDGE) nudgeUntil = 0;
+    hudLeaveScreen();
+    return false;
+  }
+  if (restActive && !hudRestOverlayDeferred(restActive, restGo, cheerKind)) {
+    if (!restGo && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }
+    if (restGo) {
+      if ((int32_t)(now - goUntil) >= 0) { restActive = false; restGo = false; hudLeaveScreen(); }
+      else { if (hudScreen != HUD_GO) hudGoDraw(); return true; }
+    } else {
+      hudRestDraw(now, hudScreen != HUD_REST);
+      return true;
+    }
+  }
+  if (pendingCheer) {
+    if (now - pendingCheerAt <= 3000u) hudStartCheer(pendingCheer, now);
+    pendingCheer = 0;
+  }
+  if (hudScreen == HUD_NUDGE) {
+    if ((int32_t)(now - nudgeUntil) >= 0) hudLeaveScreen();
+    else { hudNudgeBlink(now); return true; }
+  }
+  if (snoozed && (int32_t)(now - snoozeUntil) >= 0) snoozed = false;
+  if ((int32_t)(now - nudgeCheckAt) >= 0) {   // nudge decision once a second
+    nudgeCheckAt = now + 1000u;
+    HudSettings cfg = hudCfgSnapshot();
+    if (g_time_ok && cfg.nudge) {
+      HudLocal lt = hudLocalFromEpoch((int64_t)time(nullptr));
+      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd) { scannedYmd = lt.ymd; hudScanTodayLog(lt.ymd); }
+      HudNudgeIn in = {1, 1, lt.minutes, lt.wday, lt.ymd, cfg.days, cfg.quiet_ymd, g_last_workout_ymd,
+                       suppressYmd, nudgeShownMask, nudgeShownYmd, snoozed ? 1 : 0, cheerKind == 0 ? 1 : 0};
+      int slot = hudNudgeDue(&in);
+      if (slot >= 0) {
+        if (nudgeShownYmd != lt.ymd) { nudgeShownYmd = lt.ymd; nudgeShownMask = 0; }
+        nudgeShownMask |= (uint8_t)(1u << slot);
+        nudgeUntil = now + HUD_NUDGE_SHOW_MS;
+        hudNudgeDraw(lt.wday);
+        Serial.printf("[hud] nudge slot %d\n", slot);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println("\nbuddy_workout starting (" BUDDY_FW_VERSION ")");
   pinMode(BUTTON, INPUT_PULLUP);
   g_react_queue = xQueueCreate(8, sizeof(BuddyReactEvent));
+  g_hud_queue = xQueueCreate(HUD_QUEUE_LEN, sizeof(HudEvent));   // Slice 4 HUD events
 
   // 1. LCD init
   SPI.begin(TFT_SCK, -1, TFT_MOSI, TFT_CS);
@@ -282,6 +619,7 @@ void setup() {
   tft.setRotation(1);
   tft.setSPISpeed(40000000);
   tft.fillScreen(ST77XX_BLACK);
+  tft.cp437(true);
   C_BG = tft.color565(0, 0, 0);
   C_EYE = tft.color565(EYE_R, EYE_G, EYE_B);
 
@@ -318,6 +656,7 @@ void setup() {
 
   // 3. Wi-Fi mode BEFORE framebuffer decision (architecture.md §3)
   loadNvsConfig();
+  loadHudSettings();
   WiFi.mode(WIFI_STA);
   printHeap("after WiFi.mode");
 
@@ -408,7 +747,7 @@ static void handleReactions(uint32_t now) {
       if (chirpTask) xTaskNotifyGive(chirpTask);
     }
   }
-  if (reactRevertAt && !listening && (int32_t)(now - reactRevertAt) >= 0) {
+  if (reactRevertAt && !listening && !cheerKind && (int32_t)(now - reactRevertAt) >= 0) {
     reactRevertAt = 0;
     startMood(moodBeforeReact, now);
   }
@@ -424,7 +763,12 @@ void loop() {
   handleReactions(now);
 
   int btn = pollButton(now);
-  if (btn == 1) {
+  if (btn == 1 && hudScreen == HUD_NUDGE && !overlayUntil) {   // short press while nudging: snooze 45 min
+    snoozed = true;
+    snoozeUntil = now + HUD_SNOOZE_MS;
+    nudgeUntil = 0;
+    hudLeaveScreen();
+  } else if (btn == 1) {
     if (overlayUntil && !g_softap_active) {
       overlayUntil = 0;
       tft.fillScreen(ST77XX_BLACK);
@@ -447,10 +791,15 @@ void loop() {
       prevBox[0] = prevBox[1] = boxEmpty();
     } else {
       if (!overlayDrawn) drawInfoOverlay();
+      if (hudScreen != HUD_IDLE) { hudScreen = HUD_IDLE; nudgeUntil = 0; restDrawnN = 0; }   // overlay painted over it
       delay(20);
       return;
     }
   }
+
+  // Slice 4 HUD (below the PIN overlay, above cheers/nudge/eyes)
+  hudDrainEvents(now);
+  if (hudUpdate(now)) { delay(20); return; }
 
   float blink = 1.0f;
   if (transActive) {
@@ -468,7 +817,7 @@ void loop() {
   double t = now / 1000.0;
   float s = sinf(TAU_F * frac1(t / GLANCE_PERIOD));
   float gx = GLANCE_AMP * copysignf(powf(fabsf(s), GLANCE_BIAS), s) * curP.glance;
-  float gy = BOB_AMP * sinf(TAU_F * frac1(t / BOB_PERIOD));
+  float gy = BOB_AMP * sinf(TAU_F * frac1(t / BOB_PERIOD)) + hudCheerStep(now);
   float br = sinf(TAU_F * frac1(t / BREATH_PERIOD));
   float sx = 1.0f + BREATH_AMP * br, sy = 1.0f - BREATH_AMP * br;
   float bL = 0, bR = 0;
@@ -486,11 +835,18 @@ void loop() {
   fillBox(prevBox[1], C_BG);
   Box cur[2];
   renderBlobs(curP, t, gx, gy, sx, sy, bL, bR, blink, cur);
+  if (cheerKind == 1) {   // set-done squint: flatten the eye tops on the hop frames (Wren decision 6)
+    for (int sd = 0; sd < 2; sd++) {
+      int rows = hudSquintRows(0, now - cheerT0, cur[sd].y1 - cur[sd].y0 + 1);
+      if (rows > 0) { Box b = cur[sd]; b.y1 = b.y0 + rows - 1; fillBox(b, C_BG); }
+    }
+  }
   uint32_t t1 = micros();
   Box send0 = boxUnion(cur[0], prevBox[0]), send1 = boxUnion(cur[1], prevBox[1]);
   prevBox[0] = cur[0]; prevBox[1] = cur[1];
   if (boxTouch(send0, send1)) blit(boxUnion(send0, send1));
   else { blit(send0); blit(send1); }
+  hudCheerOverlay(now);
   uint32_t t2 = micros();
 
   renderUs += t1 - t0; blitUs += t2 - t1; frames++;

@@ -12,12 +12,13 @@
 #include <sys/time.h>
 #include "buddy_store.h"
 #include "web_bundle.h"
+#include "buddy_hud.h"
 
 #if __has_include("../wifi_secrets.h")
 #include "../wifi_secrets.h"
 #endif
 
-#define BUDDY_FW_VERSION "buddy_workout-1.0.0"
+#define BUDDY_FW_VERSION "buddy_workout-1.1.0"
 
 // Reaction events pushed from HTTP handler to loop() (lock-free FreeRTOS queue)
 enum BuddyReactEvent : uint8_t {
@@ -28,6 +29,11 @@ enum BuddyReactEvent : uint8_t {
 };
 
 static QueueHandle_t g_react_queue = nullptr;
+// Slice 4 HUD: handlers only xQueueSend() HudEvent here; loop() drains it and draws (never tft/fb here).
+static QueueHandle_t g_hud_queue = nullptr;
+static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F, {{0}}};
+static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio line is appended
+static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
 static volatile bool g_voice_listening = false;
 static volatile bool g_time_ok = false;
 
@@ -146,6 +152,71 @@ static void nvsMarkFsInitialized() {
   g_prefs.begin("buddy", false);
   g_prefs.putBool("fs_init", true);
   g_prefs.end();
+}
+
+// ---- Slice 4 HUD settings (NVS namespace "buddy") ----
+static int32_t hudTodayYmd() {
+  if (!g_time_ok) return 0;
+  return hudLocalFromEpoch((int64_t)time(nullptr)).ymd;
+}
+
+static void loadHudSettings() {
+  g_prefs.begin("buddy", true);
+  HudSettings s;
+  s.rest = g_prefs.getUChar("hud_rest", 1) ? 1 : 0;
+  s.cheer = g_prefs.getUChar("hud_cheer", 1) ? 1 : 0;
+  s.nudge = g_prefs.getUChar("hud_nudge", 1) ? 1 : 0;
+  s.quiet_ymd = g_prefs.getInt("hud_quiet", 0);
+  s.days = g_prefs.getUChar("hud_days", 0x7F) & 0x7F;
+  memset(s.names, 0, sizeof(s.names));
+  String nm = g_prefs.getString("hud_names", "");   // "Upper A|Lower A|...|Cardio B" (Mon..Sun)
+  g_prefs.end();
+  int idx = 0, at = 0;
+  for (int i = 0; i <= (int)nm.length() && idx < 7; i++) {
+    if (i == (int)nm.length() || nm[i] == '|') {
+      int len = i - at;
+      if (len > HUD_NAME_MAX) len = HUD_NAME_MAX;
+      memcpy(s.names[idx], nm.c_str() + at, len);
+      s.names[idx][len] = '\0';
+      idx++;
+      at = i + 1;
+    }
+  }
+  portENTER_CRITICAL(&g_hud_mux);
+  g_hud_cfg = s;
+  portEXIT_CRITICAL(&g_hud_mux);
+}
+
+static void saveHudSettings(const HudSettings &s) {
+  g_prefs.begin("buddy", false);
+  g_prefs.putUChar("hud_rest", s.rest);
+  g_prefs.putUChar("hud_cheer", s.cheer);
+  g_prefs.putUChar("hud_nudge", s.nudge);
+  g_prefs.putInt("hud_quiet", s.quiet_ymd);
+  g_prefs.putUChar("hud_days", s.days);
+  char nm[7 * (HUD_NAME_MAX + 1)];
+  nm[0] = '\0';
+  for (int i = 0; i < 7; i++) { if (i) strlcat(nm, "|", sizeof(nm)); strlcat(nm, s.names[i], sizeof(nm)); }
+  g_prefs.putString("hud_names", nm);
+  g_prefs.end();
+}
+
+static HudSettings hudCfgSnapshot() {
+  portENTER_CRITICAL(&g_hud_mux);
+  HudSettings s = g_hud_cfg;
+  portEXIT_CRITICAL(&g_hud_mux);
+  return s;
+}
+
+static void hudSettingsJson(char *buf, size_t n) {
+  HudSettings s = hudCfgSnapshot();
+  int32_t today = hudTodayYmd();
+  int k = snprintf(buf, n, "{\"rest\":%s,\"cheer\":%s,\"nudge\":%s,\"quiet_today\":%s,\"days\":%u,\"day_names\":[",
+                   s.rest ? "true" : "false", s.cheer ? "true" : "false", s.nudge ? "true" : "false",
+                   (today > 0 && s.quiet_ymd == today) ? "true" : "false", (unsigned)s.days);
+  for (int i = 0; i < 7 && k > 0 && (size_t)k < n; i++)   // names were sanitised (no quote/backslash)
+    k += snprintf(buf + k, n - k, "%s\"%s\"", i ? "," : "", s.names[i]);
+  if (k > 0 && (size_t)k < n) snprintf(buf + k, n - k, "]}");
 }
 
 // ---- HTTP helpers ----
@@ -514,6 +585,9 @@ static esp_err_t hLogMonthPost(httpd_req_t *req) {
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   bool ok = storeAppendLogLine(mo, body, len);
   xSemaphoreGive(g_fs_mutex);
+  if (ok) {   // Slice 4: a logged workout silences today's nudge (plain int store, read by loop())
+    g_last_workout_ymd = hudLoggedTodayUpdate(g_last_workout_ymd, hudWorkoutYmdFromLine((const char *)body), hudTodayYmd());
+  }
   free(body);
   if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"append_failed\"}");
   return sendJson(req, "201 Created", "{\"ok\":true}");
@@ -541,6 +615,58 @@ static esp_err_t hReactPost(httpd_req_t *req) {
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
 
+// ---- Slice 4: /api/buddy (LCD HUD events + settings) ----
+// POST: auth -> 503 during the voice window -> validate (400) -> enqueue only. Never draws.
+static esp_err_t hBuddyPost(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!checkWriteGate(req)) return ESP_OK;
+  if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
+  if (req->content_len > HUD_BODY_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
+  size_t len = 0;
+  bool timedOut = false;
+  uint8_t *body = readBodyAlloc(req, HUD_BODY_MAX, &len, &timedOut);
+  if (timedOut) return sendJson(req, "408 Request Timeout", "{\"err\":\"timeout\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
+  HudEvent ev;
+  int ok = hudParseEvent((const char *)body, &ev);
+  free(body);
+  if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_event\"}");
+  // Queue full: drop the newest non-rest event (spec §5); rest events wait up to 20 ms for a slot.
+  TickType_t wait = (ev.type == HUD_EV_REST_START || ev.type == HUD_EV_REST_END) ? pdMS_TO_TICKS(20) : 0;
+  if (!g_hud_queue || xQueueSend(g_hud_queue, &ev, wait) != pdTRUE)
+    return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":false}");
+  return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":true}");
+}
+
+static esp_err_t hBuddyGet(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  char buf[320];
+  hudSettingsJson(buf, sizeof(buf));
+  return sendJson(req, "200 OK", buf);
+}
+
+// PUT: any subset of {rest,cheer,nudge,quiet_today,days}. NVS write, so it honours the voice gate.
+static esp_err_t hBuddyPut(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!checkWriteGate(req)) return ESP_OK;
+  if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
+  if (req->content_len > HUD_PUT_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
+  size_t len = 0;
+  uint8_t *body = readBodyAlloc(req, HUD_PUT_MAX, &len);
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
+  HudSettings s = hudCfgSnapshot();
+  int ok = hudApplySettings((const char *)body, &s, hudTodayYmd());
+  free(body);
+  if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_settings\"}");
+  saveHudSettings(s);
+  portENTER_CRITICAL(&g_hud_mux);
+  g_hud_cfg = s;
+  portEXIT_CRITICAL(&g_hud_mux);
+  char buf[320];
+  hudSettingsJson(buf, sizeof(buf));
+  return sendJson(req, "200 OK", buf);
+}
+
 static void startHttpServer() {
   if (g_httpd) return;
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
@@ -551,7 +677,7 @@ static void startHttpServer() {
   cfg.recv_wait_timeout = 5;
   cfg.send_wait_timeout = 5;
   cfg.stack_size = 8192;
-  cfg.max_uri_handlers = 20;
+  cfg.max_uri_handlers = 24;
   cfg.uri_match_fn = httpd_uri_match_wildcard;
 
   if (httpd_start(&g_httpd, &cfg) != ESP_OK) {
@@ -576,6 +702,9 @@ static void startHttpServer() {
     {"/api/log/*",  HTTP_POST, hLogMonthPost, nullptr},
     {"/api/log/*",  HTTP_PUT,  hLogMonthPut,  nullptr},
     {"/api/react",  HTTP_POST, hReactPost,    nullptr},
+    {"/api/buddy",  HTTP_POST, hBuddyPost,    nullptr},
+    {"/api/buddy",  HTTP_GET,  hBuddyGet,     nullptr},
+    {"/api/buddy",  HTTP_PUT,  hBuddyPut,     nullptr},
   };
   for (const auto &r : routes) httpd_register_uri_handler(g_httpd, &r);
   Serial.println("[http] esp_http_server started on Core 1 (prio 2, 4 sockets)");

@@ -536,3 +536,219 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path):
+    """Slice 4 E2E at 360x800: SPA fires /api/buddy HUD events, survives 503/offline, Buddy screen card."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    # Logged history: pull-up best 5 reps (so today's 6 is a PR)
+    store.append_log_line("2026-11", json.dumps({
+        "t": "session", "id": "20261102-upper_a", "date": "2026-11-02", "day": "mon", "session": "upper_a",
+        "duration_min": 30, "ex": [{"ex": "pullup", "sets": [{"reps": 5, "completed": True}]}],
+    }).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', [
+    '--headless=new', '--no-sandbox', '--disable-gpu',
+    '--remote-debugging-port=0', 'about:blank'
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => {
+    const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString());
+    if (m) wsUrl = m[1];
+  });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) {
+      const { res, rej } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) rej(new Error(msg.error.message));
+      else res(msg.result);
+    }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => {
+    const id = nextId++;
+    pending.set(id, { res, rej });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 360, height: 800, deviceScaleFactor: 2, mobile: true
+    });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+
+    // Pair and wait for loadAll() + Buddy settings
+    const loaded = await evalJs(`(async () => {
+      const pin = document.querySelector('#pin');
+      pin.value = '482913';
+      pin.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#pairgo').click();
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true;
+      }
+      return false;
+    })()`);
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      // Monday plan with pull-ups un-rested so set_done / pr fire without a rest screen
+      const plan = JSON.parse(JSON.stringify(T.DB.plan));
+      plan.days.mon.exercises[0].rest_s = 0;
+      plan.days.mon.exercises[1].reps = [11, 12];   // dips: target 11 beats the logged best 10 -> PR that opens a rest
+      T.DB.plan = plan;
+      S.day = 'mon';
+      A.start(); await idle();                 // workout_start
+      A.fnext();                               // warm-up -> pull-up set 1
+      A.done(); await idle();                  // 6 reps vs logged best 5 -> pr
+      A.done(); await idle();                  // set 2 -> set_done (one PR per exercise)
+      A.done(); await idle();                  // set 3 -> set_done, next is dips
+      A.done(); await idle();                  // dip set 1: PR + 90 s rest -> pr THEN rest_start
+      if (S.screen !== 'rest') return 'expected-rest-screen-got-' + S.screen;
+      A.next(); await idle();                  // SKIP REST -> rest_end
+      if (S.screen !== 'active') return 'expected-active-after-skip';
+
+      // Endpoint failing (503 during voice) and Buddy offline: UI must not care
+      const realFetch = window.fetch;
+      window.__hudCalls = 0;
+      window.fetch = (u, o) => { if (String(u).includes('/api/buddy') && o && o.method === 'POST') { window.__hudCalls++; return Promise.resolve(new Response('{"err":"voice_listening"}', { status: 503, headers: { 'Retry-After': '6' } })); } return realFetch(u, o); };
+      A.done(); await idle();                  // rest_start -> 503 swallowed
+      if (S.screen !== 'rest') return 'ui-broke-on-503';
+      window.fetch = (u, o) => { if (String(u).includes('/api/buddy') && o && o.method === 'POST') { window.__hudCalls++; return Promise.reject(new TypeError('Failed to fetch')); } return realFetch(u, o); };
+      A.next(); await idle();                  // rest_end -> network error swallowed
+      if (S.screen !== 'active') return 'ui-broke-offline';
+      // a burst while offline stays bounded (max 1 in flight + 4 waiting)
+      for (let i = 0; i < 10; i++) T.api.buddy({ event: 'set_done' });
+      if (T.api.hq.length > 4) return 'hud-queue-unbounded';
+      await idle();
+      window.fetch = realFetch;
+      if (window.__hudCalls < 3) return 'hud-calls-not-attempted-' + window.__hudCalls;
+      if (!S.online) return 'hud-failure-flipped-online';
+      if (S.toast && /listening|Offline/.test(S.toast.m)) return 'hud-failure-toasted';
+      if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
+      // Hale S2: the final set never sends rest_start (phone shows "Last set done", LCD must not show GO!)
+      S.wo.si = S.wo.steps.length - 1; S.screen = 'active';
+      A.done(); await idle();
+      if (S.screen !== 'rest') return 'last-set-screen-' + S.screen;
+      A.mdiscard(); await idle();
+      // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
+      await T.api.putBuddy({ day_names: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] });
+      const puts = [];
+      window.fetch = (u, o) => {
+        if (String(u).includes('/api/plan') && (!o || !o.method || o.method === 'GET')) return Promise.resolve(new Response('{"err":"x"}', { status: 500 }));
+        if (String(u).includes('/api/buddy') && o && o.method === 'PUT') puts.push(o.body);
+        return realFetch(u, o);
+      };
+      T.DB.planLoaded = false;
+      await T.api.loadAll(); await wait(200);
+      window.fetch = realFetch;
+      if (puts.length) return 'synced-built-in-plan-after-plan-failure';
+      if (!T.S.bd || T.S.bd.day_names[0] !== 'x') return 'device-names-overwritten';
+      await T.api.loadAll(); await wait(200);   // plan OK again -> names restored from the device plan
+      if (T.S.bd.day_names[0] !== 'Upper A') return 'no-sync-after-plan-load';
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Slice 4 SPA flow failed: ' + flow);
+
+    // Backup tab: "Buddy screen" card with 3 switches (>= 48 px) + Skip today
+    const card = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, wait = ms => new Promise(r => setTimeout(r, ms));
+      document.querySelector('[data-a="tab"][data-v="backup"]').click();
+      for (let i = 0; i < 40 && !document.querySelector('#bdcard [role="switch"]:not([disabled])'); i++) await wait(25);
+      const sw = [...document.querySelectorAll('#bdcard [role="switch"]')];
+      if (sw.length !== 3) return 'expected-3-switches-got-' + sw.length;
+      if (sw.some(b => b.getBoundingClientRect().height < 48)) return 'switch-row-lt-48';
+      if (sw.some(b => b.getAttribute('aria-checked') !== 'true')) return 'defaults-not-on';
+      document.querySelector('#bdcard [data-v="cheer"]').click();
+      for (let i = 0; i < 40 && T.S.bd.cheer !== false; i++) await wait(25);
+      await wait(100);
+      if (document.querySelector('#bdcard [data-v="cheer"]').getAttribute('aria-checked') !== 'false') return 'cheer-not-off';
+      const skip = document.querySelector('#bdcard [data-v="quiet_today"]');
+      if (!skip) return 'no-skip-today';
+      skip.click();
+      for (let i = 0; i < 40 && !T.S.bd.quiet_today; i++) await wait(25);
+      if (!T.S.bd.quiet_today) return 'skip-today-not-saved';
+      document.querySelector('#bdcard').scrollIntoView({ block: 'center' });
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-backup';
+      return 'ok';
+    })()`);
+    if (card !== 'ok') throw new Error('Buddy screen card failed: ' + card);
+    if (process.env.BUDDY_PREVIEW_DIR) {
+      await sleep(250);
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      require('fs').writeFileSync(process.env.BUDDY_PREVIEW_DIR + '/spa-buddy-screen-card-360x800.png', Buffer.from(shot.data, 'base64'));
+    }
+
+    // Save failure reverts the switch and toasts
+    const revert = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, wait = ms => new Promise(r => setTimeout(r, ms)), realFetch = window.fetch;
+      window.fetch = (u, o) => (String(u).includes('/api/buddy') && o && o.method === 'PUT') ? Promise.reject(new TypeError('offline')) : realFetch(u, o);
+      document.querySelector('#bdcard [data-v="rest"]').click();
+      for (let i = 0; i < 40 && !(T.S.toast && /Couldn/.test(T.S.toast.m)); i++) await wait(25);
+      window.fetch = realFetch;
+      if (!(T.S.toast && /Couldn't save to Buddy/.test(T.S.toast.m))) return 'no-failure-toast';
+      if (document.querySelector('#bdcard [data-v="rest"]').getAttribute('aria-checked') !== 'true') return 'rest-not-reverted';
+      return 'ok';
+    })()`);
+    if (revert !== 'ok') throw new Error('Revert failed: ' + revert);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('SLICE4_E2E_OK');
+  } finally {
+    ws.close();
+    chrome.kill('SIGKILL');
+  }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url], capture_output=True, text=True, timeout=45,
+                             env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "SLICE4_E2E_OK" in res.stdout
+        ev = srv.buddy_events
+        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"], ev
+        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
+        assert ev[5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
+        assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
+        assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
+        assert srv.buddy_settings["quiet_ymd"] == srv.local_ymd()
+        assert not srv.react_events
+    finally:
+        srv.shutdown()
+        srv.server_close()

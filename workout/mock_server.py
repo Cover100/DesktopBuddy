@@ -276,6 +276,68 @@ def flatten_sessions_to_csv(ndjson_texts: list[str]) -> str:
     return buf.getvalue()
 
 
+BUDDY_BODY_MAX = 160
+BUDDY_EVENTS = {"rest_start", "rest_end", "set_done", "pr", "workout_start", "nudge_dismiss"}
+
+
+def parse_buddy_event(body: bytes) -> dict[str, Any] | None:
+    """Validate a POST /api/buddy body like hudParseEvent(): None means 400."""
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(payload, dict) or payload.get("event") not in BUDDY_EVENTS:
+        return None
+    ev: dict[str, Any] = {"event": payload["event"]}
+    if ev["event"] == "rest_start":
+        sec = payload.get("s")
+        if isinstance(sec, bool) or not isinstance(sec, int) or not 1 <= sec <= 900:
+            return None
+        ev["s"] = sec
+        nxt = payload.get("next")
+        if nxt is not None:
+            if not isinstance(nxt, str):
+                return None
+            txt = "".join(c if 32 <= ord(c) <= 126 else "?" for c in nxt)
+            ev["next"] = txt if len(txt) <= 24 else txt[:23] + "."
+    return ev
+
+
+def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) -> bool:
+    """Apply a PUT /api/buddy subset like hudApplySettings(); False means 400 (nothing applied)."""
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except Exception:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    known = {k: payload[k] for k in ("rest", "cheer", "nudge", "quiet_today", "days", "day_names") if k in payload}
+    if not known:
+        return False
+    for k in ("rest", "cheer", "nudge", "quiet_today"):
+        if k in known and not isinstance(known[k], bool):
+            return False
+    if "days" in known and (isinstance(known["days"], bool) or not isinstance(known["days"], int) or not 0 <= known["days"] <= 127):
+        return False
+    names = known.get("day_names")
+    if names is not None:
+        if not isinstance(names, list) or len(names) != 7 or not all(isinstance(n, str) for n in names):
+            return False
+        # firmware semantics: limit and sanitise per UTF-8 byte (raw bytes > 126 become '?')
+        raw = [n.encode("utf-8") for n in names]
+        if any(len(b) > 16 for b in raw):
+            return False
+        known["day_names"] = ["".join("'" if c in '"\\|' else (c if 32 <= ord(c) <= 126 else "?") for c in b.decode("latin-1")) for b in raw]
+    if known.get("quiet_today") is True and not today_ymd:
+        return False
+    for k in ("rest", "cheer", "nudge", "days", "day_names"):
+        if k in known:
+            settings[k] = known[k]
+    if "quiet_today" in known:
+        settings["quiet_ymd"] = today_ymd if known["quiet_today"] else 0
+    return True
+
+
 class MockBuddyServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
@@ -297,6 +359,10 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.failed_pin_tries = 0
         self.pin_locked_until = 0.0
         self.react_events: list[dict[str, Any]] = []
+        # Slice 4: /api/buddy mirrors firmware semantics (buddy_hud.h / buddy_web.h)
+        self.buddy_events: list[dict[str, Any]] = []
+        self.buddy_settings: dict[str, Any] = {"rest": True, "cheer": True, "nudge": True, "quiet_ymd": 0, "days": 127,
+                                               "day_names": [""] * 7}
         self._state_lock = threading.Lock()
         self._index_gz: bytes | None = None
         self._index_etag: str = '"mock-empty"'
@@ -309,6 +375,20 @@ class MockBuddyServer(ThreadingHTTPServer):
         gz = gzip.compress(raw, compresslevel=9, mtime=0)
         self._index_gz = gz
         self._index_etag = f'"{hashlib.sha256(gz).hexdigest()[:16]}"'
+
+    def local_ymd(self) -> int:
+        """Australia/Brisbane (UTC+10, no DST) date of the mock clock as YYYYMMDD, 0 if unsynced."""
+        if not self.time_ok:
+            return 0
+        t = time.gmtime(time.time() + self.epoch_offset + 10 * 3600)
+        return t.tm_year * 10000 + t.tm_mon * 100 + t.tm_mday
+
+    def buddy_settings_json(self) -> dict[str, Any]:
+        s = self.buddy_settings
+        today = self.local_ymd()
+        return {"rest": s["rest"], "cheer": s["cheer"], "nudge": s["nudge"],
+                "quiet_today": bool(today and s["quiet_ymd"] == today), "days": s["days"],
+                "day_names": list(s["day_names"])}
 
     def set_listening(self, active: bool) -> None:
         with self._state_lock:
@@ -431,6 +511,10 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/buddy":
+            self._send_json(200, self.server.buddy_settings_json())
+            return
+
         if path == "/api/plan":
             res = self.server.store.read_file(self.server.store.plan_path)
             if not res:
@@ -537,7 +621,22 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "epoch": int(epoch_ms / 1000)})
             return
 
-        if path in ("/api/buddy", "/api/react"):
+        if path == "/api/buddy":
+            if not self._check_write_gate():
+                return
+            body = self._read_body(BUDDY_BODY_MAX)
+            if body is None:
+                return
+            ev = parse_buddy_event(body)
+            if ev is None:
+                self._send_err(400, "bad_event")
+                return
+            with self.server._state_lock:
+                self.server.buddy_events.append(ev)
+            self._send_json(200, {"ok": True, "queued": True})
+            return
+
+        if path == "/api/react":
             body = self._read_body(2048)
             if body is None:
                 return
@@ -576,6 +675,19 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:
         path = self._path()
+        if path == "/api/buddy":
+            if not self._check_auth() or not self._check_write_gate():
+                return
+            body = self._read_body(512)
+            if body is None:
+                return
+            with self.server._state_lock:
+                ok = apply_buddy_settings(self.server.buddy_settings, body, self.server.local_ymd())
+            if not ok:
+                self._send_err(400, "bad_settings")
+                return
+            self._send_json(200, self.server.buddy_settings_json())
+            return
         if not self._check_auth():
             return
         if not self._check_write_gate():

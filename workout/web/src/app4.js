@@ -8,9 +8,9 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
 const act={noop(){},
-tab(v){S.screen=v;S.modal=null;render()},
+tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
-resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;render()},
+resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});render()},
 discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
 fchk(v,el){const w=S.wo,b=el.dataset.b;w[b][v]=!w[b][v];save();render()},
 all(){const w=S.wo;blockItems(w,w.blk).forEach(i=>w[w.blk][i]=true);save();render()},
@@ -28,8 +28,8 @@ cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v
 next:nextStep,
 hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
 quit(){S.modal='quit';render()},mkeep(){S.modal=null;render()},
-mend(){S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
-mdiscard(){S.modal=null;S.wo=null;S.screen='today';save();render()},
+mend(){hudRestEnd();S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){hudRestEnd();S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
@@ -57,6 +57,7 @@ xbody(){const r=[['date','weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_
 impmode(v){S.imp.mode=v;render()},
 impgo(){if(S.imp.mode==='replace'){S.modal='replace';render()}else applyImp()},
 impreplace(){dl('buddy-backup-before-replace-'+iso(nowDate()).replace(/-/g,'')+'.json',backup(false));S.modal=null;applyImp()},
+bdtg(v){if(!S.bd||!S.online)return;const old=S.bd,p={};p[v]=!old[v];S.bd=Object.assign({},old,p);render();api.putBuddy(p).then(render).catch(()=>{S.bd=old;toast("Couldn't save to Buddy",'t503',4000);render()})},
 mute(){S.mute=!S.mute;lsSet('bd_mute',S.mute?'1':'0');if(!S.mute)beep();render()},
 repair(){S.pair={pin:'',err:'',tries:5,lock:0};S.screen='pair';render()},
 async pairgo(){

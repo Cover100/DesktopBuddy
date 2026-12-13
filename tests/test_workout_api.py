@@ -222,9 +222,110 @@ def test_backup_validate_csv_and_react_endpoints(buddy):
     assert "date,session,exercise,set,reps,weight_kg,duration_sec,completed,rpe" in csv_text
     assert "2026-12-15,lower_a,db_goblet_squat,1,10,20,,true,4" in csv_text
 
-    # /api/react and /api/buddy both queue events
-    for ep in ("/api/react", "/api/buddy"):
-        code, _, body = _req(url, "POST", ep, json.dumps({"event": "workout_done"}).encode(), headers=auth)
-        assert code == 200
-        assert json.loads(body)["ok"] is True
-    assert len(srv.react_events) == 2
+    # /api/react still queues the end-of-workout reaction (Slice 4 moved HUD events to /api/buddy)
+    code, _, body = _req(url, "POST", "/api/react", json.dumps({"event": "workout_done"}).encode(), headers=auth)
+    assert code == 200
+    assert json.loads(body)["ok"] is True
+    assert len(srv.react_events) == 1
+
+
+# ---------------- Slice 4: /api/buddy HUD events + settings ----------------
+def _bj(url, method, obj, key="test-secret-key-123", raw=None):
+    hdrs = {"Content-Type": "application/json"}
+    if key:
+        hdrs["X-Buddy-Key"] = key
+    body = raw if raw is not None else (json.dumps(obj).encode() if obj is not None else None)
+    return _req(url, method, "/api/buddy", body, headers=hdrs)
+
+
+def test_buddy_events_auth_validation_and_voice_gate(buddy):
+    srv, url = buddy
+    # paired key required (same as other writes)
+    assert _bj(url, "POST", {"event": "set_done"}, key=None)[0] == 401
+    assert _bj(url, "POST", {"event": "set_done"}, key="wrong")[0] == 401
+    assert _bj(url, "GET", None, key=None)[0] == 401
+    assert _bj(url, "PUT", {"rest": False}, key=None)[0] == 401
+    # valid events are queued
+    good = [
+        {"event": "rest_start", "s": 90, "next": "Pull-up"},
+        {"event": "rest_end"},
+        {"event": "set_done"},
+        {"event": "pr"},
+        {"event": "workout_start"},
+        {"event": "nudge_dismiss"},
+        {"event": "rest_start", "s": 60, "next": "Chest-supported DB row long name"},
+    ]
+    for ev in good:
+        code, _, body = _bj(url, "POST", ev)
+        assert code == 200, ev
+        assert json.loads(body) == {"ok": True, "queued": True}
+    assert [e["event"] for e in srv.buddy_events] == [e["event"] for e in good]
+    assert srv.buddy_events[0] == {"event": "rest_start", "s": 90, "next": "Pull-up"}
+    assert srv.buddy_events[-1]["next"] == "Chest-supported DB row long name"[:23] + "."   # 23 + "." like firmware
+    assert len(srv.buddy_events[-1]["next"]) == 24
+    # bad input -> 400, nothing queued
+    n = len(srv.buddy_events)
+    for bad in (
+        {"event": "explode"}, {"event": "rest_start"}, {"event": "rest_start", "s": 0},
+        {"event": "rest_start", "s": 901}, {"event": "rest_start", "s": "90"}, {"event": "rest_start", "s": 9.5},
+        {"event": "rest_start", "s": True}, {"event": "rest_start", "s": 30, "next": 5}, {}, [],
+    ):
+        assert _bj(url, "POST", bad)[0] == 400, bad
+    assert _bj(url, "POST", None, raw=b"not json")[0] == 400
+    assert _bj(url, "POST", None, raw=b"x" * 200)[0] == 413
+    assert len(srv.buddy_events) == n
+    # voice window -> 503 + Retry-After, nothing queued, settings writes blocked too
+    srv.set_listening(True)
+    code, hdrs, _ = _bj(url, "POST", {"event": "set_done"})
+    assert code == 503 and hdrs.get("Retry-After") == "6"
+    assert _bj(url, "PUT", {"cheer": False})[0] == 503
+    assert _bj(url, "GET", None)[0] == 200
+    srv.set_listening(False)
+    assert len(srv.buddy_events) == n
+    assert _bj(url, "POST", {"event": "set_done"})[0] == 200
+
+
+def test_buddy_settings_get_put_and_quiet_today(buddy):
+    srv, url = buddy
+    code, _, body = _bj(url, "GET", None)
+    assert code == 200
+    assert json.loads(body) == {"rest": True, "cheer": True, "nudge": True, "quiet_today": False, "days": 127,
+                                "day_names": [""] * 7}
+    code, _, body = _bj(url, "PUT", {"cheer": False, "days": 62})
+    assert code == 200
+    j = json.loads(body)
+    assert j["cheer"] is False and j["rest"] is True and j["days"] == 62
+    code, _, body = _bj(url, "PUT", {"quiet_today": True})
+    assert code == 200 and json.loads(body)["quiet_today"] is True
+    # quiet_today is dated: on the next Brisbane day it reads false again
+    srv.epoch_offset += 86400
+    assert json.loads(_bj(url, "GET", None)[2])["quiet_today"] is False
+    srv.epoch_offset -= 86400
+    assert json.loads(_bj(url, "GET", None)[2])["quiet_today"] is True
+    for bad in ({"nudge": "yes"}, {"days": 128}, {"days": -1}, {"other": 1}, {}):
+        assert _bj(url, "PUT", bad)[0] == 400, bad
+    assert json.loads(_bj(url, "GET", None)[2])["cheer"] is False   # unchanged after rejects
+
+
+def test_buddy_settings_day_names(buddy):
+    _, url = buddy
+    names = ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
+    code, _, body = _bj(url, "PUT", {"day_names": names})
+    assert code == 200 and json.loads(body)["day_names"] == names
+    code, _, body = _bj(url, "PUT", {"day_names": ['A|B', "", 'x"y', "1234567890123456", "e", "f", "g"]})
+    assert code == 200 and json.loads(body)["day_names"][:4] == ["A'B", "", "x'y", "1234567890123456"]
+    for bad in (names[:6], names + ["x"], ["12345678901234567"] + names[1:], "Upper A", [1, 2, 3, 4, 5, 6, 7]):
+        assert _bj(url, "PUT", {"day_names": bad})[0] == 400, bad
+    assert json.loads(_bj(url, "GET", None)[2])["day_names"][0] == "A'B"
+
+
+def test_buddy_day_names_bytes_cap_and_mapping(buddy):
+    """Hale re-check: body cap, byte length, quotes, non-ASCII, Mon..Sun order (mirrors hudParseDayNames)."""
+    _, url = buddy
+    code, _, body = _bj(url, "PUT", {"day_names": ["Café", "é" * 8, 'q"q', "back\\s", "pipe|", "Sat name", "Sun name"]})
+    assert code == 200
+    dn = json.loads(body)["day_names"]
+    assert dn == ["Caf??", "?" * 16, "q'q", "back's", "pipe'", "Sat name", "Sun name"]   # index 0 = Monday
+    assert _bj(url, "PUT", {"day_names": ["é" * 9] + [""] * 6})[0] == 400                 # 18 UTF-8 bytes
+    big = json.dumps({"day_names": ["a"] * 7, "pad": "x" * 600}).encode()
+    assert _bj(url, "PUT", None, raw=big)[0] == 413                                       # PUT body cap 512
