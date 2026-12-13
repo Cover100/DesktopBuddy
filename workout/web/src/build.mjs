@@ -6,7 +6,7 @@ let js = ['data.js', 'app1.js', 'app2.js', 'app3.js', 'app4.js'].map(r).join('\n
 js = js.replace('//@TEST@', '');
 const css = r('style.css');
 const sp = sprite();
-const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><title>Buddy Workout</title><style>' + css + '</style></head><body>' + sp + '<div class="app" id="app"></div><script>' + js + '<\/script></body></html>';
+const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><title>Buddy Workout</title><link rel="icon" href="data:,"><style>' + css + '</style></head><body>' + sp + '<div class="app" id="app"></div><script>' + js + '<\/script></body></html>';
 const distDir = new URL('../dist/', import.meta.url);
 fs.mkdirSync(distDir, {recursive: true});
 const out = new URL('../dist/index.html', import.meta.url).pathname;

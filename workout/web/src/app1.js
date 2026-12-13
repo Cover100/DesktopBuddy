@@ -79,7 +79,10 @@ const api={
           const txt=await mr.text();
           txt.split('\n').forEach(line=>{const t=line.trim();if(!t)return;try{loaded.push(JSON.parse(t))}catch(e){}});
         }
-        if(loaded.length){DB.logs=loaded}
+        const merged=new Map();
+        seed().forEach(l=>merged.set(l.t+':'+l.id,l));
+        loaded.forEach(l=>merged.set(l.t+':'+l.id,l));
+        DB.logs=[...merged.values()];
       }
       render();
     }catch(e){S.online=false;render()}
@@ -103,7 +106,8 @@ function pump(){
     if(et&&it.u==='/api/plan')DB.etags.plan=et;
     if(et&&it.u==='/api/meta')DB.etags.meta=et;
     api.q.shift();S.q=api.q.length;saveQ();api.busy=false;S.online=true;
-    it.res(r.ok);
+    if(!r.ok){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
+    else{it.res(true)}
     pump();
     if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
   }).catch(()=>{
@@ -126,7 +130,7 @@ const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.se
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
-const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true" onclick="event.stopPropagation()">'+h+'</div></div>';
+const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true">'+h+'</div></div>';
 const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Progress','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'>'+ic(i,26)+l+'</button>').join('')+'</nav>';
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
@@ -152,5 +156,6 @@ const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
 const volume=l=>l.ex.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+(s.weight_kg?s.reps*s.weight_kg*(CAT[e.ex][2]==='hand'?2:1):0),0),0);
 // draft in localStorage on every state change (architecture §11)
 function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
-let audio;function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
+let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
+function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
 const beepOff=()=>{};

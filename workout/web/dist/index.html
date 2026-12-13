@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><title>Buddy Workout</title><style>:root{--blue:#56BDF0;--blue-p:#3CA5DC;--ink:#111827;--mut:#6B7280;--soft:#F3F4F6;--line:#E5E7EB;--d1:#1C1C1E;--d2:#2C2C2E;--tile:#242426;--red:#EF4444;--amb:#F59E0B;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><title>Buddy Workout</title><link rel="icon" href="data:,"><style>:root{--blue:#56BDF0;--blue-p:#3CA5DC;--ink:#111827;--mut:#6B7280;--soft:#F3F4F6;--line:#E5E7EB;--d1:#1C1C1E;--d2:#2C2C2E;--tile:#242426;--red:#EF4444;--amb:#F59E0B;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#E5E7EB}
 body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
@@ -261,7 +261,10 @@ const api={
           const txt=await mr.text();
           txt.split('\n').forEach(line=>{const t=line.trim();if(!t)return;try{loaded.push(JSON.parse(t))}catch(e){}});
         }
-        if(loaded.length){DB.logs=loaded}
+        const merged=new Map();
+        seed().forEach(l=>merged.set(l.t+':'+l.id,l));
+        loaded.forEach(l=>merged.set(l.t+':'+l.id,l));
+        DB.logs=[...merged.values()];
       }
       render();
     }catch(e){S.online=false;render()}
@@ -285,7 +288,8 @@ function pump(){
     if(et&&it.u==='/api/plan')DB.etags.plan=et;
     if(et&&it.u==='/api/meta')DB.etags.meta=et;
     api.q.shift();S.q=api.q.length;saveQ();api.busy=false;S.online=true;
-    it.res(r.ok);
+    if(!r.ok){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
+    else{it.res(true)}
     pump();
     if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
   }).catch(()=>{
@@ -308,7 +312,7 @@ const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.se
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
-const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true" onclick="event.stopPropagation()">'+h+'</div></div>';
+const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true">'+h+'</div></div>';
 const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Progress','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'>'+ic(i,26)+l+'</button>').join('')+'</nav>';
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
@@ -334,7 +338,8 @@ const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
 const volume=l=>l.ex.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+(s.weight_kg?s.reps*s.weight_kg*(CAT[e.ex][2]==='hand'?2:1):0),0),0);
 // draft in localStorage on every state change (architecture §11)
 function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
-let audio;function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
+let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
+function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
 const beepOff=()=>{};
 
 
@@ -423,35 +428,36 @@ function vProgress(){const P=S.pg,ex=P.ex,t=CAT[ex][1],pts=exSeries(ex,P.m),bl=P
  (t==='rw'?'<div class="seg" style="margin-bottom:8px"><button data-a="pgm" data-v="top" aria-pressed="'+(P.m==='top')+'">Top weight</button><button data-a="pgm" data-v="vol" aria-pressed="'+(P.m==='vol')+'">Volume</button></div>':'')+
  chart({s:[{p:pts,c:'#56BDF0',ax:'l'}],hl:bl&&t==='bw'?[{y:Math.max(...bl),ax:'l',t:'baseline '+bl.join('/')}]:[],pr:prp?[[prp[0],prp[1]]]:[],hollow:!bl&&pts.length>1,int:1,a:CAT[ex][0]+' progression, best '+pbTxt(ex)})+
  '<div class="row sm" style="margin-top:6px"><span class="pill">'+ic('i-star',14)+' PB '+pbTxt(ex)+'</span><span class="mut">Last '+lastTxt(ex)+'</span></div></div>'+readyCard()+
- '<div class="card sec"><div class="row"><h2 class="sp">Body composition</h2><button class="pill" data-a="bodyopen" style="height:44px">'+ic('i-plus',16)+'Log</button></div><div class="seg" style="margin:10px 0"><button data-a="pgb" data-v="wt" aria-pressed="'+!bm+'">Weight + BF %</button><button data-a="pgb" data-v="lean" aria-pressed="'+bm+'">Lean mass</button></div>'+
- chart(bm?{s:[{p:body.map(b=>[dd(b.date).getTime(),b.lean_mass_kg]),c:'#56BDF0',ax:'l'}],a:'Lean mass trend'}:{r:1,s:[{p:body.map(b=>[dd(b.date).getTime(),b.weight_kg]),c:'#111827',ax:'l'},{p:body.map(b=>[dd(b.date).getTime(),b.body_fat_pct]),c:'#56BDF0',ax:'r'}],a:'Weight and body fat trend'})+
- '<div class="sm mut" style="margin:4px 0 10px">'+(bm?'Lean mass (kg)':'<b style="color:#111827">● Weight kg</b> &nbsp; <b style="color:#0B6E9E">● Body fat %</b>')+' · '+sd(fb.date)+' → '+sd(lb.date)+'</div>'+
- '<div class="g2">'+[['Weight',lb.weight_kg+' kg'],['Body fat',lb.body_fat_pct+' %'],['Lean mass',lb.lean_mass_kg+' kg'],['Subcut. fat',lb.subcutaneous_fat_kg+' kg'],['Visceral',lb.visceral_fat]].map(x=>'<div class="big"><div><b>'+x[1]+'</b><small>'+x[0]+'</small></div></div>').join('')+'</div></div>'+
+ '<div class="card sec"><div class="row"><h2 class="sp">Body composition</h2><button class="pill" data-a="bodyopen" style="height:44px">'+ic('i-plus',16)+'Log</button></div>'+(body.length?('<div class="seg" style="margin:10px 0"><button data-a="pgb" data-v="wt" aria-pressed="'+!bm+'">Weight + BF %</button><button data-a="pgb" data-v="lean" aria-pressed="'+bm+'">Lean mass</button></div>'+
+ chart(bm?{s:[{p:body.map(b=>[dd(b.date).getTime(),+b.lean_mass_kg||0]),c:'#56BDF0',ax:'l'}],a:'Lean mass trend'}:{r:1,s:[{p:body.map(b=>[dd(b.date).getTime(),+b.weight_kg||0]),c:'#111827',ax:'l'},{p:body.map(b=>[dd(b.date).getTime(),+b.body_fat_pct||0]),c:'#56BDF0',ax:'r'}],a:'Weight and body fat trend'})+
+ '<div class="sm mut" style="margin:4px 0 10px">'+(bm?'Lean mass (kg)':'<b style="color:#111827">● Weight kg</b> &nbsp; <b style="color:#0B6E9E">● Body fat %</b>')+' · '+esc(sd(fb.date))+' → '+esc(sd(lb.date))+'</div>'+
+ '<div class="g2">'+[['Weight',esc(lb.weight_kg)+' kg'],['Body fat',esc(lb.body_fat_pct)+' %'],['Lean mass',esc(lb.lean_mass_kg)+' kg'],['Subcut. fat',esc(lb.subcutaneous_fat_kg)+' kg'],['Visceral',esc(lb.visceral_fat)]].map(x=>'<div class="big"><div><b>'+x[1]+'</b><small>'+x[0]+'</small></div></div>').join('')+'</div>'):'<p class="mut sm" style="margin-top:8px">No body stats logged yet.</p>')+'</div>'+
  '<h2 style="margin:20px 0 10px">Benchmarks</h2><div class="g2">'+bench.map(b=>{const l=lastFor(b),bs=best(b),bl2=PLAN.baselines['2026-12-13'][b],t2=CAT[b][1];let big,d='';
   if(t2==='rw'){big=bs?fk(bs.w)+' kg × '+bs.v:'–'}else{big=l?l.sets.map(s=>s.reps).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
   return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>'}).join('')+'</div></div>'+tabs();return h}
 function initCd(){if(S.cd)return;const c=(PLAN.days[S.day].cardio)||PLAN.days.wed.cardio;S.cd={mode:c.mode==='intervals'?'intervals':'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''}}
 const CM={zone2_walk:'Zone 2 walk',intervals:'Intervals',easy_walk:'Easy walk'};
-function vCardio(){initCd();const c=S.cd,f=(k,l,u,st)=>'<div class="fld"><label for="cf-'+k+'">'+l+'</label><button data-a="cstep" data-f="'+k+'" data-v="-'+st+'" aria-label="Decrease '+l+'">'+ic('i-minus',22)+'</button><input class="in" id="cf-'+k+'" data-i="cd" data-f="'+k+'" inputmode="decimal" value="'+c[k]+'"><button data-a="cstep" data-f="'+k+'" data-v="'+st+'" aria-label="Increase '+l+'">'+ic('i-plus',22)+'</button><small>'+u+'</small></div>';
+function vCardio(){initCd();const c=S.cd,f=(k,l,u,st)=>'<div class="fld"><label for="cf-'+k+'">'+l+'</label><button data-a="cstep" data-f="'+k+'" data-v="-'+st+'" aria-label="Decrease '+l+'">'+ic('i-minus',22)+'</button><input class="in" id="cf-'+k+'" data-i="cd" data-f="'+k+'" inputmode="decimal" value="'+esc(c[k])+'"><button data-a="cstep" data-f="'+k+'" data-v="'+st+'" aria-label="Increase '+l+'">'+ic('i-plus',22)+'</button><small>'+u+'</small></div>';
  const hist=kind('cardio').slice(-5).reverse();
  return '<div class="scr">'+hdr('Cardio',fd(iso(nowDate())),conn())+'<div class="card"><div class="seg" role="group" aria-label="Mode">'+Object.keys(CM).map(k=>'<button data-a="cmode" data-v="'+k+'" aria-pressed="'+(c.mode===k)+'">'+CM[k]+'</button>').join('')+'</div>'+
  (c.mode==='intervals'?'<p class="mut sm" style="margin-top:10px">5 min warm-up · 10 × (1 min jog / 1 min walk) · 5 min cool-down. Speed = jog speed.</p>':'')+f('duration_min','Duration','min',5)+f('speed_kmh','Speed','km/h',.1)+f('incline_pct','Incline','%',1)+
- '<div class="fld"><label for="cf-d">Distance <span class="mut sm">(optional)</span></label><input class="in" id="cf-d" data-i="cd" data-f="distance_km" inputmode="decimal" placeholder="≈ '+(c.speed_kmh*c.duration_min/60).toFixed(1)+'" value="'+c.distance_km+'"><small>km</small></div><button class="btn" style="margin-top:20px" data-a="csave">Save cardio</button></div>'+
- '<div class="card sec"><h2>Recent</h2>'+hist.map(x=>'<div class="ex">'+tile(x.mode==='intervals'?'ex-treadmill-run':'ex-treadmill')+'<div class="sp"><b>'+CM[x.mode]+'</b><small>'+fd(x.date)+' · '+x.duration_min+' min</small></div><div style="text-align:right"><b>'+(x.distance_km!=null?x.distance_km+' km':'')+'</b><small class="mut" style="display:block;font-size:12px">'+x.speed_kmh+' km/h · '+x.incline_pct+'%</small></div></div>').join('')+'</div></div>'+tabs()}
+ '<div class="fld"><label for="cf-d">Distance <span class="mut sm">(optional)</span></label><input class="in" id="cf-d" data-i="cd" data-f="distance_km" inputmode="decimal" placeholder="≈ '+(c.speed_kmh*c.duration_min/60).toFixed(1)+'" value="'+esc(c.distance_km)+'"><small>km</small></div><button class="btn" style="margin-top:20px" data-a="csave">Save cardio</button></div>'+
+ '<div class="card sec"><h2>Recent</h2>'+hist.map(x=>'<div class="ex">'+tile(x.mode==='intervals'?'ex-treadmill-run':'ex-treadmill')+'<div class="sp"><b>'+esc(CM[x.mode]||x.mode||'Cardio')+'</b><small>'+esc(fd(x.date))+' · '+esc(x.duration_min)+' min</small></div><div style="text-align:right"><b>'+(x.distance_km!=null?esc(x.distance_km)+' km':'')+'</b><small class="mut" style="display:block;font-size:12px">'+esc(x.speed_kmh)+' km/h · '+esc(x.incline_pct)+'%</small></div></div>').join('')+'</div></div>'+tabs()}
 const monthLogs=()=>{const o={};DB.logs.forEach(l=>{const m=(l.date||'').slice(0,7);(o[m]=o[m]||[]).push(JSON.stringify(l))});return Object.fromEntries(Object.entries(o).sort().map(([k,v])=>[k,v.join('\n')]))};
 const backup=(planOnly)=>JSON.stringify({schema:1,exported_at:nowDate().toISOString(),plan:DB.plan,meta:DB.meta,logs:planOnly?{}:monthLogs()});
 function dl(n,t,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:ty||'application/json'}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);S.lastBackup=n}
-const csv=rows=>rows.map(r=>r.join(',')).join('\n');
+const csvCell=v=>{const s=String(v??'');return /[,"\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const csv=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN).length,tot=6291456,pc=used/tot*100,im=S.imp;
  return '<div class="scr">'+hdr('Backup','Data & device',conn())+'<div class="card"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">Built in your browser from the Buddy logs. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export all (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
  '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Choose a <b>buddy-backup-….json</b> file. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
  (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
- '<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+S.status.rssi+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div></div>'+tabs()}
+ '<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div></div>'+tabs()}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';
  if(m==='quit')return sheet('<h2>Leave workout?</h2><p>Your sets so far are kept on this phone until you save or discard.</p>'+'<button class="btn" data-a="mkeep">Keep going</button>'+(S.screen!=='result'?'<button class="btn sec" data-a="mend">End now &amp; see result</button>':'<button class="btn sec" data-a="mkeep">Back to result</button>')+'<button class="btn red" data-a="mdiscard">Discard workout</button>');
  if(m==='replace')return sheet('<h2>Replace everything?</h2><p>All logs and the plan on the Buddy will be overwritten by the file. A backup of the current data downloads first.</p><button class="btn red" data-a="impreplace">Download backup &amp; replace</button><button class="btn sec" data-a="mkeep">Cancel</button>');
- if(m==='body'){const b=kind('body').pop(),fl=[['weight_kg','Weight','kg'],['body_fat_pct','Body fat','%'],['subcutaneous_fat_kg','Subcut. fat','kg'],['lean_mass_kg','Lean mass','kg'],['visceral_fat','Visceral','']];return sheet('<h2>Log body stats</h2>'+fl.map(f=>'<div class="fld"><label for="b-'+f[0]+'">'+f[1]+'</label><input class="in" id="b-'+f[0]+'" inputmode="decimal" value="'+b[f[0]]+'"><small>'+f[2]+'</small></div>').join('')+'<button class="btn" style="margin-top:18px" data-a="bsave">Save</button><button class="btn sec" data-a="mkeep">Cancel</button>')}return''}
+ if(m==='body'){const b=kind('body').pop()||{},fl=[['weight_kg','Weight','kg'],['body_fat_pct','Body fat','%'],['subcutaneous_fat_kg','Subcut. fat','kg'],['lean_mass_kg','Lean mass','kg'],['visceral_fat','Visceral','']];return sheet('<h2>Log body stats</h2>'+fl.map(f=>'<div class="fld"><label for="b-'+f[0]+'">'+f[1]+'</label><input class="in" id="b-'+f[0]+'" inputmode="decimal" value="'+esc(b[f[0]]??'')+'"><small>'+f[2]+'</small></div>').join('')+'<button class="btn" style="margin-top:18px" data-a="bsave">Save</button><button class="btn sec" data-a="mkeep">Cancel</button>')}return''}
 
 function readyCard(){const seen={},l=[];Object.values(PLAN.days).forEach(d=>(d.exercises||[]).forEach(e=>{if(seen[e.ex])return;seen[e.ex]=1;const b=bump(e);if(b)l.push([e,b])}));
  const more=l.length>4?l.length-4:0;return '<div class="card sec"><h2>Ready to bump</h2>'+(l.length?l.slice(0,4).map(x=>'<div class="ex">'+tile(CAT[x[0].ex][4])+'<div class="sp"><b>'+CAT[x[0].ex][0]+'</b><small>Last '+lastTxt(x[0].ex)+'</small></div><span class="badge" style="background:#E8F6FD;color:#0B6E9E">'+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span></div>').join('')+(more?'<p class="mut sm" style="margin-top:8px">+'+more+' more ready</p>':''):'<p class="mut sm">Nothing yet. Hit the top of the range on every set to unlock a bump.</p>')+'</div>'}
@@ -494,13 +500,13 @@ quit(){S.modal='quit';render()},mkeep(){S.modal=null;render()},
 mend(){S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
 mdiscard(){S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
-finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(()=>{});toast('Saving…');render()},
+finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
 cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0;S.cd[f]=+Math.max(0,x+ +v).toFixed(1);render()},
-csave(){const c=S.cd,nd=nowDate(),day=DB.plan.days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(()=>{});toast('Saving…')},
+csave(){const c=S.cd,nd=nowDate(),day=DB.plan.days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
 pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
 bodyopen(){S.modal='body';render()},
-bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved'));render()},
+bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved')).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Body stats save failed ('+err.message+')','t503',5000);render()});render()},
 xfull(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-backup-'+d+'.json',backup(false));S.lastBackup=iso(nowDate());lsSet('bd_last_backup',S.lastBackup);toast('Backup downloaded')},
 xplan(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-plan-'+d+'.json',backup(true));toast('Plan downloaded')},
 xcsv(){const r=[['date','session','exercise','set','reps','weight_kg','duration_sec','completed','rpe']];sess().forEach(s=>s.ex.forEach(e=>e.sets.forEach((x,i)=>r.push([s.date,s.session,e.ex,i+1,x.reps??'',x.weight_kg??'',x.duration_sec??'',x.completed!==false,s.effort_rpe??'']))));dl('buddy-sessions.csv',csv(r),'text/csv');toast('CSV downloaded')},
@@ -517,18 +523,35 @@ async pairgo(){
     if(r.ok){S.screen='today';P.err='';toast('Paired · key saved on this phone');api.loadAll();pump();render();return}
     P.pin='';
     if(r.locked){P.lock=clk()+r.locked*1000;P.err='';setTimeout(render,r.locked*1000)}
-    else{P.tries=Math.max(1,P.tries-1);P.err='Wrong PIN · try again'}
+    else{P.tries=Math.max(1,P.tries-1);P.err='Wrong PIN · '+P.tries+' tries left'}
   }catch(e){P.err='Cannot reach Buddy — check Wi-Fi'}
   render();
 }};
-function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('Not a valid backup file')}if(j.schema!==1||!j.plan||!j.plan.days)return toast('Backup schema not recognised');
- const lines=[];Object.values(j.logs||{}).forEach(t=>t.split('\n').forEach(l=>{try{if(l.trim())lines.push(JSON.parse(l))}catch(e){}}));const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
- S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version,mode:'merge'};render()}
-function applyImp(){const im=S.imp;if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+l.id,l]));im.lines.forEach(l=>m.set(l.t+l.id,l));DB.logs=[...m.values()]}
- api.putPlan(im.plan);if(im.meta)api.putMeta(im.meta);
- const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>api.putMonth(m,ndjson));
- const n=im.lines.length;S.imp=null;toast('Imported '+n+' log lines ('+im.mode+')');render()}
+function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('Not a valid backup file')}
+ if(!j||typeof j!=='object'||j.schema!==1||!j.plan||typeof j.plan!=='object'||!j.plan.days||typeof j.plan.days!=='object')return toast('Backup schema not recognised');
+ if(JSON.stringify(j.plan).length>65536)return toast('Plan exceeds 64 KB device limit');
+ if(j.meta&&JSON.stringify(j.meta).length>8192)return toast('Meta exceeds 8 KB device limit');
+ const lines=[];const logsObj=j.logs||{};if(typeof logsObj!=='object'||Array.isArray(logsObj))return toast('Invalid logs object');
+ for(const[mk,t]of Object.entries(logsObj)){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mk)||typeof t!=='string'||t.length>262144)return toast('Invalid log month: '+mk);
+  for(const raw of t.split('\n')){
+   const s=raw.trim();if(!s)continue;
+   if(s.length>8192)return toast('Log line exceeds 8 KB limit');
+   let o;try{o=JSON.parse(s)}catch(e){return toast('Malformed JSON line in '+mk)}
+   if(!o||typeof o!=='object'||!['session','cardio','body'].includes(o.t)||typeof o.id!=='string'||typeof o.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.date))return toast('Invalid log record in '+mk);
+   lines.push(o);
+  }
+ }
+ const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
+ S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge'};render()}
+function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
+ if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
+ const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
+ const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
+ const n=im.lines.length,mode=im.mode;S.imp=null;toast('Importing…');render();
+ Promise.all(ps).then(()=>{toast('Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
 // ---------- events ----------
+APP.addEventListener('click',unlockAudio,{once:true});
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
 APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
@@ -539,7 +562,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
