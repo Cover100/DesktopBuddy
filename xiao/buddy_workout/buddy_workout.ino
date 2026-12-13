@@ -336,7 +336,7 @@ void setup() {
   gWobbleSpeed = WOBBLE_SPEED;
 
   // 5. LittleFS mount strictly by label "spiffs" + boot recovery
-  storeInit();
+  if (storeInit(!nvsFsInitialized())) nvsMarkFsInitialized();
   printHeap("after fs");
 
   // 6. Core 1 esp_http_server

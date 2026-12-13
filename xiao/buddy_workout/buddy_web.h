@@ -41,7 +41,9 @@ static char g_wifi_ssid[64] = "";
 static char g_wifi_pass[64] = "";
 static char g_api_key[40] = "";
 static char g_pair_pin[8] = "";
-static char g_ap_pass[12] = "buddy123";
+static char g_ap_pass[12] = "";
+static uint32_t g_softap_started_at = 0;
+static const uint32_t SOFTAP_TIMEOUT_MS = 10u * 60u * 1000u;
 
 static int g_pair_failures = 0;
 static uint32_t g_pair_lockout_until = 0;
@@ -63,6 +65,14 @@ static void generateSixDigitPin(char out[7]) {
   snprintf(out, 7, "%06lu", (unsigned long)v);
 }
 
+static void generateSoftApPass(char out[9]) {
+  static const char ALPH[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  uint8_t raw[8];
+  esp_fill_random(raw, sizeof(raw));
+  for (int i = 0; i < 8; i++) out[i] = ALPH[raw[i] % (sizeof(ALPH) - 1)];
+  out[8] = '\0';
+}
+
 static bool constTimeEq(const char *a, const char *b) {
   size_t la = strlen(a), lb = strlen(b);
   if (la != lb || la == 0) return false;
@@ -78,7 +88,14 @@ static void loadNvsConfig() {
   String key = g_prefs.getString("key", "");
   String pin = g_prefs.getString("pin", "");
 
-#ifdef WIFI_SSID
+#ifdef BUDDY_WIFI_SSID
+  if (ssid.length() == 0 && strlen(BUDDY_WIFI_SSID) > 0) {
+    ssid = BUDDY_WIFI_SSID;
+#ifdef BUDDY_WIFI_PASSWORD
+    pass = BUDDY_WIFI_PASSWORD;
+#endif
+  }
+#elif defined(WIFI_SSID)
   if (ssid.length() == 0 && strlen(WIFI_SSID) > 0) {
     ssid = WIFI_SSID;
 #ifdef WIFI_PASS
@@ -105,8 +122,8 @@ static void loadNvsConfig() {
   strlcpy(g_wifi_pass, pass.c_str(), sizeof(g_wifi_pass));
   g_prefs.end();
 
-  Serial.printf("[net] NVS loaded: ssid='%s', pair_pin=%s\n",
-                g_wifi_ssid[0] ? g_wifi_ssid : "(none)", g_pair_pin);
+  Serial.printf("[net] NVS loaded: ssid='%s' (PIN shown on LCD)\n",
+                g_wifi_ssid[0] ? g_wifi_ssid : "(none)");
 }
 
 static void saveWifiCreds(const char *ssid, const char *pass) {
@@ -116,6 +133,19 @@ static void saveWifiCreds(const char *ssid, const char *pass) {
   g_prefs.end();
   strlcpy(g_wifi_ssid, ssid, sizeof(g_wifi_ssid));
   strlcpy(g_wifi_pass, pass, sizeof(g_wifi_pass));
+}
+
+static bool nvsFsInitialized() {
+  g_prefs.begin("buddy", true);
+  bool v = g_prefs.getBool("fs_init", false);
+  g_prefs.end();
+  return v;
+}
+
+static void nvsMarkFsInitialized() {
+  g_prefs.begin("buddy", false);
+  g_prefs.putBool("fs_init", true);
+  g_prefs.end();
 }
 
 // ---- HTTP helpers ----
@@ -129,11 +159,11 @@ static esp_err_t sendJson(httpd_req_t *req, const char *status, const char *json
 static bool requireAuth(httpd_req_t *req) {
   char hdr[48] = "";
   if (httpd_req_get_hdr_value_str(req, "X-Buddy-Key", hdr, sizeof(hdr)) != ESP_OK) {
-    sendJson(req, "401 Unauthorized", "{\"error\":\"unauthorized\"}");
+    sendJson(req, "401 Unauthorized", "{\"err\":\"unauthorized\"}");
     return false;
   }
   if (!constTimeEq(hdr, g_api_key)) {
-    sendJson(req, "401 Unauthorized", "{\"error\":\"unauthorized\"}");
+    sendJson(req, "401 Unauthorized", "{\"err\":\"unauthorized\"}");
     return false;
   }
   return true;
@@ -142,16 +172,16 @@ static bool requireAuth(httpd_req_t *req) {
 static bool checkWriteGate(httpd_req_t *req) {
   if (g_voice_listening) {
     httpd_resp_set_hdr(req, "Retry-After", "6");
-    sendJson(req, "503 Service Unavailable", "{\"error\":\"voice_listening\"}");
+    sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}");
     return false;
   }
   return true;
 }
 
-static uint8_t *readBodyAlloc(httpd_req_t *req, size_t maxBytes, size_t *outLen) {
+static uint8_t *readBodyAlloc(httpd_req_t *req, size_t maxBytes, size_t *outLen, bool *timedOut = nullptr) {
+  if (timedOut) *timedOut = false;
   size_t total = req->content_len;
   if (total == 0 || total > maxBytes) return nullptr;
-  // Allocate in PSRAM if large, else normal heap
   uint8_t *buf = (uint8_t *)((total > 8192)
     ? heap_caps_malloc(total + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
     : malloc(total + 1));
@@ -159,13 +189,18 @@ static uint8_t *readBodyAlloc(httpd_req_t *req, size_t maxBytes, size_t *outLen)
   if (!buf) return nullptr;
 
   size_t got = 0;
+  int timeouts = 0;
   while (got < total) {
     int r = httpd_req_recv(req, (char *)buf + got, total - got);
     if (r <= 0) {
-      if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+        if (++timeouts <= 2) continue;
+        if (timedOut) *timedOut = true;
+      }
       free(buf);
       return nullptr;
     }
+    timeouts = 0;
     got += (size_t)r;
   }
   buf[got] = '\0';
@@ -223,9 +258,12 @@ static esp_err_t hRoot(httpd_req_t *req) {
 }
 
 static esp_err_t hSetupPost(httpd_req_t *req) {
+  if (!g_softap_active) return sendJson(req, "403 Forbidden", "{\"err\":\"setup_disabled\"}");
   size_t len = 0;
-  uint8_t *body = readBodyAlloc(req, 512, &len);
-  if (!body) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_body\"}");
+  bool timedOut = false;
+  uint8_t *body = readBodyAlloc(req, 512, &len, &timedOut);
+  if (timedOut) return sendJson(req, "408 Request Timeout", "{\"err\":\"timeout\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
   char ssid[64] = "", pass[64] = "";
   char *pSsid = strstr((char *)body, "ssid=");
   if (pSsid) {
@@ -243,7 +281,7 @@ static esp_err_t hSetupPost(httpd_req_t *req) {
     urlDecode(pPass, pass, sizeof(pass));
   }
   free(body);
-  if (ssid[0] == '\0') return sendJson(req, "400 Bad Request", "{\"error\":\"missing_ssid\"}");
+  if (ssid[0] == '\0') return sendJson(req, "400 Bad Request", "{\"err\":\"missing_ssid\"}");
   saveWifiCreds(ssid, pass);
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_send(req, "<!doctype html><html><body><h3>Saved! Rebooting Buddy onto your Wi-Fi...</h3></body></html>", HTTPD_RESP_USE_STRLEN);
@@ -270,11 +308,11 @@ static esp_err_t hPair(httpd_req_t *req) {
     char ra[12];
     snprintf(ra, sizeof(ra), "%lu", (unsigned long)rem);
     httpd_resp_set_hdr(req, "Retry-After", ra);
-    return sendJson(req, "429 Too Many Requests", "{\"error\":\"locked\"}");
+    return sendJson(req, "429 Too Many Requests", "{\"err\":\"locked\"}");
   }
   size_t len = 0;
   uint8_t *body = readBodyAlloc(req, 128, &len);
-  if (!body) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_body\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
 
   // Extract 6-digit PIN without a JSON parser: find "pin" then next 6 digits
   char gotPin[7] = "";
@@ -300,9 +338,9 @@ static esp_err_t hPair(httpd_req_t *req) {
     g_pair_failures = 0;
     g_pair_lockout_until = millis() + 60000u;
     httpd_resp_set_hdr(req, "Retry-After", "60");
-    return sendJson(req, "429 Too Many Requests", "{\"error\":\"locked\"}");
+    return sendJson(req, "429 Too Many Requests", "{\"err\":\"locked\"}");
   }
-  return sendJson(req, "401 Unauthorized", "{\"error\":\"invalid_pin\"}");
+  return sendJson(req, "401 Unauthorized", "{\"err\":\"invalid_pin\"}");
 }
 
 static esp_err_t hStatus(httpd_req_t *req) {
@@ -328,7 +366,7 @@ static esp_err_t hTime(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   size_t len = 0;
   uint8_t *body = readBodyAlloc(req, 128, &len);
-  if (!body) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_body\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
   char *p = strstr((char *)body, "epoch_ms");
   uint64_t ms = 0;
   if (p) {
@@ -336,7 +374,7 @@ static esp_err_t hTime(httpd_req_t *req) {
     ms = strtoull(p, nullptr, 10);
   }
   free(body);
-  if (ms < 1700000000000ULL) return sendJson(req, "400 Bad Request", "{\"error\":\"invalid_time\"}");
+  if (ms < 1700000000000ULL) return sendJson(req, "400 Bad Request", "{\"err\":\"invalid_time\"}");
   struct timeval tv;
   tv.tv_sec = (time_t)(ms / 1000ULL);
   tv.tv_usec = (suseconds_t)((ms % 1000ULL) * 1000ULL);
@@ -346,11 +384,11 @@ static esp_err_t hTime(httpd_req_t *req) {
 }
 
 static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const char *ctype) {
-  if (!g_fs_ok) return sendJson(req, "500 Internal Server Error", "{\"error\":\"fs_unavailable\"}");
+  if (!g_fs_ok) return sendJson(req, "500 Internal Server Error", "{\"err\":\"fs_unavailable\"}");
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   if (!LittleFS.exists(path)) {
     xSemaphoreGive(g_fs_mutex);
-    return sendJson(req, "404 Not Found", "{\"error\":\"not_found\"}");
+    return sendJson(req, "404 Not Found", "{\"err\":\"not_found\"}");
   }
   char etag[11];
   computeFileEtag(path, etag);
@@ -364,7 +402,7 @@ static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const cha
   File f = LittleFS.open(path, "r");
   if (!f) {
     xSemaphoreGive(g_fs_mutex);
-    return sendJson(req, "500 Internal Server Error", "{\"error\":\"open_failed\"}");
+    return sendJson(req, "500 Internal Server Error", "{\"err\":\"open_failed\"}");
   }
   httpd_resp_set_type(req, ctype);
   httpd_resp_set_hdr(req, "ETag", etag);
@@ -386,9 +424,13 @@ static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const cha
 static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t maxBytes) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
+  if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
+  if (req->content_len > maxBytes) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;
-  uint8_t *body = readBodyAlloc(req, maxBytes, &len);
-  if (!body) return sendJson(req, "413 Payload Too Large", "{\"error\":\"payload_invalid\"}");
+  bool timedOut = false;
+  uint8_t *body = readBodyAlloc(req, maxBytes, &len, &timedOut);
+  if (timedOut) return sendJson(req, "408 Request Timeout", "{\"err\":\"timeout\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"read_failed\"}");
 
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   char ifm[24] = "";
@@ -398,14 +440,14 @@ static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t m
     if (strcmp(ifm, curEtag) != 0) {
       xSemaphoreGive(g_fs_mutex);
       free(body);
-      return sendJson(req, "412 Precondition Failed", "{\"error\":\"etag_mismatch\"}");
+      return sendJson(req, "412 Precondition Failed", "{\"err\":\"etag_mismatch\"}");
     }
   }
   char newEtag[11] = "";
   bool ok = storeWriteAtomic(path, body, len, newEtag);
   xSemaphoreGive(g_fs_mutex);
   free(body);
-  if (!ok) return sendJson(req, "500 Internal Server Error", "{\"error\":\"write_failed\"}");
+  if (!ok) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
   httpd_resp_set_hdr(req, "ETag", newEtag);
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
@@ -447,7 +489,7 @@ static bool extractMonthFromUri(const char *uri, char out[8]) {
 static esp_err_t hLogMonthGet(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   char mo[8];
-  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_month\"}");
+  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
   if (!LittleFS.exists(path)) {
@@ -461,21 +503,25 @@ static esp_err_t hLogMonthPost(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
   char mo[8];
-  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_month\"}");
+  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
+  if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_line\"}");
+  if (req->content_len > MAX_LOG_LINE_BYTES) return sendJson(req, "413 Payload Too Large", "{\"err\":\"line_too_large\"}");
   size_t len = 0;
-  uint8_t *body = readBodyAlloc(req, MAX_LOG_LINE_BYTES, &len);
-  if (!body) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_line\"}");
+  bool timedOut = false;
+  uint8_t *body = readBodyAlloc(req, MAX_LOG_LINE_BYTES, &len, &timedOut);
+  if (timedOut) return sendJson(req, "408 Request Timeout", "{\"err\":\"timeout\"}");
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_line\"}");
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   bool ok = storeAppendLogLine(mo, body, len);
   xSemaphoreGive(g_fs_mutex);
   free(body);
-  if (!ok) return sendJson(req, "400 Bad Request", "{\"error\":\"append_failed\"}");
+  if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"append_failed\"}");
   return sendJson(req, "201 Created", "{\"ok\":true}");
 }
 
 static esp_err_t hLogMonthPut(httpd_req_t *req) {
   char mo[8];
-  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"error\":\"bad_month\"}");
+  if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
   return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES);
@@ -501,8 +547,11 @@ static void startHttpServer() {
   cfg.core_id = 1;                // Core 1 keeps voice/Wi-Fi on Core 0 (architecture.md §3)
   cfg.task_priority = 2;          // Below bsr_feed (6) & bsr_detect (5)
   cfg.max_open_sockets = 4;       // Lean internal RAM footprint
+  cfg.lru_purge_enable = true;    // Evict stale phone keep-alive sockets
+  cfg.recv_wait_timeout = 5;
+  cfg.send_wait_timeout = 5;
   cfg.stack_size = 8192;
-  cfg.max_uri_handlers = 16;
+  cfg.max_uri_handlers = 20;
   cfg.uri_match_fn = httpd_uri_match_wildcard;
 
   if (httpd_start(&g_httpd, &cfg) != ESP_OK) {
@@ -533,13 +582,15 @@ static void startHttpServer() {
 }
 
 static void enterSoftApSetup() {
+  generateSoftApPass(g_ap_pass);
   g_softap_active = true;
+  g_softap_started_at = millis();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_AP);
   WiFi.softAP("Buddy-Setup", g_ap_pass);
   g_dns.start(53, "*", WiFi.softAPIP());
-  Serial.printf("[net] SoftAP 'Buddy-Setup' (pass '%s') IP %s\n",
-                g_ap_pass, WiFi.softAPIP().toString().c_str());
+  Serial.printf("[net] SoftAP 'Buddy-Setup' active at %s (password shown on LCD)\n",
+                WiFi.softAPIP().toString().c_str());
 }
 
 static void startWifiNonBlocking() {
@@ -555,17 +606,26 @@ static void startWifiNonBlocking() {
 static void pollNetwork() {
   if (g_softap_active) {
     g_dns.processNextRequest();
+    if (g_wifi_ssid[0] != '\0' && (millis() - g_softap_started_at) >= SOFTAP_TIMEOUT_MS) {
+      Serial.println("[net] SoftAP setup timed out; returning to Wi-Fi STA");
+      g_dns.stop();
+      WiFi.softAPdisconnect(true);
+      g_softap_active = false;
+      WiFi.mode(WIFI_STA);
+      g_mdns_started = false;
+      WiFi.begin(g_wifi_ssid, g_wifi_pass);
+    }
     return;
   }
   if (WiFi.status() == WL_CONNECTED && !g_mdns_started) {
     g_mdns_started = true;
     if (MDNS.begin("buddy")) {
       MDNS.addService("http", "tcp", 80);
-      Serial.printf("[net] Connected! http://buddy.local or http://%s (PIN %s)\n",
-                    WiFi.localIP().toString().c_str(), g_pair_pin);
+      Serial.printf("[net] Connected! http://buddy.local or http://%s\n",
+                    WiFi.localIP().toString().c_str());
     } else {
-      Serial.printf("[net] Connected! http://%s (mDNS failed; PIN %s)\n",
-                    WiFi.localIP().toString().c_str(), g_pair_pin);
+      Serial.printf("[net] Connected! http://%s (mDNS failed)\n",
+                    WiFi.localIP().toString().c_str());
     }
     configTzTime("AEST-10", "pool.ntp.org", "time.google.com");
   }

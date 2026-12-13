@@ -72,10 +72,15 @@ static void recoverDir(const char *dirPath) {
   dir.close();
 }
 
-static bool storeInit() {
+static bool storeInit(bool allowFirstFormat) {
   if (!g_fs_mutex) g_fs_mutex = xSemaphoreCreateMutex();
-  // Mount strictly by partition label "spiffs" (architecture.md §3, §8)
-  g_fs_ok = LittleFS.begin(true, "/fs", 8, "spiffs");
+  // Mount strictly by partition label "spiffs" (architecture.md §3, §8).
+  // Never auto-format on transient mount failure once data has been initialized.
+  g_fs_ok = LittleFS.begin(false, "/fs", 8, "spiffs");
+  if (!g_fs_ok && allowFirstFormat) {
+    Serial.println("[fs] First-boot format of LittleFS partition 'spiffs'...");
+    g_fs_ok = LittleFS.begin(true, "/fs", 8, "spiffs");
+  }
   if (!g_fs_ok) {
     Serial.println("[fs] ERROR: LittleFS mount failed on label 'spiffs'");
     return false;
@@ -151,6 +156,10 @@ static bool storeAppendLogLine(const char *month, const uint8_t *line, size_t le
   for (size_t i = 0; i < len; i++) {
     if (line[i] == '\n' || line[i] == '\r') return false;
   }
+  // Guard against torn NDJSON lines when flash is nearly full
+  size_t total = LittleFS.totalBytes();
+  size_t used = LittleFS.usedBytes();
+  if (total <= used || (total - used) < (len + 4096u)) return false;
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", month);
   File f = LittleFS.open(path, "a");
