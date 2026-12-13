@@ -87,6 +87,30 @@ int main(void) {
   // skipped-for-escaped bookkeeping: skipped at size S blocks only while the size is S
   CHECK(cmpEligible(1, 1, 60000, 0, 60000, 1u << 22) == 0);
   CHECK(cmpEligible(1, 1, 60001, 0, 60000, 1u << 22) == 1);
+  // N6 (Hale PR #6): a last line without '\n' that validates is kept (restored backups), a torn one is rejected
+  {
+    const char *rs = "{\"t\":\"s\",\"id\":\"a\",\"date\":\"2026-11-03\"}\n{\"t\":\"s\",\"id\":\"b\",\"date\":\"2026-11-04\"}\n{\"t\":\"s\",\"id\":\"c\",\"date\":\"2026-11-05\"}";
+    CHECK(run(rs, (uint32_t)strlen(rs), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.rejects == 0 && st.survivors == 3);
+    CHECK(st.outBytes == strlen(rs) + 1 && outb[st.outBytes - 1] == '\n' && !memcmp(outb, rs, strlen(rs)));
+    const char *sup = "{\"t\":\"s\",\"id\":\"a\",\"v\":1}\n{\"t\":\"s\",\"id\":\"a\",\"v\":2}";   // superseding tail wins
+    CHECK(run(sup, (uint32_t)strlen(sup), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.rejects == 0 && st.survivors == 1);
+    CHECK(st.outBytes == 25 && !memcmp(outb, "{\"t\":\"s\",\"id\":\"a\",\"v\":2}\n", 25));
+    const char *torn = "{\"t\":\"s\",\"id\":\"a\"}\n{\"t\":\"s\",\"id\":\"b\"";
+    CHECK(run(torn, (uint32_t)strlen(torn), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.rejects == 1 && st.survivors == 1);
+    const char *notid = "{\"t\":\"s\",\"id\":\"a\"}\n{\"x\":1}";          // valid JSON but no t/id: rejected
+    CHECK(run(notid, (uint32_t)strlen(notid), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.rejects == 1);
+    const char *lone = "{\"t\":\"s\",\"id\":\"a\"}";
+    CHECK(run(lone, (uint32_t)strlen(lone), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.outBytes == strlen(lone) + 1);
+  }
+  // N7: the reject list never cuts a line at the 4 KB cap; cmpRejFit trims to whole lines
+  {
+    static char rf[3 * 1500 + 16]; uint32_t rn = 0;
+    for (int i = 0; i < 3; i++) { memset(rf + rn, 'j', 1499); rn += 1499; rf[rn++] = '\n'; }   // 3 junk lines of 1500 B
+    CmpStats s2; uint32_t rl = 0;
+    CHECK(cmpCompactBuf(rf, rn, outb, sizeof(outb), lineb, idx, CMP_MAX_LINES, rejb, sizeof(rejb), &rl, &s2) == CMP_RES_REWRITE);
+    CHECK(s2.rejects == 3 && rl == 3000 && rejb[rl - 1] == '\n');   // third line (would cross 4096) dropped whole
+    CHECK(cmpRejFit("aa\nbbb\ncc\n", 10, 8) == 7 && cmpRejFit("aa\nbbb\n", 7, 7) == 7 && cmpRejFit("aaaa\n", 5, 3) == 0);
+  }
   // eligibility
   CHECK(cmpMonthClosed(2026, 11, 20261201) == 0);
   CHECK(cmpMonthClosed(2026, 11, 20261202) == 1);

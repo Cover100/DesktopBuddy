@@ -20,7 +20,7 @@ const STUB = [
   "const CM = { zone2_walk: 'Zone 2 walk', intervals: 'Intervals', easy_walk: 'Easy walk' };",
   "const kind = t => { const m = new Map(); DB.logs.forEach(l => { if (l.t === t) m.set(l.id, l) }); return [...m.values()].filter(x => !x.deleted && x.date).sort((a, b) => a.date < b.date ? -1 : 1) };",
   "const sess = () => kind('session').filter(s => s.ex);",
-  "this.T = { DB, PLAN, planFor, validatePlan, abState, abPass, setVol, wkTxt, dis, clone };"
+  "this.T = { DB, PLAN, planFor, validatePlan, abState, abPass, setVol, wkTxt, dis, clone, snm };"
 ].join('\n');
 vm.runInContext(fs.readFileSync(D + 'data.js', 'utf8') + fs.readFileSync(D + 'plan.js', 'utf8') + '\n' + STUB, ctx);
 const T = ctx.T, P = T.planFor;
@@ -48,6 +48,12 @@ ok(ex(dl, 'mon', 'pullup').rir === '2-3', 'rir cue');
 ok(P(dl).days.sun.cardio.mode === 'easy_walk' && P(dl).days.sun.cardio.duration_min === 30 && P(dl).days.wed.cardio.mode === 'easy_walk', 'cardio -> easy walk, same duration');
 ok(P(dl).diff.mon.some(d => d.ex === 'pullup' && /3 → 2 sets/.test(d.t)), 'deload counts as changed');
 { const p = base(); p.days.mon.exercises[0].sets = 1; setPlan(p); ok(ex(dl, 'mon', 'pullup').sets === 1, 'min 1 set'); }
+// R-N1 (Hale PR #5): a plan PUT straight to /api/plan with huge set counts is clamped to the import max (10)
+{ const p = base(); p.days.mon.exercises[0].sets = 1e9; setPlan(p); ok(ex('2026-12-14', 'mon', 'pullup').sets === 10, 'whole-day sets 1e9 -> 10 got ' + ex('2026-12-14', 'mon', 'pullup').sets);
+  p.weeks = [{ start: '2026-12-14', ops: [{ op: 'set', day: 'tue', ex: 'db_goblet_squat', sets: 5e7 }] }]; setPlan(T.clone(p));
+  ok(ex('2026-12-14', 'tue', 'db_goblet_squat').sets === 10, 'set op 5e7 -> 10'); }
+// R-N2: session label falls back to the raw name; prototype names are not looked up
+ok(T.snm('upper_a') === 'Upper A' && T.snm('my_custom') === 'my_custom' && T.snm('constructor') === 'constructor' && T.snm(undefined) === '', 'snm fallback');
 ok(P('2026-12-15').diff.mon.length === 0, 'build week = same as base');
 // --- weeks[] entries ---
 { const p = base(); p.weeks = [

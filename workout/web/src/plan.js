@@ -59,7 +59,7 @@ function normCardio(c,fb){const o=isObj(c)?Object.assign({},c):{},b=isObj(fb)?fb
  if(!(isNum(o.duration_min)&&o.duration_min>0))o.duration_min=isNum(b.duration_min)&&b.duration_min>0?b.duration_min:30;
  o.speed_kmh=rngOf(o.speed_kmh,rngOf(b.speed_kmh,[5,6]));o.incline_pct=rngOf(o.incline_pct,rngOf(b.incline_pct,[6,10]));return o}
 // exercise item: sets/reps/rest_s always usable by planStr/startWorkout (reps as [lo,hi])
-function fixItem(it){const n=normItem(it);if(n.sets<1)n.sets=1;
+function fixItem(it){const n=normItem(it);if(!(n.sets>=1))n.sets=1;if(n.sets>10)n.sets=10;   // R-N1: clamp to the import range 1..10
  if(n.reps.length!==2||!n.reps.every(x=>isNum(x)&&x>=0)){const r=n.reps.find(isNum);n.reps=r!=null&&r>=0?[r,r]:[8,8]}return n}
 // drop items with an unknown exercise id (soft error, counted once per day by planFor)
 function cleanDay(d,k){if(!isObj(d))return 0;const known=PLAN.days[k]||{};let bad=0;

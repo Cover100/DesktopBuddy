@@ -24,6 +24,8 @@ cd_deadhang:['Dead hang','30–45 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneelin
 cd_figure4:['Figure-four glute stretch','30–45 s / side',30,'fx-fig4',1],cd_calf:['Calf stretch','30–45 s / side',30,'fx-calf',1]};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
 const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B',baseline:'Baseline'};
+// R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
+const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
 const E=(ex,sets,reps,rest_s,o)=>Object.assign({ex,sets,reps,rest_s},o||{});
 const PLAN={schema:2,version:'2026-12-14-w1',effective_from:'2026-12-14',rest_defaults:{'60':60,'90':90},days:{
 mon:{session:'upper_a',type:'upper',exercises:[E('pullup',3,[6,8],90,{load:'bw'}),E('dip_parallel',3,[8,10],90,{load:'bw'}),E('db_incline_press',3,[8,10],60,{weight_kg:15}),E('db_row_1arm',3,[10,10],60,{weight_kg:20,per_side:true})]},

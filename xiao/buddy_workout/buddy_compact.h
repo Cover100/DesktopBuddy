@@ -115,7 +115,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
       File r = LittleFS.open(rejp, "a");
       if (r) {
         size_t have = r.size();
-        if (have < CMP_REJ_CAP) { size_t room = CMP_REJ_CAP - have; r.write((const uint8_t *)rej, s.rejLen < room ? s.rejLen : room); }
+        if (have < CMP_REJ_CAP) { uint32_t k = cmpRejFit(rej, s.rejLen, (uint32_t)(CMP_REJ_CAP - have)); if (k) r.write((const uint8_t *)rej, k); }   // N7: whole lines
         r.close();
       }
     }

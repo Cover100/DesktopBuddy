@@ -615,10 +615,11 @@ static bool hudUpdate(uint32_t now) {
     HudSettings cfg = hudCfgSnapshot();
     if (g_time_ok && cfg.nudge) {
       HudLocal lt = hudLocalFromEpoch((int64_t)time(nullptr));
-      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd && hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd;   // N2: retry if the lock was busy
+      bool scanBusy = false;   // N2/N5: lock busy -> no stale-date decision this tick, retry next second
+      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd) { if (hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd; else scanBusy = true; }
       HudNudgeIn in = {1, 1, lt.minutes, lt.wday, lt.ymd, cfg.days, cfg.quiet_ymd, g_last_workout_ymd,
                        suppressYmd, nudgeShownMask, nudgeShownYmd, snoozed ? 1 : 0, cheerKind == 0 ? 1 : 0};
-      int slot = hudNudgeDue(&in);
+      int slot = scanBusy ? -1 : hudNudgeDue(&in);
       if (slot >= 0) {
         if (nudgeShownYmd != lt.ymd) { nudgeShownYmd = lt.ymd; nudgeShownMask = 0; }
         nudgeShownMask |= (uint8_t)(1u << slot);

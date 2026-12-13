@@ -198,8 +198,17 @@ class BuddyStore:
                 self.write_whole(path, out)
                 self.cmp_done[month] = len(out)
                 if stats["rejected"]:
-                    rej = b"".join(r + b"\n" for r in stats["rejected"])[:4096]
-                    path.with_name(month + ".rej").write_bytes(rej)
+                    # N3/N7: append to the quarantine, whole lines only, <= 4 KB in total (as the firmware)
+                    rp = path.with_name(month + ".rej")
+                    have = rp.stat().st_size if rp.exists() else 0
+                    add = b""
+                    for r in stats["rejected"]:
+                        if have + len(add) + len(r) + 1 > 4096:
+                            break
+                        add += r + b"\n"
+                    if add:
+                        with open(rp, "ab") as f:
+                            f.write(add)
             return res, stats
 
     def list_months(self) -> list[dict[str, Any]]:
