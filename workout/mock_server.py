@@ -1,0 +1,652 @@
+#!/usr/bin/env python3
+"""Host Python mock API server matching DesktopBuddy architecture.md (§4, §8, §10, §12).
+
+Used for local web UI iteration and pytest API/storage tests without ESP32 hardware.
+Storage layout under <data_dir>:
+  plan.json              whole-file atomic (.tmp -> .bak -> rename), CRC32 ETag, <= 64 KB
+  meta.json              whole-file atomic (.tmp -> .bak -> rename), CRC32 ETag, <= 8 KB
+  log/YYYY-MM.ndjson     append-only NDJSON (<= 8 KB/line, no embedded newline); PUT <= 256 KB
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+MAX_PLAN_BYTES = 64 * 1024
+MAX_META_BYTES = 8 * 1024
+MAX_LOG_LINE_BYTES = 8 * 1024
+MAX_LOG_PUT_BYTES = 256 * 1024
+MAX_BODY_BYTES = 256 * 1024
+MONTH_RE = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])$")
+
+DEFAULT_PLAN: dict[str, Any] = {
+    "schema": 1,
+    "version": "2026-12-14-w1",
+    "effective_from": "2026-12-14",
+    "rest_defaults": {"60": 60, "90": 90},
+    "days": {},
+    "blocks": {
+        "warmup": ["wu_arm_circles_passthru", "wu_wgs", "wu_leg_swings"],
+        "cooldown": ["cd_deadhang", "cd_hip_flexor", "cd_hamstring", "cd_figure4", "cd_calf"],
+    },
+    "baselines": {
+        "2026-12-13": {
+            "pullup": [7, 6, 6],
+            "dip_parallel": [10, 8, 7],
+            "pushup_deficit": [10, 8, 8],
+            "body_row": [5, 5, 5],
+        }
+    },
+}
+
+DEFAULT_META: dict[str, Any] = {
+    "schema_version": 1,
+    "device_name": "Desktop Buddy",
+    "units": "kg",
+    "rest_default_s": 60,
+}
+
+
+def crc32_etag(data: bytes) -> str:
+    return f'"{zlib.crc32(data) & 0xFFFFFFFF:08x}"'
+
+
+def normalize_etag(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    s = raw.strip()
+    if s.startswith("W/"):
+        s = s[2:].strip()
+    if not (s.startswith('"') and s.endswith('"')):
+        s = f'"{s}"'
+    return s
+
+
+class BuddyStore:
+    """Atomic file store mirroring LittleFS layout and boot recovery in architecture.md §4."""
+
+    def __init__(self, root: Path, seed_defaults: bool = True) -> None:
+        self.root = Path(root)
+        self.log_dir = self.root / "log"
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self.recover_at_boot()
+        if seed_defaults:
+            if not self.plan_path.exists():
+                self.write_whole(self.plan_path, json.dumps(DEFAULT_PLAN, separators=(",", ":")).encode("utf-8"))
+            if not self.meta_path.exists():
+                self.write_whole(self.meta_path, json.dumps(DEFAULT_META, separators=(",", ":")).encode("utf-8"))
+
+    @property
+    def plan_path(self) -> Path:
+        return self.root / "plan.json"
+
+    @property
+    def meta_path(self) -> Path:
+        return self.root / "meta.json"
+
+    def month_path(self, month: str) -> Path:
+        if not MONTH_RE.match(month):
+            raise ValueError("invalid month format (expected YYYY-MM)")
+        return self.log_dir / f"{month}.ndjson"
+
+    def recover_at_boot(self) -> None:
+        """Delete stray *.tmp files; if a target file is missing and .bak exists, restore it."""
+        with self._lock:
+            for directory in (self.root, self.log_dir):
+                if not directory.exists():
+                    continue
+                for p in list(directory.iterdir()):
+                    if p.is_file() and p.name.endswith(".tmp"):
+                        p.unlink(missing_ok=True)
+                for p in list(directory.iterdir()):
+                    if p.is_file() and p.name.endswith(".bak"):
+                        target = p.with_name(p.name[:-4])
+                        if not target.exists():
+                            os.replace(p, target)
+
+    def read_file(self, path: Path) -> tuple[bytes, str] | None:
+        with self._lock:
+            if not path.exists():
+                return None
+            data = path.read_bytes()
+            return data, crc32_etag(data)
+
+    def write_whole(self, path: Path, data: bytes, if_match: str | None = None) -> str:
+        """Atomic write: stream to .tmp -> verify size -> rename(orig, .bak) -> rename(.tmp, orig)."""
+        with self._lock:
+            if if_match is not None and if_match.strip() != "*":
+                cur = self.read_file(path)
+                cur_etag = cur[1] if cur else None
+                if cur_etag != normalize_etag(if_match):
+                    raise PermissionError("etag_mismatch")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            bak = path.with_name(path.name + ".bak")
+            tmp.write_bytes(data)
+            if tmp.stat().st_size != len(data):
+                tmp.unlink(missing_ok=True)
+                raise IOError("short write")
+            if path.exists():
+                os.replace(path, bak)
+            os.replace(tmp, path)
+            return crc32_etag(data)
+
+    def append_log_line(self, month: str, line_bytes: bytes) -> tuple[int, str]:
+        """Append one NDJSON line (<= 8 KB, no embedded newline)."""
+        if len(line_bytes) == 0:
+            raise ValueError("empty body")
+        if len(line_bytes) > MAX_LOG_LINE_BYTES:
+            raise OverflowError("line too large")
+        if b"\n" in line_bytes or b"\r" in line_bytes:
+            raise ValueError("newline not allowed in log line")
+        path = self.month_path(month)
+        with self._lock:
+            with open(path, "ab") as f:
+                f.write(line_bytes + b"\n")
+            data = path.read_bytes()
+            return len(data), crc32_etag(data)
+
+    def list_months(self) -> list[dict[str, Any]]:
+        with self._lock:
+            out: list[dict[str, Any]] = []
+            for p in sorted(self.log_dir.glob("*.ndjson")):
+                m = p.stem
+                if not MONTH_RE.match(m):
+                    continue
+                data = p.read_bytes()
+                out.append({"m": m, "bytes": len(data), "etag": crc32_etag(data).strip('"')})
+            return out
+
+    def usage_bytes(self) -> int:
+        total = 0
+        for p in self.root.rglob("*"):
+            if p.is_file():
+                total += p.stat().st_size
+        return total
+
+
+def parse_ndjson_latest(ndjson_text: str) -> list[dict[str, Any]]:
+    """Replay NDJSON lines ignoring malformed lines; later line with same id wins; tombstones omitted."""
+    by_id: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for raw in ndjson_text.splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        rid = str(obj.get("id") or "")
+        if not rid:
+            continue
+        if rid not in by_id:
+            order.append(rid)
+        by_id[rid] = obj
+    return [by_id[k] for k in order if not by_id[k].get("deleted")]
+
+
+def build_backup_bundle(store: BuddyStore, exported_at: str | None = None) -> dict[str, Any]:
+    plan_res = store.read_file(store.plan_path)
+    meta_res = store.read_file(store.meta_path)
+    logs: dict[str, str] = {}
+    for item in store.list_months():
+        m = item["m"]
+        res = store.read_file(store.month_path(m))
+        if res:
+            logs[m] = res[0].decode("utf-8", errors="replace")
+    return {
+        "schema": 1,
+        "exported_at": exported_at or time.strftime("%Y-%m-%dT%H:%M:%S+10:00"),
+        "plan": json.loads(plan_res[0].decode("utf-8")) if plan_res else {},
+        "meta": json.loads(meta_res[0].decode("utf-8")) if meta_res else {},
+        "logs": logs,
+    }
+
+
+def validate_backup_bundle(bundle: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(bundle, dict):
+        return ["backup must be a JSON object"]
+    if bundle.get("schema") != 1:
+        errors.append("unsupported or missing schema (expected 1)")
+    if "plan" in bundle and not isinstance(bundle["plan"], dict):
+        errors.append("plan must be an object")
+    if "meta" in bundle and not isinstance(bundle["meta"], dict):
+        errors.append("meta must be an object")
+    logs = bundle.get("logs")
+    if logs is not None:
+        if not isinstance(logs, dict):
+            errors.append("logs must be an object mapping YYYY-MM to NDJSON")
+        else:
+            for m, text in logs.items():
+                if not MONTH_RE.match(str(m)):
+                    errors.append(f"invalid log month key: {m}")
+                if not isinstance(text, str):
+                    errors.append(f"log for {m} must be a string")
+    return errors
+
+
+def flatten_sessions_to_csv(ndjson_texts: list[str]) -> str:
+    """Flatten session records to architecture.md §10 CSV columns."""
+    records: list[dict[str, Any]] = []
+    for txt in ndjson_texts:
+        records.extend(parse_ndjson_latest(txt))
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["date", "session", "exercise", "set", "reps", "weight_kg", "duration_sec", "completed", "rpe"])
+    for rec in records:
+        if rec.get("t") != "session":
+            continue
+        date = rec.get("date", "")
+        sess = rec.get("session", "")
+        rpe = rec.get("effort_rpe", "")
+        for ex in rec.get("ex") or []:
+            ex_id = ex.get("ex", "")
+            for idx, st in enumerate(ex.get("sets") or [], start=1):
+                writer.writerow([
+                    date,
+                    sess,
+                    ex_id,
+                    idx,
+                    st.get("reps", ""),
+                    st.get("weight_kg", ""),
+                    st.get("duration_sec", ""),
+                    str(bool(st.get("completed", True))).lower(),
+                    rpe,
+                ])
+    return buf.getvalue()
+
+
+class MockBuddyServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        store: BuddyStore,
+        index_html: Path | None = None,
+        pin: str = "123456",
+        api_key: str | None = None,
+    ) -> None:
+        self.store = store
+        self.pin = pin
+        self.api_key = api_key or secrets.token_hex(16)
+        self.started_at = time.monotonic()
+        self.listening = False
+        self.time_ok = True
+        self.epoch_offset = 0.0
+        self.failed_pin_tries = 0
+        self.pin_locked_until = 0.0
+        self.react_events: list[dict[str, Any]] = []
+        self._state_lock = threading.Lock()
+        self._index_gz: bytes | None = None
+        self._index_etag: str = '"mock-empty"'
+        if index_html and Path(index_html).is_file():
+            self.load_index_html(Path(index_html))
+        super().__init__(server_address, MockBuddyHandler)
+
+    def load_index_html(self, path: Path) -> None:
+        raw = path.read_bytes()
+        gz = gzip.compress(raw, compresslevel=9, mtime=0)
+        self._index_gz = gz
+        self._index_etag = f'"{hashlib.sha256(gz).hexdigest()[:16]}"'
+
+    def set_listening(self, active: bool) -> None:
+        with self._state_lock:
+            self.listening = active
+
+
+class MockBuddyHandler(BaseHTTPRequestHandler):
+    server: MockBuddyServer  # type: ignore[assignment]
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        if os.environ.get("MOCK_BUDDY_VERBOSE"):
+            super().log_message(format, *args)
+
+    def _send_json(self, code: int, obj: Any, extra_headers: dict[str, str] | None = None) -> None:
+        body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_err(self, code: int, msg: str, extra_headers: dict[str, str] | None = None) -> None:
+        self._send_json(code, {"err": msg}, extra_headers=extra_headers)
+
+    def _check_auth(self) -> bool:
+        key = self.headers.get("X-Buddy-Key")
+        if not key or not secrets.compare_digest(key, self.server.api_key):
+            self._send_err(401, "unauthorized")
+            return False
+        return True
+
+    def _check_write_gate(self) -> bool:
+        with self.server._state_lock:
+            busy = self.server.listening
+        if busy:
+            self._send_err(503, "listening", {"Retry-After": "6"})
+            return False
+        return True
+
+    def _read_body(self, max_bytes: int) -> bytes | None:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            self._send_err(411, "content-length required")
+            return None
+        try:
+            length = int(raw_len)
+        except ValueError:
+            self._send_err(400, "invalid content-length")
+            return None
+        if length < 0:
+            self._send_err(400, "invalid content-length")
+            return None
+        if length > max_bytes:
+            self._send_err(413, "payload too large")
+            return None
+        data = self.rfile.read(length) if length else b""
+        if len(data) != length:
+            self._send_err(400, "incomplete body")
+            return None
+        return data
+
+    def _path(self) -> str:
+        return self.path.split("?", 1)[0]
+
+    def do_GET(self) -> None:
+        path = self._path()
+        if path in ("/", "/index.html"):
+            if self.server._index_gz is None:
+                body = b"<!doctype html><title>Desktop Buddy</title><h1>Desktop Buddy Mock</h1>"
+                gz = gzip.compress(body, compresslevel=9, mtime=0)
+                etag = f'"{hashlib.sha256(gz).hexdigest()[:16]}"'
+            else:
+                gz = self.server._index_gz
+                etag = self.server._index_etag
+            if normalize_etag(self.headers.get("If-None-Match")) == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(gz)))
+            self.end_headers()
+            self.wfile.write(gz)
+            return
+
+        if path in ("/api/ping", "/api/health"):
+            self._send_json(200, {"ok": True, "fw": "mock-0.1.0", "name": "Desktop Buddy"})
+            return
+
+        if not path.startswith("/api/"):
+            self._send_err(404, "not found")
+            return
+
+        if not self._check_auth():
+            return
+
+        if path == "/api/status":
+            used = self.server.store.usage_bytes()
+            total = 6 * 1024 * 1024
+            self._send_json(200, {
+                "fw": "mock-0.1.0",
+                "uptime_s": int(time.monotonic() - self.server.started_at),
+                "time_ok": self.server.time_ok,
+                "epoch": int(time.time() + self.server.epoch_offset),
+                "tz": "AEST-10",
+                "rssi": -52,
+                "fs": {"total": total, "used": used},
+                "heap": {"int_free": 180000, "int_min": 140000, "psram_free": 6200000},
+                "sr_ok": True,
+                "listening": self.server.listening,
+            })
+            return
+
+        if path == "/api/plan":
+            res = self.server.store.read_file(self.server.store.plan_path)
+            if not res:
+                self._send_err(404, "plan not found")
+                return
+            data, etag = res
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if path == "/api/meta":
+            res = self.server.store.read_file(self.server.store.meta_path)
+            if not res:
+                self._send_err(404, "meta not found")
+                return
+            data, etag = res
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if path == "/api/log":
+            self._send_json(200, self.server.store.list_months())
+            return
+
+        if path.startswith("/api/log/"):
+            month = path[len("/api/log/"):]
+            if not MONTH_RE.match(month):
+                self._send_err(400, "invalid month")
+                return
+            res = self.server.store.read_file(self.server.store.month_path(month))
+            if not res:
+                self._send_err(404, "month not found")
+                return
+            data, etag = res
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        self._send_err(404, "not found")
+
+    def do_POST(self) -> None:
+        path = self._path()
+
+        if path == "/api/pair":
+            body = self._read_body(1024)
+            if body is None:
+                return
+            now = time.monotonic()
+            with self.server._state_lock:
+                if now < self.server.pin_locked_until:
+                    retry = max(1, int(self.server.pin_locked_until - now))
+                    self._send_err(429, "locked out", {"Retry-After": str(retry)})
+                    return
+            try:
+                payload = json.loads(body.decode("utf-8"))
+                pin = str(payload.get("pin", "")).strip()
+            except Exception:
+                self._send_err(400, "invalid json")
+                return
+            with self.server._state_lock:
+                if secrets.compare_digest(pin, self.server.pin):
+                    self.server.failed_pin_tries = 0
+                    self._send_json(200, {"key": self.server.api_key})
+                else:
+                    self.server.failed_pin_tries += 1
+                    if self.server.failed_pin_tries >= 5:
+                        self.server.pin_locked_until = now + 60.0
+                        self.server.failed_pin_tries = 0
+                        self._send_err(429, "locked out", {"Retry-After": "60"})
+                    else:
+                        self._send_err(401, "invalid pin")
+            return
+
+        if not self._check_auth():
+            return
+
+        if path == "/api/time":
+            body = self._read_body(1024)
+            if body is None:
+                return
+            try:
+                payload = json.loads(body.decode("utf-8"))
+                epoch_ms = int(payload["epoch_ms"])
+            except Exception:
+                self._send_err(400, "invalid epoch_ms")
+                return
+            self.server.epoch_offset = (epoch_ms / 1000.0) - time.time()
+            self.server.time_ok = True
+            self._send_json(200, {"ok": True, "epoch": int(epoch_ms / 1000)})
+            return
+
+        if path in ("/api/buddy", "/api/react"):
+            body = self._read_body(2048)
+            if body is None:
+                return
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+            except Exception:
+                self._send_err(400, "invalid json")
+                return
+            with self.server._state_lock:
+                self.server.react_events.append(payload)
+            self._send_json(200, {"ok": True, "queued": True})
+            return
+
+        if path.startswith("/api/log/"):
+            if not self._check_write_gate():
+                return
+            month = path[len("/api/log/"):]
+            if not MONTH_RE.match(month):
+                self._send_err(400, "invalid month")
+                return
+            body = self._read_body(MAX_LOG_LINE_BYTES)
+            if body is None:
+                return
+            try:
+                size, etag = self.server.store.append_log_line(month, body)
+            except OverflowError:
+                self._send_err(413, "line too large")
+                return
+            except ValueError as exc:
+                self._send_err(400, str(exc))
+                return
+            self._send_json(200, {"ok": True, "bytes": size, "etag": etag.strip('"')}, {"ETag": etag})
+            return
+
+        self._send_err(404, "not found")
+
+    def do_PUT(self) -> None:
+        path = self._path()
+        if not self._check_auth():
+            return
+        if not self._check_write_gate():
+            return
+        if_match = self.headers.get("If-Match")
+
+        if path == "/api/plan":
+            body = self._read_body(MAX_PLAN_BYTES)
+            if body is None:
+                return
+            try:
+                etag = self.server.store.write_whole(self.server.store.plan_path, body, if_match=if_match)
+            except PermissionError:
+                self._send_err(412, "precondition failed")
+                return
+            self._send_json(200, {"ok": True, "bytes": len(body), "etag": etag.strip('"')}, {"ETag": etag})
+            return
+
+        if path == "/api/meta":
+            body = self._read_body(MAX_META_BYTES)
+            if body is None:
+                return
+            try:
+                etag = self.server.store.write_whole(self.server.store.meta_path, body, if_match=if_match)
+            except PermissionError:
+                self._send_err(412, "precondition failed")
+                return
+            self._send_json(200, {"ok": True, "bytes": len(body), "etag": etag.strip('"')}, {"ETag": etag})
+            return
+
+        if path.startswith("/api/log/"):
+            month = path[len("/api/log/"):]
+            if not MONTH_RE.match(month):
+                self._send_err(400, "invalid month")
+                return
+            body = self._read_body(MAX_LOG_PUT_BYTES)
+            if body is None:
+                return
+            try:
+                etag = self.server.store.write_whole(self.server.store.month_path(month), body, if_match=if_match)
+            except PermissionError:
+                self._send_err(412, "precondition failed")
+                return
+            self._send_json(200, {"ok": True, "bytes": len(body), "etag": etag.strip('"')}, {"ETag": etag})
+            return
+
+        self._send_err(404, "not found")
+
+    def do_DELETE(self) -> None:
+        self._send_err(405, "delete not allowed; append tombstone instead")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Run Desktop Buddy Workout Tracker mock API server.")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--data-dir", type=Path, default=Path("/tmp/buddy-workout-mock"))
+    ap.add_argument("--index", type=Path, default=None, help="Path to single-file index.html")
+    ap.add_argument("--pin", default="123456")
+    args = ap.parse_args(argv)
+    store = BuddyStore(args.data_dir)
+    srv = MockBuddyServer((args.host, args.port), store, index_html=args.index, pin=args.pin)
+    print(f"Mock Buddy server listening on http://{args.host}:{args.port} (PIN={args.pin}, data={args.data_dir})")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

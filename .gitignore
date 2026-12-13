@@ -22,3 +22,10 @@ sdkconfig.old
 Thumbs.db
 .vscode/
 .idea/
+
+# Wi-Fi secrets & local backups (never commit)
+wifi_secrets.h
+**/wifi_secrets.h
+secrets*.h
+*.local.json
+backups/
