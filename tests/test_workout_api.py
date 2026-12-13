@@ -329,3 +329,19 @@ def test_buddy_day_names_bytes_cap_and_mapping(buddy):
     assert _bj(url, "PUT", {"day_names": ["é" * 9] + [""] * 6})[0] == 400                 # 18 UTF-8 bytes
     big = json.dumps({"day_names": ["a"] * 7, "pad": "x" * 600}).encode()
     assert _bj(url, "PUT", None, raw=big)[0] == 413                                       # PUT body cap 512
+
+
+def test_csv_mirror_appends_slice5_columns():
+    """Sage M5: reps_l,reps_r,level,clean appended at the END; old columns unchanged."""
+    nd = "\n".join(json.dumps(x) for x in [
+        {"t": "session", "id": "a", "date": "2026-12-15", "session": "lower_a", "effort_rpe": 3,
+         "ex": [{"ex": "db_bulgarian_split_squat", "sets": [{"reps": 9, "reps_l": 10, "reps_r": 9, "weight_kg": 10, "completed": True}]},
+                {"ex": "ab_roller", "sets": [{"reps": 8, "level": 1, "clean": False}]},
+                {"ex": "pullup", "sets": [{"reps": 6}]}]},
+        {"t": "milestone", "id": "ab_roller-20261215-L0", "date": "2026-12-15", "ex": "ab_roller", "level": 0, "src": "start"}])
+    rows = flatten_sessions_to_csv([nd]).strip().splitlines()
+    assert rows[0] == "date,session,exercise,set,reps,weight_kg,duration_sec,completed,rpe,reps_l,reps_r,level,clean"
+    assert rows[1] == "2026-12-15,lower_a,db_bulgarian_split_squat,1,9,10,,true,3,10,9,,"
+    assert rows[2] == "2026-12-15,lower_a,ab_roller,1,8,,,true,3,,,1,false"
+    assert rows[3] == "2026-12-15,lower_a,pullup,1,6,,,true,3,,,,"
+    assert len(rows) == 4   # milestone lines are not sessions

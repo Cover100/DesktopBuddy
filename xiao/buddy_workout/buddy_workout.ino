@@ -344,6 +344,21 @@ static void hudRestBar(int w, uint16_t col) {
   if (w > 0) tft.fillRoundRect(24, 190, w, 10, 5, col);
 }
 
+// "Next: <name>" centred at text size 2; names that don't fit in 312 px end in a drawn "…" (N-R4, hudFitNext).
+static void hudNextLine(int cy) {
+  if (!restNext[0]) return;
+  int ell = 0, k = hudFitNext(restNext, HUD_NEXT_MAX_PX, &ell);
+  char b[40];
+  snprintf(b, sizeof(b), "Next: %.*s", k, restNext);
+  int chars = (int)strlen(b), w = (chars + ell) * 12 - 2, x0 = 160 - w / 2;
+  tft.setTextWrap(false);
+  tft.setTextSize(2);
+  tft.setTextColor(C_CREAM);
+  tft.setCursor(x0, cy - 7);
+  tft.print(b);
+  if (ell) for (int i = 0; i < 3; i++) tft.fillRect(x0 + chars * 12 + i * 4, cy + 5, 2, 2, C_CREAM);
+}
+
 static void hudRestDraw(uint32_t now, bool full) {
   uint32_t secs = hudRestSecondsLeft(now, restEnd);
   int32_t leftMs = (int32_t)(restEnd - now);
@@ -356,7 +371,7 @@ static void hudRestDraw(uint32_t now, bool full) {
   if (full) {
     tft.fillScreen(C_BG);
     hudText("REST", 160, 17, 2, amber ? C_AMBER : C_MIST);
-    if (restNext[0]) { char b[32]; snprintf(b, sizeof(b), "Next: %s", restNext); hudText(b, 160, 220, 2, C_CREAM); }
+    hudNextLine(220);
     for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
     hudRestBar(bar, amber ? C_AMBER : C_TEAL);
     hudScreen = HUD_REST;
@@ -380,7 +395,7 @@ static void hudGoDraw() {
   hudSegGlyph(149, 68, 60, 90, 16, 0x3F, -1, C_TEAL);
   tft.fillRoundRect(227, 68, 16, 62, 5, C_TEAL);
   tft.fillRoundRect(227, 68 + 90 - 16, 16, 16, 5, C_TEAL);
-  if (restNext[0]) { char b[32]; snprintf(b, sizeof(b), "Next: %s", restNext); hudText(b, 160, 206, 2, C_CREAM); }
+  hudNextLine(206);
   tft.fillRoundRect(24, 228, 272, 8, 4, C_TEAL);
   hudScreen = HUD_GO;
 }
@@ -503,38 +518,47 @@ static void hudQueueCheer(int kind, uint32_t now) {
   hudStartCheer(kind, now);
 }
 
+static void hudApplyEvent(const HudEvent &ev, const HudSettings &cfg, uint32_t now) {
+  switch (ev.type) {
+    case HUD_EV_REST_START:
+      if (!cfg.rest) break;
+      restActive = true; restGo = false;
+      restTotal = (uint32_t)ev.seconds * 1000u;
+      restEnd = now + restTotal;
+      memcpy(restNext, ev.next, sizeof(restNext));
+      restDrawnN = 0;                            // force a full redraw (replaces any rest)
+      if (hudScreen == HUD_NUDGE) { hudLeaveScreen(); nudgeUntil = 0; }
+      if (hudScreen == HUD_GO) hudScreen = HUD_IDLE;
+      if (cheerKind != 2) hudCancelCheer();   // a PR cheer finishes first; the clock already runs
+      Serial.printf("[hud] rest %us next '%s'\n", (unsigned)ev.seconds, restNext);
+      break;
+    case HUD_EV_REST_END:
+      if (restActive && !restGo) { restActive = false; if (!listening) hudLeaveScreen(); }   // skip: no GO!
+      break;
+    case HUD_EV_SET_DONE: if (cfg.cheer) hudQueueCheer(1, now); break;
+    case HUD_EV_PR:       if (cfg.cheer) hudQueueCheer(2, now); break;
+    case HUD_EV_WORKOUT_START:
+    case HUD_EV_NUDGE_DISMISS:
+      suppressYmd = hudTodayYmd();
+      if (hudScreen == HUD_NUDGE) hudLeaveScreen();
+      nudgeUntil = 0;
+      break;
+    default: break;
+  }
+}
+
 static void hudDrainEvents(uint32_t now) {
   if (!g_hud_queue) return;
   HudSettings cfg = hudCfgSnapshot();
   HudEvent ev;
-  while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) {
-    switch (ev.type) {
-      case HUD_EV_REST_START:
-        if (!cfg.rest) break;
-        restActive = true; restGo = false;
-        restTotal = (uint32_t)ev.seconds * 1000u;
-        restEnd = now + restTotal;
-        memcpy(restNext, ev.next, sizeof(restNext));
-        restDrawnN = 0;                            // force a full redraw (replaces any rest)
-        if (hudScreen == HUD_NUDGE) { hudLeaveScreen(); nudgeUntil = 0; }
-        if (hudScreen == HUD_GO) hudScreen = HUD_IDLE;
-        if (cheerKind != 2) hudCancelCheer();   // a PR cheer finishes first; the clock already runs
-        Serial.printf("[hud] rest %us next '%s'\n", (unsigned)ev.seconds, restNext);
-        break;
-      case HUD_EV_REST_END:
-        if (restActive && !restGo) { restActive = false; if (!listening) hudLeaveScreen(); }   // skip: no GO!
-        break;
-      case HUD_EV_SET_DONE: if (cfg.cheer) hudQueueCheer(1, now); break;
-      case HUD_EV_PR:       if (cfg.cheer) hudQueueCheer(2, now); break;
-      case HUD_EV_WORKOUT_START:
-      case HUD_EV_NUDGE_DISMISS:
-        suppressYmd = hudTodayYmd();
-        if (hudScreen == HUD_NUDGE) hudLeaveScreen();
-        nudgeUntil = 0;
-        break;
-      default: break;
-    }
-  }
+  while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) hudApplyEvent(ev, cfg, now);
+  // N-R2: a rest event that found the queue full waits in the latest-rest slot; it is newer than anything queued.
+  // Known limit (Hale N3): if the slot filled while the queue was full and a newer rest event was queued after space freed,
+  // the older slot event is applied last. Needs 8+ backlogged events, so it is left as is.
+  portENTER_CRITICAL(&g_hud_mux);
+  int got = hudRestSlotTake(&g_hud_rest_slot, &g_hud_rest_has, &ev);
+  portEXIT_CRITICAL(&g_hud_mux);
+  if (got) hudApplyEvent(ev, cfg, now);
 }
 
 // Read today's month file once a day so a reboot does not forget an already-logged workout.

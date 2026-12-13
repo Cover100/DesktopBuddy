@@ -129,6 +129,7 @@ def test_mock_server_serves_built_spa_and_headless_boots(built_spa: Path, tmp_pa
 
 def test_headless_chrome_e2e_m1_through_m5(built_spa: Path, tmp_path: Path):
     """Real headless Chrome (Node v24 native WebSocket CDP) E2E covering M1-M5."""
+    import os
     store = BuddyStore(tmp_path / "data")
     srv = MockBuddyServer(
         ("127.0.0.1", 0),
@@ -141,10 +142,12 @@ def test_headless_chrome_e2e_m1_through_m5(built_spa: Path, tmp_path: Path):
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
 
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
 
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -196,6 +199,10 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
   try {
     await send('Page.enable');
     await send('Runtime.enable');
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
+    });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
 
@@ -292,7 +299,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 """
     try:
         res = subprocess.run(
-            ["node", "-e", node_script, base_url],
+            ["node", "-e", node_script, base_url, str(pin_ms)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -306,6 +313,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
     """Slice 3 E2E at 360x800: multi-month cache, 4W/12W/6M/All, 4 graphs, PRs, History, XSS, Load more."""
+    import os
     store = BuddyStore(tmp_path / "data")
     # Seed 4 months (>1 year span) + >20 total records + tombstone + XSS note + unknown exercise
     store.append_log_line("2025-10", json.dumps({
@@ -374,10 +382,12 @@ def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
 
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -430,6 +440,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', {
       width: 360, height: 800, deviceScaleFactor: 2, mobile: true
+    });
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
     });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
@@ -526,7 +540,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 """
     try:
         res = subprocess.run(
-            ["node", "-e", node_script, base_url],
+            ["node", "-e", node_script, base_url, str(pin_ms)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -538,7 +552,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         srv.server_close()
 
 
-def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path):
+@pytest.mark.parametrize("pin_ms,deload", [
+    (1797386400000, False),   # Wed 16 Dec 2026 12:00 +10: Build week (Week 1)
+    (1799200800000, True),    # Wed 6 Jan 2027 12:00 +10: first deload week (Week 4), sets halved
+], ids=["build-week", "deload-week-guard"])
+def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path, pin_ms: int, deload: bool):
     """Slice 4 E2E at 360x800: SPA fires /api/buddy HUD events, survives 503/offline, Buddy screen card."""
     import os
     import threading
@@ -555,6 +573,8 @@ def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Pat
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const DELOAD = process.argv[3] === '1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -608,6 +628,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', {
       width: 360, height: 800, deviceScaleFactor: 2, mobile: true
     });
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
+    });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
 
@@ -629,6 +653,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
       const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
       // Monday plan with pull-ups un-rested so set_done / pr fire without a rest screen
+      // the pin took effect, and the deload guard really runs in a deload week
+      if (iso(nowDate()) !== (${DELOAD} ? '2027-01-06' : '2026-12-16')) return 'clock-not-pinned-' + iso(nowDate());
+      if (!!T.planFor(iso(nowDate())).deload !== ${DELOAD}) return 'wrong-phase';
       const plan = JSON.parse(JSON.stringify(T.DB.plan));
       plan.days.mon.exercises[0].rest_s = 0;
       plan.days.mon.exercises[1].reps = [11, 12];   // dips: target 11 beats the logged best 10 -> PR that opens a rest
@@ -638,7 +665,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       A.fnext();                               // warm-up -> pull-up set 1
       A.done(); await idle();                  // 6 reps vs logged best 5 -> pr
       A.done(); await idle();                  // set 2 -> set_done (one PR per exercise)
-      A.done(); await idle();                  // set 3 -> set_done, next is dips
+      if (!${DELOAD}) { A.done(); await idle(); }  // set 3 -> set_done, next is dips (deload: pull-ups halved 3 -> 2 sets)
       A.done(); await idle();                  // dip set 1: PR + 90 s rest -> pr THEN rest_start
       if (S.screen !== 'rest') return 'expected-rest-screen-got-' + S.screen;
       A.next(); await idle();                  // SKIP REST -> rest_end
@@ -737,14 +764,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
-        res = subprocess.run(["node", "-e", node_script, base_url], capture_output=True, text=True, timeout=45,
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), "1" if deload else "0"], capture_output=True, text=True, timeout=45,
                              env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"], ev
+        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"]
+        if deload:
+            expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
+        assert [e["event"] for e in ev] == expected, ev
         assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
-        assert ev[5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
+        assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
         assert srv.buddy_settings["quiet_ymd"] == srv.local_ymd()
@@ -752,3 +782,173 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_slice5_plan_v2_e2e(built_spa: Path, tmp_path: Path):
+    """Slice 5 E2E at 360x800: week chip + preview, M1 device plan on Today, ladder card + injection,
+    L/R logging (R follows L, collapse), Clean/Form broke, deload week, import validation."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1], shots = process.env.BUDDY_PREVIEW_DIR;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text + ' ' + JSON.stringify(msg.params.exceptionDetails.exception && msg.params.exceptionDetails.exception.description));
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  const step = async (name, js) => { const v = await evalJs('(async () => { const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], drain = async () => { for (let i = 0; i < 80 && (T.api.q.length || T.api.busy); i++) await wait(25); }, over = () => document.documentElement.scrollWidth > document.documentElement.clientWidth; ' + js + ' })()'); if (v !== 'ok') throw new Error(name + ': ' + v); };
+  const shot = async n => { if (!shots) return; await sleep(200); const s = await send('Page.captureScreenshot', { format: 'png' }); require('fs').writeFileSync(shots + '/' + n + '.png', Buffer.from(s.data, 'base64')); };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click(); for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
+    // Tue 15 Dec 2026, 17:00 Brisbane = Week 1 of 4 (Build)
+    await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
+      "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
+      "if (chip.getBoundingClientRect().height < 44) return 'chip-lt-44';" +
+      "if (!$('#abcard [data-a=abstart]') || !/Ab roller path/.test($('#abcard').textContent)) return 'no-start-l0';" +
+      "if ($$('.scr .card').findIndex(c => c.id === 'abcard') !== $$('.scr .card').findIndex(c => /This week/.test(c.textContent)) + 1) return 'card-not-below-this-week';" +
+      // M1: a plan PUT to the device changes the Today list (was read from the built-in PLAN)
+      "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.tue.exercises[0].sets = 2; await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100);" +
+      "if (!/2 × 10 · 25 kg total/.test($$('.ex')[0].textContent)) return 'm1-today-not-device-plan: ' + $$('.ex')[0].textContent;" +
+      "return over() ? 'overflow' : 'ok';");
+    await shot('spa-today-week-chip-ladder-start-360x800');
+    await step('ladder-start', "$('#abcard [data-a=abstart]').click(); await drain(); await wait(50);" +
+      "const ml = T.DB.logs.filter(l => l.t === 'milestone'); if (ml.length !== 1 || ml[0].level !== 0 || ml[0].src !== 'start' || ml[0].id !== 'ab_roller-20261215-L0') return 'milestone ' + JSON.stringify(ml);" +
+      "const names = $$('.ex b').map(b => b.textContent).join('|'); if (/Dead bug/.test(names) || !/Plank[|]Kneeling walkout/.test(names)) return 'tue-not-injected ' + names;" +
+      "if (!/Level 0 of 5 · Plank [+] kneeling walkouts/.test($('#abcard').textContent) || !/Passed sessions: 0.2/.test($('#abcard').textContent)) return 'card-state ' + $('#abcard').textContent;" +
+      "$('#abcard .abh').click(); if ($$('#abcard .abl .row').length !== 6 || !/Reached 15 Dec/.test($('#abcard .abl').textContent)) return 'level-list';" +
+      "if ($('#abcard .abh').getBoundingClientRect().height < 48) return 'card-target-lt-48'; $('#abcard').scrollIntoView({ block: 'center' }); return over() ? 'overflow' : 'ok';");
+    await shot('spa-ladder-card-l0-expanded-360x800');
+    await step('week-sheet', "window.scrollTo(0, 0); $('[data-a=wkopen]').click(); if ($$('.wkd').length !== 7) return 'days-' + $$('.wkd').length;" +
+      "if ($('#wkt').textContent !== 'Week 1 of 4 · Build' || !/Same as base/.test($('.md').textContent)) return 'this-week ' + $('#wkt').textContent;" +
+      "const tabs = $$('[role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
+      "if ($('#wkt').textContent !== 'Week 2 of 4 · Build') return 'next-week ' + $('#wkt').textContent; return over() ? 'overflow' : 'ok';");
+    await step('week-sheet-deload', "T.now = () => Date.UTC(2026, 11, 29, 7, 0, 0); T.render(); if ($('#wkt').textContent !== 'Week 4 of 4 · Deload' || !/2 → 1 sets/.test($('.md').textContent) || !/Changed/.test($('.md').textContent)) return 'deload-preview ' + $('#wkt').textContent; return 'ok';");
+    await shot('spa-week-preview-next-deload-360x800');
+    await step('lr', "A.mkeep(); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; A.start(); A.fnext();" +
+      "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; for (let i = 0; i < 40 && cx().ex !== 'db_bulgarian_split_squat'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
+      "A.done(); if (S.screen !== 'rest') return 'no-rest'; if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
+      "if ($('[data-a=lrtg]').getAttribute('aria-pressed') !== 'true') return 'chip-not-pressed';" +
+      "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-sd=l][data-v=\"9\"]').click(); if (r().reps_l !== 9 || r().reps_r !== 9 || r().reps !== 9) return 'r-follow ' + JSON.stringify(r());" +
+      "$('[data-sd=r][data-v=\"7\"]').click(); $('[data-sd=l][data-v=\"10\"]').click(); if (r().reps_l !== 10 || r().reps_r !== 7 || r().reps !== 7) return 'r-independent ' + JSON.stringify(r());" +
+      "if (over()) return 'overflow'; return 'ok';");
+    await shot('spa-rest-lr-360x800');
+    await step('lr-collapse', "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-a=lrtg]').click(); if ($$('.lrr').length || 'reps_l' in r() || r().reps !== 7) return 'collapse ' + JSON.stringify(r());" +
+      "const d = JSON.parse(localStorage.getItem('bd_draft')); if (d.wo.lr.db_bulgarian_split_squat !== false) return 'lr-not-in-draft';" +
+      "$('[data-a=lrtg]').click(); if ($$('.lrr').length !== 2 || r().reps_l !== 7 || r().reps_r !== 7) return 'expand ' + JSON.stringify(r()); return 'ok';");
+    await step('clean', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && !cx().lad; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
+      "if (cx().ex !== 'plank' || cx().rest_s !== 75) return 'ladder-step ' + JSON.stringify(cx()); if ($('.seg.cl')) return 'clean-on-active';" +
+      "A.done(); const st = S.wo.steps[S.wo.si], r = S.wo.log[st.e][st.s]; if (r.level !== 0 || r.clean !== true) return 'ladder-set ' + JSON.stringify(r);" +
+      "const radios = $$('.seg.cl [role=radio]'); if (radios.length !== 2 || radios[0].getAttribute('aria-checked') !== 'true') return 'toggle-default';" +
+      "radios[1].click(); if (S.wo.log[st.e][st.s].clean !== false || !/Doesn’t count toward passing/.test($('.sheet').textContent)) return 'form-broke';" +
+      "if ($('.seg.cl button').getBoundingClientRect().height < 48) return 'toggle-lt-48'; return over() ? 'overflow' : 'ok';");
+    await shot('spa-rest-ladder-clean-toggle-360x800');
+    await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent) || !/form broke/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
+    // M2 (Hale PR #5): Reports/History volume goes through volume(); legacy per-side set = 2 x reps, L/R set = L + R
+    await step('m2-volume', "const V = T.volume; if (typeof V !== 'function') return 'no-volume-seam';" +
+      "const a = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 10, weight_kg: 10 }] }] }); if (a !== 400) return 'legacy-split-' + a;" +
+      "const b = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 10 }] }] }); if (b !== 380) return 'lr-split-' + b;" +
+      "const c = V({ ex: [{ ex: 'db_row_1arm', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 20 }] }, { ex: 'db_goblet_squat', sets: [{ reps: 10, weight_kg: 25 }] }, { ex: 'plank', sets: [{ duration_sec: 40 }] }] }); if (c !== 630) return 'mixed-' + c;" +
+      "if (V(null) !== 0 || V({}) !== 0) return 'junk'; return 'ok';");
+    // N5 (bug a): week grid, cardio init and the bump card read the device plan (via planFor), not the built-in PLAN
+    await step('n5-device-plan-sites', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
+      "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); const sum = d => d.exercises.reduce((a, e) => a + e.sets, 0);" +
+      "const tueCell = () => { const c = $$('.week .wd')[0]; return c ? c.className : 'none'; };" +
+      // week grid: a Tue session whose logged sets == device-plan sets (< built-in sets) must show 'done', not 'part'
+      "const dev = sum(T.planFor('2026-12-14').days.mon), bi = sum(T.planFor('2026-12-14').days.mon) + 2; if (!(dev < bi)) return 'n5-setup dev ' + dev + ' bi ' + bi;" +
+      "const sets = n => Array.from({ length: n }, () => ({ reps: 10, weight_kg: 25, completed: true }));" +
+      "await T.api.post({ t: 'session', id: '20261214-upper_a-n5', date: '2026-12-14', day: 'mon', session: 'upper_a', duration_min: 20, ex: [{ ex: 'pullup', sets: sets(dev) }] }); await drain(); await T.api.loadAll(); await wait(100);" +
+      "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
+      "if (!/\\bdone\\b/.test(tueCell())) return 'n5-week-grid ' + tueCell() + ' dev ' + dev + ' bi ' + bi;" +
+      // bump card: device plan raises goblet squat's top of range to 12 -> not ready; built-in top is 10 -> would be ready
+      "const bumpTxt = () => { const c = $$('.card').find(c => /Ready to bump/.test(c.textContent)); return c ? c.textContent : 'none'; };" +
+      "A.tab('progress'); const before = bumpTxt(); if (!/DB goblet squat/.test(before)) return 'n5-bump-setup ' + before;" +
+      "const p1 = JSON.parse(JSON.stringify(P0)); p1.days.tue.exercises.find(e => e.ex === 'db_goblet_squat').reps = [10, 12]; await put(p1);" +
+      "A.tab('today'); A.tab('progress'); if (/DB goblet squat/.test(bumpTxt())) return 'n5-bump-card ' + bumpTxt();" +
+      "S.day = 'tue'; A.tab('today'); const gr = $$('.ex').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
+      // cardio init: device plan sets Wed speed to [7, 8] -> form starts at 7.5; built-in [5, 6] -> 5.5
+      "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); S.day = 'wed'; S.cd = null; A.tab('cardio');" +
+      "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
+      "await put(P0); S.day = 'tue'; S.cd = null; A.tab('today'); return 'ok';");
+    // M1 (Hale PR #5): weeks[] entries that pass validatePlan must not crash Today / week sheet / cardio / Reports
+    await step('m1-malformed-weeks', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
+      "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); P0.weeks = [];" +
+      "const cases = [" +
+      "['scalar-speed', 'wed', { ops: [{ op: 'cardio', day: 'wed', speed_kmh: 5 }] }, /30 min · 5(?:–5)? km\\/h · 6–10 % incline/]," +
+      "['incline-null', 'wed', { ops: [{ op: 'cardio', day: 'wed', incline_pct: null }] }, /30 min · 5–6 km\\/h · 6–10 % incline/]," +
+      "['day-cardio-missing', 'wed', { days: { wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'zone2_walk' } } } }, /30 min · 5–6 km\\/h · 6–10 % incline/]," +
+      "['day-unknown-ex', 'mon', { days: { mon: { session: 'upper_a', type: 'upper', exercises: [{ ex: 'mystery_lift', sets: 3, reps: [8, 8] }, { ex: 'pullup', sets: 3, reps: [6, 8], rest_s: 90 }] } } }, /1 exercises/]];" +
+      "for (const [name, day, w, want] of cases) { const p = JSON.parse(JSON.stringify(P0)); p.weeks = [Object.assign({ start: '2026-12-14' }, w)];" +
+      "const v = T.validatePlan(p); if (v.err) return name + '-rejected ' + v.err;" +
+      "await put(p); T.now = () => Date.UTC(2026, 11, 16, 7, 0, 0); S.day = day; S.cd = null; S.screen = 'today';" +
+      "try { T.render(); } catch (e) { return name + '-today-threw ' + e.message; }" +
+      "const hero = $('.hero'); if (!hero || !want.test(hero.textContent)) return name + '-hero ' + (hero && hero.textContent);" +
+      "if (/mystery/.test($('.scr').textContent)) return name + '-unknown-shown';" +
+      "try { $('[data-a=wkopen]').click(); } catch (e) { return name + '-sheet-threw ' + e.message; }" +
+      "if ($$('.wkd').length !== 7) return name + '-sheet-days-' + $$('.wkd').length;" +
+      "try { $('[role=tab][data-v=\"1\"]').click(); } catch (e) { return name + '-next-threw ' + e.message; } if ($$('.wkd').length !== 7) return name + '-next-days';" +
+      "A.mkeep();" +
+      "try { S.cd = null; A.tab('cardio'); } catch (e) { return name + '-cardio-threw ' + e.message; }" +
+      "if (day === 'wed' && !($('#cf-s') || $$('input').length)) return name + '-cardio-empty';" +
+      "try { A.tab('progress'); } catch (e) { return name + '-reports-threw ' + e.message; }" +
+      "S.day = day; A.tab('today'); if (over()) return name + '-overflow'; }" +
+      "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.cd = null; S.screen = 'today'; T.render(); return 'ok';");
+    // Deload week: Tue 5 Jan 2027
+    await step('deload', "T.now = () => Date.UTC(2027, 0, 5, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
+      "if ($('[data-a=wkopen]').textContent !== 'Week 4 of 4 · Deload') return 'chip ' + $('[data-a=wkopen]').textContent;" +
+      "if (!$('.hero .rir') || !/RIR 2–3/.test($('.hero').textContent)) return 'no-rir-cue'; if (/Ready/.test($('.scr').textContent)) return 'bump-badge-in-deload';" +
+      "if (!/1 × 10/.test($$('.ex')[0].textContent) || !/Changed/.test($$('.ex')[0].textContent)) return 'halved ' + $$('.ex')[0].textContent; return over() ? 'overflow' : 'ok';");
+    await shot('spa-today-deload-week-360x800');
+    await step('import', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); A.tab('backup'); await wait(50);" +
+      "const put = async o => { const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(o)], 'p.json')); const inp = $('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(150); };" +
+      "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.cycle = { start: '2026-12-15', pattern: ['prog', 'deload'] };" +
+      "await put({ schema: 1, plan: p, logs: {} }); if (!(S.toast && S.toast.m === 'Cycle start must be a Monday date.') || S.imp) return 'hard-error ' + (S.toast && S.toast.m);" +
+      "p.cycle = { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] }; p.weeks = [{ start: '2027-01-18', label: 'Hotel week', ops: [{ op: 'remove', day: 'mon', ex: 'pullup' }, { op: 'set', day: 'thu', ex: 'mystery', sets: 2 }] }];" +
+      "await put({ schema: 1, plan: p, logs: { '2026-12': JSON.stringify({ t: 'milestone', id: 'ab_roller-20261215-L0', date: '2026-12-15', ex: 'ab_roller', level: 0, src: 'start' }) } });" +
+      "if (!S.imp || !/4-week cycle · 1 overrides/.test($('.scr').textContent)) return 'preview ' + (S.imp && $('.scr').textContent.slice(0, 400));" +
+      "A.impgo(); for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25); if (!(S.toast && S.toast.m === 'Imported · 1 override ignored')) return 'import-toast ' + (S.toast && S.toast.m); return 'ok';");
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('SLICE5_E2E_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "SLICE5_E2E_OK" in res.stdout
+        lines = [json.loads(x) for x in store.read_file(store.month_path("2026-12"))[0].decode().splitlines() if x.strip()]
+        ms = [x for x in lines if x["t"] == "milestone"]
+        assert ms and ms[0]["level"] == 0 and ms[0]["src"] == "start"
+        ses = [x for x in lines if x["t"] == "session" and x.get("session") == "lower_a"]
+        assert ses and ses[-1]["week_start"] == "2026-12-14" and "deload" not in ses[-1]
+        ss = next(e for e in ses[-1]["ex"] if e["ex"] == "db_bulgarian_split_squat")["sets"]
+        assert ss[0]["reps_l"] == 7 and ss[0]["reps_r"] == 7 and ss[0]["reps"] == 7
+        pl = next(e for e in ses[-1]["ex"] if e["ex"] == "plank")["sets"]
+        assert pl[0]["level"] == 0 and pl[0]["clean"] is False
+        plan = json.loads(store.read_file(store.plan_path)[0])
+        assert plan["weeks"][0]["label"] == "Hotel week" and plan["cycle"]["start"] == "2026-12-14"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+

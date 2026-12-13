@@ -252,7 +252,8 @@ def flatten_sessions_to_csv(ndjson_texts: list[str]) -> str:
         records.extend(parse_ndjson_latest(txt))
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["date", "session", "exercise", "set", "reps", "weight_kg", "duration_sec", "completed", "rpe"])
+    writer.writerow(["date", "session", "exercise", "set", "reps", "weight_kg", "duration_sec", "completed", "rpe",
+                     "reps_l", "reps_r", "level", "clean"])   # Slice 5 columns appended (Sage M5)
     for rec in records:
         if rec.get("t") != "session":
             continue
@@ -272,6 +273,10 @@ def flatten_sessions_to_csv(ndjson_texts: list[str]) -> str:
                     st.get("duration_sec", ""),
                     str(bool(st.get("completed", True))).lower(),
                     rpe,
+                    st.get("reps_l", ""),
+                    st.get("reps_r", ""),
+                    st.get("level", ""),
+                    "" if st.get("clean") is None else str(bool(st["clean"])).lower(),
                 ])
     return buf.getvalue()
 

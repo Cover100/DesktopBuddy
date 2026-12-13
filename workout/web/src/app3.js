@@ -164,7 +164,7 @@ function exPointVal(ex,sets,m){
   if(!ok.length)return null;
   const t=CAT[ex]?CAT[ex][1]:'bw',hand=CAT[ex]&&CAT[ex][2]==='hand'?2:1;
   if(m==='maxw'){const a=ok.map(s=>Number(s.weight_kg)).filter(fin);return a.length?Math.max(...a):null}
-  if(m==='vol'){let tot=0,any=false;ok.forEach(s=>{const r=Number(s.reps),w=Number(s.weight_kg);if(fin(r)&&fin(w)){tot+=r*w*hand;any=true}});return any?Math.round(tot):null}
+  if(m==='vol'){let tot=0,any=false;ok.forEach(s=>{const r=Number(s.reps),w=Number(s.weight_kg);if(fin(r)&&fin(w)){tot+=setVol(ex,s);any=true}});return any?Math.round(tot):null}   // per-side rule (Sage §B)
   if(m==='maxr'){const a=ok.map(s=>Number(s.reps)).filter(fin);return a.length?Math.max(...a):null}
   if(m==='totr'){const a=ok.map(s=>Number(s.reps)).filter(fin);return a.length?a.reduce((x,y)=>x+y,0):null}
   if(m==='maxh'){const a=ok.map(s=>Number(s.duration_sec)).filter(fin);return a.length?Math.max(...a):null}
@@ -182,7 +182,7 @@ function allPRs(){
   const map=new Map();
   sess().forEach(s=>{
     (s.ex||[]).forEach(e=>{
-      if(!e||!e.ex||DISABLED[e.ex])return;
+      if(!e||!e.ex||dis(e.ex))return;
       const t=CAT[e.ex]?CAT[e.ex][1]:'bw';
       (e.sets||[]).forEach(st=>{
         if(!st||st.completed===false)return;
@@ -196,7 +196,8 @@ function allPRs(){
           score=d;valTxt=Math.round(d)+' s';
         }else{
           const r=Number(st.reps);if(!fin(r))return;
-          score=r;valTxt=Math.round(r)+'x';
+          const lv=e.ex==='ab_roller'?Number(st.level):NaN;   // ladder PRs key on (level, reps) (Sage §A3)
+          score=fin(lv)?lv*1000+r:r;valTxt=(fin(lv)?'L'+lv+' · ':'')+Math.round(r)+'x';
         }
         const cur=map.get(e.ex);
         if(!cur||score>cur.score)map.set(e.ex,{ex:e.ex,score,val:valTxt,date:s.date});
@@ -246,7 +247,7 @@ function vCharts(){
 
   // 4.2 Per-Exercise Progression
   const loggedEx=[];
-  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&!DISABLED[e.ex]&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
+  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&!dis(e.ex)&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
   const exList=loggedEx.length?loggedEx:['pullup'];
   const ex=(R.ex&&exList.indexOf(R.ex)>=0)?R.ex:exList[0];
   const mDefs=exMetricDefs(ex),m=R.exm[ex]||mDefs[0][0];
@@ -341,6 +342,7 @@ function vCharts(){
     if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
     return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
   }).join('')+'</div>';
+  h+=abCard(true);   // Slice 5 ladder card, level list always expanded (Wren §1.3)
   return h;
 }
 
@@ -373,7 +375,7 @@ function histDetail(it,hiEx){
   if(it.t==='session'){
     let h=(it.ex||[]).map(e=>{
       const c=CAT[e.ex],nm=c?c[0]:e.ex,ico=c?c[4]:'i-bolt',t=c?c[1]:'bw',sets=e.sets||[];
-      const v=sets.map(s=>t==='hold'?(fin(Number(s.duration_sec))?Math.round(Number(s.duration_sec))+'s':'–'):(fin(Number(s.reps))?Math.round(Number(s.reps))+'x':'–')).join(' ');
+      const v=sets.map(s=>(t==='hold'?(fin(Number(s.duration_sec))?Math.round(Number(s.duration_sec))+'s':'–'):(lrTxt(s)||(fin(Number(s.reps))?Math.round(Number(s.reps))+'x':'–')))+(s&&s.clean===false?' form broke':'')).join(sets.some(lrTxt)?', ':' ');
       const tot=sets.reduce((a,s)=>a+(t==='hold'?(fin(Number(s.duration_sec))?Number(s.duration_sec):0):(fin(Number(s.reps))?Number(s.reps):0)),0);
       const w0=sets[0]&&fin(Number(sets[0].weight_kg))&&Number(sets[0].weight_kg)>0?fk(Number(sets[0].weight_kg))+' kg · ':'';
       return '<div class="ex'+(hiEx&&e.ex===hiEx?' hi':'')+'">'+tile(ico,36)+'<div class="sp"><b>'+esc(nm)+'</b><span class="sets">'+esc(w0)+esc(v)+'</span></div><div class="tot">'+Math.round(tot)+(t==='hold'?'s':'x')+'</div></div>';
@@ -455,7 +457,7 @@ function vProgress(){
     (R.v==='charts'?vCharts():vHistory())+'</div>'+tabs();
 }
 
-function initCd(){if(S.cd)return;const c=(PLAN.days[S.day].cardio)||PLAN.days.wed.cardio;S.cd={mode:c.mode==='intervals'?'intervals':'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''}}
+function initCd(){if(S.cd)return;const c=((planFor(iso(nowDate())).days[S.day]||{}).cardio)||PLAN.days.wed.cardio;S.cd={mode:CM[c.mode]?c.mode:'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''}}
 const CM={zone2_walk:'Zone 2 walk',intervals:'Intervals',easy_walk:'Easy walk'};
 function vCardio(){initCd();const c=S.cd,f=(k,l,u,st)=>'<div class="fld"><label for="cf-'+k+'">'+l+'</label><button data-a="cstep" data-f="'+k+'" data-v="-'+st+'" aria-label="Decrease '+l+'">'+ic('i-minus',22)+'</button><input class="in" id="cf-'+k+'" data-i="cd" data-f="'+k+'" inputmode="decimal" value="'+esc(c[k])+'"><button data-a="cstep" data-f="'+k+'" data-v="'+st+'" aria-label="Increase '+l+'">'+ic('i-plus',22)+'</button><small>'+u+'</small></div>';
  const hist=kind('cardio').slice(-5).reverse();
@@ -472,18 +474,32 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
  return '<div class="scr">'+hdr('Backup','Data & device',conn())+'<div class="card"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">Built in your browser from the Buddy logs. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export all (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
  '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Choose a <b>buddy-backup-….json</b> file. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
- (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
+ (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.cyc?' · '+im.cyc+'-week cycle':'')+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
  bdCard()+'<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div></div>'+tabs()}
 // Slice 4: "Buddy screen" settings (stored on the Buddy, GET/PUT /api/buddy)
 function bdCard(){const b=S.bd,on=!!(b&&S.online),row=(k,t,d)=>'<button class="tg" data-a="bdtg" data-v="'+k+'" role="switch" aria-checked="'+!!(b&&b[k])+'"'+(on?'':' disabled')+'><span class="sp"><b>'+t+'</b><small class="mut">'+d+'</small></span><span class="sw"><i></i></span></button>';
  return '<div class="card sec" id="bdcard"><h2>Buddy screen</h2>'+(on?'':'<p class="mut sm" style="margin:2px 0 4px">Connect to Buddy to change</p>')+row('rest','Rest countdown on Buddy','Show rest timer on the Buddy screen')+row('cheer','Cheer animations','Happy eyes after a set, stars on a PR')+row('nudge','Workout reminder 4–7 pm','Gentle nudge if nothing is logged yet')+
  (b&&b.nudge?'<button class="btn sec sm2" data-a="bdtg" data-v="quiet_today" aria-pressed="'+!!b.quiet_today+'"'+(on?'':' disabled')+' style="margin-top:6px">'+(b.quiet_today?'Skipping today · undo':'Skip today')+'</button>':'')+'</div>'}
+// Slice 5 ab roller ladder card (Wren §1.4). full = Reports (level list always open).
+const abDose=L=>(L.items||[]).map(it=>{const c=CAT[it.ex]||['?','bw'],r=Array.isArray(it.reps)?it.reps[0]:it.reps;return (L.items.length>1?c[0]+' ':'')+it.sets+' × '+r+(c[1]==='hold'?' s':'')}).join(' + ');
+function abCard(full){const st=abState();if(!st)return'';const lv=st.D.levels;
+ if(!st.started)return '<div class="card sec ab" id="abcard"><div class="row">'+tile('ex-walkout')+'<div class="sp"><h2>Ab roller path</h2><small class="mut">'+lv.length+' levels · start with plank + kneeling walkouts</small></div></div><button class="btn sec" data-a="abstart" style="margin-top:12px">Start L0</button></div>';
+ const L=st.L,open=full||S.abOpen,ls=abLines();
+ let h='<div class="card sec ab'+(st.passed?' ok':'')+'" id="abcard">'+(full?'<div class="abh">':'<button class="abh" data-a="abtg" aria-expanded="'+!!open+'">')+tile(L.n===0?'ex-walkout':'ex-ab-roller')+
+  '<span class="sp"><b>'+(st.goal?ic('i-star',16)+' Goal reached · '+esc(L.name):st.passed?ic('i-star',16)+' Level passed · move up to L'+(L.n+1):'Ab roller path')+'</b><small class="mut">Level '+L.n+' of '+st.max+' · '+esc(L.name)+' · '+esc(abDose(L))+'</small></span>'+(full?'</div>':ic('i-chev',20)+'</button>');
+ h+='<div class="abd" aria-hidden="true">'+lv.map(x=>'<i class="'+(x.n<L.n||(x.n===L.n&&st.passed)?'d':x.n===L.n?'c':'')+'"></i>').join('')+'</div><div class="mut sm">Passed sessions: '+Math.min(st.k,st.need)+'/'+st.need+'</div>';
+ if(st.passed&&!st.goal)h+='<button class="btn" data-a="abup" style="margin-top:10px">Move up</button>';
+ if(open)h+='<div class="abl">'+lv.map(x=>{const r=ls.filter(l=>l.level===x.n).pop();return '<div class="row"><b>L'+x.n+'</b><span class="sp">'+esc(x.name)+'</span><small class="mut">'+(r?'Reached '+sd(r.date):esc(abDose(x)))+'</small></div>'}).join('')+'</div>';
+ return h+'</div>'}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';
+ if(m==='week'){const wk=planFor(dstr(monN(dnum(iso(nowDate())))+7*S.wkn)),ks=['mon','tue','wed','thu','fri','sat','sun'],same=ks.every(k=>!wk.diff[k].length);   // Wren §3.3 read-only preview
+  return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
+  (same?'<p class="mut">Same as base plan</p>':'')+'<div class="wkl">'+ks.map(k=>{const d=wk.days[k]||{},df=wk.diff[k];return '<div class="wkd"><b>'+DN[DOW.indexOf(k)]+'</b><div class="sp"><div>'+esc(SN[d.session]||d.session||'Rest')+'</div>'+(df.length?df.map(x=>'<div class="sm">'+esc(x.t)+' <span class="tag">Changed</span></div>').join(''):'<div class="sm mut">Same as base</div>')+'</div></div>'}).join('')+'</div><p class="mut sm" style="margin-top:12px">Plan changes come from an imported plan file (Backup).</p>')}
  if(m==='quit')return sheet('<h2>Leave workout?</h2><p>Your sets so far are kept on this phone until you save or discard.</p>'+'<button class="btn" data-a="mkeep">Keep going</button>'+(S.screen!=='result'?'<button class="btn sec" data-a="mend">End now &amp; see result</button>':'<button class="btn sec" data-a="mkeep">Back to result</button>')+'<button class="btn red" data-a="mdiscard">Discard workout</button>');
  if(m==='replace')return sheet('<h2>Replace everything?</h2><p>All logs and the plan on the Buddy will be overwritten by the file. A backup of the current data downloads first.</p><button class="btn red" data-a="impreplace">Download backup &amp; replace</button><button class="btn sec" data-a="mkeep">Cancel</button>');
  if(m==='body'){const b=kind('body').pop()||{},fl=[['weight_kg','Weight','kg'],['body_fat_pct','Body fat','%'],['subcutaneous_fat_kg','Subcut. fat','kg'],['lean_mass_kg','Lean mass','kg'],['visceral_fat','Visceral','']];return sheet('<h2>Log body stats</h2>'+fl.map(f=>'<div class="fld"><label for="b-'+f[0]+'">'+f[1]+'</label><input class="in" id="b-'+f[0]+'" inputmode="decimal" value="'+esc(b[f[0]]??'')+'"><small>'+f[2]+'</small></div>').join('')+'<button class="btn" style="margin-top:18px" data-a="bsave">Save</button><button class="btn sec" data-a="mkeep">Cancel</button>')}return''}
 
-function readyCard(){const seen={},l=[];Object.values(PLAN.days).forEach(d=>(d.exercises||[]).forEach(e=>{if(seen[e.ex])return;seen[e.ex]=1;const b=bump(e);if(b)l.push([e,b])}));
+function readyCard(){const seen={},l=[];Object.values(planFor(iso(nowDate())).days).forEach(d=>(d.exercises||[]).forEach(e=>{if(seen[e.ex])return;seen[e.ex]=1;const b=bump(e);if(b)l.push([e,b])}));
  const more=l.length>4?l.length-4:0;return '<div class="card sec"><h2>Ready to bump</h2>'+(l.length?l.slice(0,4).map(x=>'<div class="ex">'+tile(CAT[x[0].ex][4])+'<div class="sp"><b>'+CAT[x[0].ex][0]+'</b><small>Last '+lastTxt(x[0].ex)+'</small></div><span class="badge" style="background:#E8F6FD;color:#0B6E9E">'+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span></div>').join('')+(more?'<p class="mut sm" style="margin-top:8px">+'+more+' more ready</p>':''):'<p class="mut sm">Nothing yet. Hit the top of the range on every set to unlock a bump.</p>')+'</div>'}
 function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row" style="align-items:flex-start;margin-top:14px"><span class="tile" style="--s:32px;border-radius:16px;font-weight:800">'+n+'</span><div class="sp"><b>'+t+'</b><div class="mut sm">'+s+'</div></div></div>';
  return '<div class="scr">'+tile('ex-treadmill',0).slice(0,0)+'<div class="cap">First time on this phone</div><h1 style="margin:4px 0 6px">Pair with your Buddy</h1><div class="mut">One minute, once per phone.</div>'+

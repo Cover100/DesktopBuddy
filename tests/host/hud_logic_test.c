@@ -46,7 +46,26 @@ int main(void) {
   CHECK(hudParseEvent("{\"event\":\"workout_start\"}", &ev) && ev.type == HUD_EV_WORKOUT_START);
   CHECK(hudParseEvent("{\"event\":\"nudge_dismiss\"}", &ev) && ev.type == HUD_EV_NUDGE_DISMISS);
   CHECK(!hudParseEvent("{\"event\":\"explode\"}", &ev));
-  CHECK(!hudParseEvent("{\"event\":\"\"}", &ev));                 /* Hale S1: empty name, no OOB read */
+  CHECK(!hudParseEvent("{\"event\":\"\"}", &ev));
+  /* N-R4: "Next:" fits 312 px at size 2, else 19 chars + an ellipsis cell (26 cells = 310 px) */
+  { int ell = 9;
+    CHECK(hudFitNext("Parallel bar dip", HUD_NEXT_MAX_PX, &ell) == 16 && ell == 0);
+    CHECK(hudFitNext("12345678901234567890", HUD_NEXT_MAX_PX, &ell) == 20 && ell == 0);   /* 26 cells = 310 px */
+    CHECK(hudFitNext("Chest-supported DB row", HUD_NEXT_MAX_PX, &ell) == 19 && ell == 1);
+    CHECK((6 + 19 + 1) * 12 - 2 <= HUD_NEXT_MAX_PX);
+    CHECK(hudFitNext("abcdefghijklmnopqrstuvwx", HUD_NEXT_MAX_PX, &ell) == 19 && ell == 1);   /* HUD_NEXT_MAX */
+    CHECK(hudFitNext("", HUD_NEXT_MAX_PX, &ell) == 0 && ell == 0); }
+  /* N-R2: queue full -> rest events coalesce into the latest-rest slot, cheers are dropped */
+  { HudEvent slot, out, a, b; uint8_t has = 0; memset(&a, 0, sizeof(a)); memset(&b, 0, sizeof(b));
+    a.type = HUD_EV_REST_START; a.seconds = 90; b.type = HUD_EV_REST_END;
+    CHECK(hudRestOverflow(HUD_EV_REST_START) && hudRestOverflow(HUD_EV_REST_END));
+    CHECK(!hudRestOverflow(HUD_EV_SET_DONE) && !hudRestOverflow(HUD_EV_PR) && !hudRestOverflow(HUD_EV_NUDGE_DISMISS));
+    CHECK(!hudRestSlotTake(&slot, &has, &out));
+    hudRestSlotStore(&slot, &has, &a);
+    CHECK(hudRestSlotTake(&slot, &has, &out) && out.type == HUD_EV_REST_START && out.seconds == 90);
+    CHECK(!hudRestSlotTake(&slot, &has, &out));                       /* taken once */
+    hudRestSlotStore(&slot, &has, &a); hudRestSlotStore(&slot, &has, &b);   /* skip arrives too: latest wins */
+    CHECK(hudRestSlotTake(&slot, &has, &out) && out.type == HUD_EV_REST_END); }                 /* Hale S1: empty name, no OOB read */
   CHECK(!hudParseEvent("{\"event\":\"\",\"s\":5}", &ev));
   CHECK(!hudParseEvent("{\"event\":\"workout_started_x\"}", &ev));
   CHECK(!hudParseEvent("{\"event\":42}", &ev));

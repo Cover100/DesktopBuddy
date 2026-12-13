@@ -7,7 +7,7 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+p2(s%60)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk=n=>String(+(+n).toFixed(1)),nf=n=>Math.round(n).toLocaleString('en-AU');
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
-const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null};
+const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:seed(),etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
@@ -101,6 +101,7 @@ const api={
     try{
       const stR=await api.raw('GET','/api/status');
       if(stR.ok){S.status=await stR.json();S.online=true;if(!S.status.time_ok){api.raw('POST','/api/time',JSON.stringify({epoch_ms:clk()}),{'Content-Type':'application/json'}).catch(()=>{})}}
+      DB.planLoaded=false;   // N-R3: a stale plan must never be synced while a reload runs or after it fails
       const pR=await api.raw('GET','/api/plan');
       if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
       const mR=await api.raw('GET','/api/meta');
@@ -124,7 +125,7 @@ const api={
       }
       api.loadBuddy();
       render();
-    }catch(e){S.online=false;render()}
+    }catch(e){DB.planLoaded=false;S.online=false;render()}
   }
 };
 // Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
@@ -162,11 +163,13 @@ function pump(){
 // ---------- history helpers ----------
 const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
 const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
-const lastFor=ex=>{const a=sess().filter(s=>s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
-const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=Number(x.weight_kg)||0;if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
-const pbTxt=ex=>{if(!CAT[ex])return'—';const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:b.v+'x')};
+const lastFor=ex=>{const a=sess().filter(s=>!s.deload&&s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
+// ab roller bests key on (level, reps) (Sage §A3): the level plays the role of the weight
+const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
+const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=wOf(ex,x);if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
+const pbTxt=ex=>{if(!CAT[ex])return'—';const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:ex==='ab_roller'?'L'+b.w+' · '+b.v+'x':b.v+'x')};
 const lastTxt=ex=>{if(!CAT[ex])return'—';const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>esc(t==='hold'?s.duration_sec:s.reps)).join('·'),w=Number(l.sets[0].weight_kg);return(t==='rw'&&Number.isFinite(w)&&w?esc(fk(w))+' kg · ':'')+v};
-const bump=pe=>{const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
+const bump=pe=>{if(!CAT[pe.ex]||pe.lad||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
  if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
 const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.sets[0].weight_kg:wlo(pe.weight_kg)};
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
@@ -177,30 +180,32 @@ const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
 // ---------- workout engine ----------
-function startWorkout(){const day=DB.plan.days[S.day]||PLAN.days[S.day],exs=day.exercises,steps=[];
+function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLAN.days[S.day],exs=clone(day.exercises),steps=[];
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
  const nd=nowDate();
- S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
+ S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},lr:{},rt:{},deload:wk.deload,ws:wk.weekStart,blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
  exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save();api.buddy({event:'workout_start'})}
 const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
 // New best vs logged history (first PR per exercise per workout only; no PR without history)
-function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=Number(r.weight_kg)||0;if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
+function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
 // rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
 function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
+ if(pe.lad){r.level=pe.level;r.clean=true}                                   // ladder sets (Sage §A3)
+ if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
  if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 function nextStep(){const w=S.wo;hudRestEnd();beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
-const blockItems=(w,b)=>b==='warmup'?DB.plan.blocks.warmup.concat(primer(w.type)):DB.plan.blocks.cooldown;
+const blockItems=(w,b)=>b==='warmup'?PL().blocks.warmup.concat(primer(w.type)):PL().blocks.cooldown;
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
  return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
- warmup:{status:stat(w.warmup,wl),items:wl.filter(i=>w.warmup[i])},cooldown:{status:stat(w.cooldown,cl),items:cl.filter(i=>w.cooldown[i])},ex}}
+ warmup:{status:stat(w.warmup,wl),items:wl.filter(i=>w.warmup[i])},cooldown:{status:stat(w.cooldown,cl),items:cl.filter(i=>w.cooldown[i])},ex,...(w.ws?{week_start:w.ws}:{}),...(w.deload?{deload:true}:{})}}
 const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
-const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>{const c=CAT[e.ex],mul=c&&c[2]==='hand'?2:1;return a+(Array.isArray(e.sets)?e.sets.reduce((b,s)=>{const w=Number(s&&s.weight_kg),r=Number(s&&s.reps);return b+(Number.isFinite(w)&&w>0&&Number.isFinite(r)&&r>0?r*w*mul:0)},0):0)},0):0;
+const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>a+(e&&Array.isArray(e.sets)?e.sets.reduce((b,s)=>b+setVol(e.ex,s),0):0),0):0;
 // draft in localStorage on every state change (architecture §11)
 function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
 let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}

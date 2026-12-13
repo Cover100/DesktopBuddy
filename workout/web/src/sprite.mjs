@@ -43,6 +43,7 @@ export const SYM={
 'fx-hamstring':floor+h(44,34)+T('M18 53L36 39')+p('M18 53H53')+p('M18 53L26 46L31 53')+p('M34 41L48 51'),
 'fx-fig4':floor+h(6,50)+T('M12 53H28')+p('M28 53L36 38L46 53')+p('M30 52L44 40L34 40'),
 'fx-calf':q('M54 4V59')+floor+h(46,16)+T('M28 36L40 23')+p('M28 36L16 58')+p('M28 36L38 47L36 58')+p('M40 25L52 29'),
+'ex-walkout':floor+h(46,30)+T('M14 50L38 36')+p('M14 50L10 58H4')+p('M38 37L47 48')+'<circle cx="50" cy="53" r="5"/>',
 'ex-ab-roller-off':'',
 };
 delete SYM['ex-ab-roller-off'];
