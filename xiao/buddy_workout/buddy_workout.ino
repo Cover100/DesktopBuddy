@@ -27,6 +27,7 @@
 #include "esp_heap_caps.h"
 #include "buddy_sr.h"
 #include "buddy_web.h"   // also pulls in buddy_hud.h (Slice 4 pure HUD logic)
+#include "buddy_compact.h"   // Slice 6 monthly log compaction task
 
 // ============================ TUNABLES ============================
 const int      LISTEN_MS           = 5000;
@@ -724,6 +725,8 @@ static void handleVoice(uint32_t now) {
       if (!listening) moodBeforeWake = moodIdx;
       listening = true;
       g_voice_listening = true;
+      g_last_wake_ms = now;            // Slice 6: compaction waits >= 60 s after a wake and aborts on one
+      g_wake_seq = g_wake_seq + 1;
       perkUntil = now + PERK_MS;
       startMood(SURPRISED, now);
       if (chirpTask) xTaskNotifyGive(chirpTask);
@@ -783,6 +786,8 @@ void loop() {
   pollNetwork();
   if (srOk) handleVoice(now);
   handleReactions(now);
+  compactTick(now, overlayUntil != 0,
+              reactRevertAt != 0 || (g_react_queue && uxQueueMessagesWaiting(g_react_queue)));
 
   int btn = pollButton(now);
   if (btn == 1 && hudScreen == HUD_NUDGE && !overlayUntil) {   // short press while nudging: snooze 45 min

@@ -111,23 +111,13 @@ static bool storeInit(bool allowFirstFormat) {
   return true;
 }
 
-// Atomic write: write .tmp -> flush/close -> rename target to .bak -> rename .tmp to target -> remove .bak
-static bool storeWriteAtomic(const char *path, const uint8_t *data, size_t len, char etagOut[11]) {
-  if (!g_fs_ok) return false;
+// Shared atomic commit (storeWriteAtomic + Slice 6 compaction): <path>.tmp is already written and
+// verified by the caller, who holds g_fs_mutex. orig -> .bak, .tmp -> orig, then drop .bak.
+// A power cut at any step is repaired by recoverDir() at boot (compaction.md §5 crash table).
+static bool storeCommitTmp(const char *path) {
   String sPath(path);
   String tmpPath = sPath + ".tmp";
   String bakPath = sPath + ".bak";
-
-  File f = LittleFS.open(tmpPath, "w");
-  if (!f) return false;
-  size_t written = f.write(data, len);
-  f.flush();
-  f.close();
-  if (written != len) {
-    LittleFS.remove(tmpPath);
-    return false;
-  }
-
   bool hadOrig = LittleFS.exists(sPath);
   if (hadOrig) {
     LittleFS.remove(bakPath);
@@ -142,6 +132,26 @@ static bool storeWriteAtomic(const char *path, const uint8_t *data, size_t len, 
     return false;
   }
   if (hadOrig) LittleFS.remove(bakPath);
+  return true;
+}
+
+// Atomic write: write .tmp -> flush/close -> rename target to .bak -> rename .tmp to target -> remove .bak
+static bool storeWriteAtomic(const char *path, const uint8_t *data, size_t len, char etagOut[11]) {
+  if (!g_fs_ok) return false;
+  String sPath(path);
+  String tmpPath = sPath + ".tmp";
+
+  File f = LittleFS.open(tmpPath, "w");
+  if (!f) return false;
+  size_t written = f.write(data, len);
+  f.flush();
+  f.close();
+  if (written != len) {
+    LittleFS.remove(tmpPath);
+    return false;
+  }
+
+  if (!storeCommitTmp(path)) return false;
 
   if (etagOut) {
     uint32_t crc = esp_rom_crc32_le(0, data, len);

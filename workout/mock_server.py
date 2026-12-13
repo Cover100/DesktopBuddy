@@ -106,7 +106,7 @@ class BuddyStore:
         return self.log_dir / f"{month}.ndjson"
 
     def recover_at_boot(self) -> None:
-        """Delete stray *.tmp files; if a target file is missing and .bak exists, restore it."""
+        """Delete stray *.tmp files; restore .bak if its target is missing, else drop the .bak (as recoverDir)."""
         with self._lock:
             for directory in (self.root, self.log_dir):
                 if not directory.exists():
@@ -119,6 +119,8 @@ class BuddyStore:
                         target = p.with_name(p.name[:-4])
                         if not target.exists():
                             os.replace(p, target)
+                        else:  # mirrors firmware recoverDir(): the commit finished, drop the stale .bak
+                            p.unlink(missing_ok=True)
 
     def read_file(self, path: Path) -> tuple[bytes, str] | None:
         with self._lock:
@@ -162,6 +164,21 @@ class BuddyStore:
             data = path.read_bytes()
             return len(data), crc32_etag(data)
 
+    def compact_month(self, month: str) -> tuple[str, dict[str, Any]]:
+        """Slice 6 mock of the firmware compaction task: same rules, atomic .tmp -> .bak -> rename commit,
+        rejected lines quarantined to YYYY-MM.rej (<= 4 KB)."""
+        with self._lock:
+            path = self.month_path(month)
+            if not path.exists():
+                return "noop", {}
+            res, out, stats = compact_ndjson(path.read_bytes())
+            if res == "rewrite":
+                self.write_whole(path, out)
+                if stats["rejected"]:
+                    rej = b"".join(r + b"\n" for r in stats["rejected"])[:4096]
+                    path.with_name(month + ".rej").write_bytes(rej)
+            return res, stats
+
     def list_months(self) -> list[dict[str, Any]]:
         with self._lock:
             out: list[dict[str, Any]] = []
@@ -169,8 +186,8 @@ class BuddyStore:
                 m = p.stem
                 if not MONTH_RE.match(m):
                     continue
-                data = p.read_bytes()
-                out.append({"m": m, "bytes": len(data), "etag": crc32_etag(data).strip('"')})
+                # Same contract as firmware storeListMonthsJson(): {m, bytes} only, no etag (Slice 6)
+                out.append({"m": m, "bytes": p.stat().st_size})
             return out
 
     def usage_bytes(self) -> int:
@@ -179,6 +196,69 @@ class BuddyStore:
             if p.is_file():
                 total += p.stat().st_size
         return total
+
+
+# ---- Slice 6: monthly NDJSON compaction (reference for xiao/buddy_workout/buddy_compact_core.h) ----
+CMP_MAX_LINE = 8192
+CMP_MAX_LINES = 4096
+CMP_MAX_FILE = 512 * 1024
+CMP_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def _cmp_reject_const(_name: str) -> Any:
+    raise ValueError("NaN/Infinity are not JSON")
+
+
+def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
+    """Compact one closed month: keep the last line per t:id (tombstones too), order by (date, original
+    position) with date-less lines first, quarantine lines the SPA could not parse (torn, junk, > 8 KB,
+    no string t/id). Returns ("noop"|"rewrite"|"skip", new_bytes, stats). Mirrors the firmware core."""
+    stats: dict[str, Any] = {"lines": 0, "blanks": 0, "survivors": 0, "rejects": 0, "out": 0, "skip": 0, "rejected": []}
+    if len(data) > CMP_MAX_FILE:
+        stats["skip"] = 1
+        return "skip", data, stats
+    parts = data.split(b"\n")
+    tail = parts.pop()  # bytes after the last newline: a torn append if non-empty
+    entries: list[tuple[str, int, int, bytes]] = []
+    candidates = [(ln, False) for ln in parts] + ([(tail, True)] if tail else [])
+    for pos, (ln, torn) in enumerate(candidates):
+        if not torn and not ln:
+            stats["blanks"] += 1
+            continue
+        stats["lines"] += 1
+        obj: Any = None
+        if not torn and len(ln) <= CMP_MAX_LINE:
+            try:
+                obj = json.loads(ln.decode("utf-8", errors="replace"), parse_constant=_cmp_reject_const)
+            except ValueError:
+                obj = None
+        if not isinstance(obj, dict) or not isinstance(obj.get("t"), str) or not isinstance(obj.get("id"), str):
+            stats["rejects"] += 1
+            stats["rejected"].append(ln)
+            continue
+        if any(ch in v for v in (obj["t"], obj["id"]) for ch in '"\\') or any(ord(ch) < 0x20 for ch in obj["t"] + obj["id"]):
+            stats["skip"] = 2  # escaped key: the firmware never guesses, it skips the file
+            return "skip", data, stats
+        if len(entries) >= CMP_MAX_LINES:
+            stats["skip"] = 1
+            return "skip", data, stats
+        d = obj.get("date")
+        date = int(d.replace("-", "")) if isinstance(d, str) and CMP_DATE_RE.match(d) else 0
+        entries.append((obj["t"] + ":" + obj["id"], date, pos, ln))
+    last: dict[str, tuple[str, int, int, bytes]] = {}
+    for e in entries:
+        last[e[0]] = e
+    surv = sorted(last.values(), key=lambda e: (e[1], e[2]))
+    out = b"".join(e[3] + b"\n" for e in surv)
+    stats["survivors"] = len(surv)
+    stats["out"] = len(out)
+    in_order = all(surv[i][2] > surv[i - 1][2] for i in range(1, len(surv)))
+    if len(surv) == stats["lines"] and in_order and not stats["rejects"] and not stats["blanks"]:
+        return "noop", data, stats
+    saved = max(0, len(data) - len(out))
+    if not stats["rejects"] and saved < 512 and saved * 20 < len(data):
+        return "noop", data, stats
+    return "rewrite", out, stats
 
 
 def parse_ndjson_latest(ndjson_text: str) -> list[dict[str, Any]]:
@@ -359,6 +439,8 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.api_key = api_key or secrets.token_hex(16)
         self.started_at = time.monotonic()
         self.listening = False
+        self.compacting = False  # Slice 6: writes get 503 busy while a month is rewritten
+        self.compact_last: dict[str, Any] = {"last_epoch": 0, "saved_bytes": 0}
         self.time_ok = True
         self.epoch_offset = 0.0
         self.failed_pin_tries = 0
@@ -394,6 +476,23 @@ class MockBuddyServer(ThreadingHTTPServer):
         return {"rest": s["rest"], "cheer": s["cheer"], "nudge": s["nudge"],
                 "quiet_today": bool(today and s["quiet_ymd"] == today), "days": s["days"],
                 "day_names": list(s["day_names"])}
+
+    def compact_month(self, month: str, hold_s: float = 0.0) -> tuple[str, dict[str, Any]]:
+        """Run one compaction like the firmware task; hold_s keeps the busy window open for tests."""
+        with self._state_lock:
+            self.compacting = True
+        try:
+            if hold_s:
+                time.sleep(hold_s)
+            before = self.store.month_path(month).stat().st_size if self.store.month_path(month).exists() else 0
+            res, stats = self.store.compact_month(month)
+            if res == "rewrite":
+                self.compact_last = {"last_epoch": int(time.time() + self.epoch_offset),
+                                     "saved_bytes": max(0, before - stats["out"])}
+            return res, stats
+        finally:
+            with self._state_lock:
+                self.compacting = False
 
     def set_listening(self, active: bool) -> None:
         with self._state_lock:
@@ -432,8 +531,12 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
     def _check_write_gate(self) -> bool:
         with self.server._state_lock:
             busy = self.server.listening
+            compacting = self.server.compacting
         if busy:
             self._send_err(503, "listening", {"Retry-After": "6"})
+            return False
+        if compacting:  # Slice 6: firmware checkWriteGate -> 503 Retry-After: 3 {"err":"busy"}
+            self._send_err(503, "busy", {"Retry-After": "3"})
             return False
         return True
 
@@ -510,6 +613,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                 "tz": "AEST-10",
                 "rssi": -52,
                 "fs": {"total": total, "used": used},
+                "compact": dict(self.server.compact_last),
                 "heap": {"int_free": 180000, "int_min": 140000, "psram_free": 6200000},
                 "sr_ok": True,
                 "listening": self.server.listening,
