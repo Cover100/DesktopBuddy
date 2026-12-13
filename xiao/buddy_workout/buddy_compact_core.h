@@ -164,7 +164,7 @@ static inline int cmpScanLine(const char *s, size_t n, uint64_t *key, uint32_t *
 // ---- pass 1: streaming line splitter + index ----
 typedef struct {
   CmpEntry *idx; uint32_t n, cap;
-  uint32_t lines, rejects, blanks;
+  uint32_t lines, rejects, blanks, cr;
   int skip;                       // 0, CMP_SKIP_TOO_MANY or CMP_SKIP_ESCAPED
   char *rej; uint32_t rejLen, rejCap;
   char *buf; uint32_t len; uint32_t start, pos; int over;   // splitter (buf >= CMP_MAX_LINE)
@@ -181,6 +181,7 @@ static inline void cmpReject(CmpPass1 *s, const char *l, size_t n) {
   s->rej[s->rejLen++] = '\n';
 }
 static inline void cmpLine(CmpPass1 *s, const char *l, size_t n, uint32_t off, int bad) {
+  if (!bad) while (n && l[n - 1] == '\r') { n--; s->cr++; }   // CRLF: trim trailing \r, written back with LF (Sage)
   if (!bad && n == 0) { s->blanks++; return; }   // blank: dropped (the SPA skips it too)
   s->lines++;
   uint64_t key; uint32_t date; int del;
@@ -230,8 +231,9 @@ static inline int cmpInOrder(const CmpEntry *e, uint32_t m) {
 }
 static inline uint32_t cmpOutBytes(const CmpEntry *e, uint32_t m) { uint32_t b = 0; for (uint32_t i = 0; i < m; i++) b += e[i].len + 1u; return b; }
 // Rewrite only when it changes something worth a flash write (§2.3).
-static inline int cmpShouldRewrite(uint32_t lines, uint32_t blanks, uint32_t m, int inOrder, uint32_t rejects, uint32_t oldBytes, uint32_t newBytes) {
-  if (m == lines && inOrder && rejects == 0 && blanks == 0) return 0;
+static inline int cmpShouldRewrite(uint32_t lines, uint32_t blanks, uint32_t cr, uint32_t m, int inOrder, uint32_t rejects, uint32_t oldBytes, uint32_t newBytes) {
+  if (m == lines && inOrder && rejects == 0 && blanks == 0 && cr == 0) return 0;
+  if (cr) return 1;   // CRLF lines are normalised to LF whenever the month is compacted
   if (rejects) return 1;
   uint32_t saved = oldBytes > newBytes ? oldBytes - newBytes : 0;
   if (saved < 512u && (uint64_t)saved * 20u < oldBytes) return 0;
@@ -245,8 +247,11 @@ static inline int cmpMonthClosed(int y, int m, int32_t todayYmd) {
   int ny = m == 12 ? y + 1 : y, nm = m == 12 ? 1 : m + 1;
   return todayYmd >= (int32_t)(ny * 10000 + nm * 100 + 2);
 }
-static inline int cmpEligible(int closed, int timeOk, uint32_t size, uint32_t marker, uint32_t freeBytes) {
-  if (!timeOk || !closed || size == 0 || size == marker || size > CMP_MAX_FILE) return 0;
+// marker = size after the last done/no-op check; skipped = size when the month was skipped for an
+// escaped t/id (0 = never). Either matching the current size means "already handled"; a size change
+// (append, import) makes the month eligible again.
+static inline int cmpEligible(int closed, int timeOk, uint32_t size, uint32_t marker, uint32_t skipped, uint32_t freeBytes) {
+  if (!timeOk || !closed || size == 0 || size == marker || size == skipped || size > CMP_MAX_FILE) return 0;
   uint32_t head = size / 4 > 16384u ? size / 4 : 16384u;
   return freeBytes >= size + head;
 }
@@ -285,7 +290,7 @@ static inline int cmpCompactBuf(const char *in, uint32_t n, char *out, uint32_t 
   int inOrder = cmpInOrder(idx, m);
   uint32_t ob = cmpOutBytes(idx, m);
   st->survivors = m; st->outBytes = ob;
-  if (!cmpShouldRewrite(s.lines, s.blanks, m, inOrder, s.rejects, n, ob)) return CMP_RES_NOOP;
+  if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, m, inOrder, s.rejects, n, ob)) return CMP_RES_NOOP;
   if (ob > outCap) { st->skip = CMP_SKIP_TOO_MANY; return CMP_RES_SKIP; }
   uint32_t k = 0;
   for (uint32_t i = 0; i < m; i++) { memcpy(out + k, in + idx[i].off, idx[i].len); k += idx[i].len; out[k++] = '\n'; }

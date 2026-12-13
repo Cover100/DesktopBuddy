@@ -89,13 +89,18 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
     }
     f.close();
     cmpFeedEnd(&s);
-    if (s.skip) {   // too many lines or escaped keys: leave the file alone, remember its size
-      Serial.printf("[compact] %s: skipped (%s)\n", mo, s.skip == CMP_SKIP_TOO_MANY ? "too many lines" : "escaped key");
+    if (s.skip == CMP_SKIP_ESCAPED) {   // escaped t/id or key: untouched, recorded as SKIPPED at this size
+      char skey[12]; snprintf(skey, sizeof(skey), "skp_%.4s%.2s", mo, mo + 5);   // skp_YYYYMM (10 chars)
+      Serial.printf("[compact] %s: skipped (escaped key) at %lu B, retried if the size changes\n", mo, (unsigned long)size);
+      nvs.putUInt(skey, size); res = CMPR_DONE; goto out;
+    }
+    if (s.skip) {   // too many lines: leave the file alone, remember its size
+      Serial.printf("[compact] %s: skipped (too many lines)\n", mo);
       nvs.putUInt(mkey, size); res = CMPR_DONE; goto out;
     }
     uint32_t m = cmpSelect(idx, s.n);
     uint32_t ob = cmpOutBytes(idx, m);
-    if (!cmpShouldRewrite(s.lines, s.blanks, m, cmpInOrder(idx, m), s.rejects, size, ob)) {
+    if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, m, cmpInOrder(idx, m), s.rejects, size, ob)) {
       nvs.putUInt(mkey, size); res = CMPR_DONE; goto out;    // nothing worth a flash write
     }
     for (int attempt = 0; attempt < 3; attempt++) {
@@ -145,7 +150,8 @@ static void compactTaskFn(void *) {
         if (base.endsWith(".ndjson") && base.length() == 14 && isValidMonthStr(base.substring(0, 7).c_str())) {
           int y = base.substring(0, 4).toInt(), mo = base.substring(5, 7).toInt();
           char key[12]; snprintf(key, sizeof(key), "cmp_%04d%02d", y, mo);
-          if (cmpEligible(cmpMonthClosed(y, mo, today), g_time_ok, sz, nvs.getUInt(key, 0), freeB)) {
+          char skey[12]; snprintf(skey, sizeof(skey), "skp_%04d%02d", y, mo);
+          if (cmpEligible(cmpMonthClosed(y, mo, today), g_time_ok, sz, nvs.getUInt(key, 0), nvs.getUInt(skey, 0), freeB)) {
             memcpy(pick, base.c_str(), 7); pick[7] = '\0'; pickSize = sz; strcpy(mkey, key);
           }
         }

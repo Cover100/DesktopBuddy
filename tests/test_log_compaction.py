@@ -122,6 +122,11 @@ def test_slice6_firmware_invariants():
     task = _func_body(cmp, "static void compactTaskFn(")
     assert task.index("g_compacting = true") < task.index("xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(2000))")
     assert 'snprintf(key, sizeof(key), "cmp_%04d%02d"' in task and "nvs.end()" in task
+    # Sage: an escaped t/id skip is recorded as "skipped" (skp_YYYYMM = size), never as the done marker
+    month = _func_body(cmp, "static int cmpMonth(")
+    esc = month[month.index("s.skip == CMP_SKIP_ESCAPED"):month.index("if (s.skip) {")]
+    assert 'nvs.putUInt(skey, size)' in esc and "nvs.putUInt(mkey" not in esc and '"skp_%.4s%.2s"' in esc
+    assert 'snprintf(skey, sizeof(skey), "skp_%04d%02d", y, mo)' in task and "nvs.getUInt(skey, 0)" in task
     tick = _func_body(cmp, "static void compactTick(")
     assert "t.voice = g_voice_listening" in tick and "heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL" in tick
     assert 'xTaskCreatePinnedToCore(compactTaskFn, "compact", CMP_STACK, nullptr, 1, &g_cmp_task, 1)' in tick
@@ -351,3 +356,78 @@ def test_month_get_never_serves_empty_during_atomic_rewrite(srv):
     finally:
         stop.set()
         th.join()
+
+
+
+# ---------------- Sage's answers on the PR #6 questions (CRLF, depth 16, escaped-skip bookkeeping) ----------------
+
+def _run(harness: Path, tmp_path: Path, data: bytes, name: str = "x.ndjson"):
+    p = tmp_path / name
+    p.write_bytes(data)
+    st, out, _ = _c_compact(harness, p)
+    return st, out
+
+
+def test_crlf_lines_kept_trimmed_and_written_back_as_lf(harness: Path, tmp_path: Path):
+    data = (b'{"t":"session","id":"b","date":"2026-11-02","v":1}\r\n'
+            b'{"t":"session","id":"a","date":"2026-11-01"}\r\n'
+            b'{"t":"session","id":"b","date":"2026-11-02","v":2}\r\n\r\n')
+    st, out = _run(harness, tmp_path, data)
+    want = b'{"t":"session","id":"a","date":"2026-11-01"}\n{"t":"session","id":"b","date":"2026-11-02","v":2}\n'
+    assert st["res"] == 1 and out == want and b"\r" not in out
+    assert compact_ndjson(data)[:2] == ("rewrite", want)
+    assert rebuild_logs(out) == rebuild_logs(data)
+    # a lone CRLF line with nothing else to compact is still normalised to LF
+    one = b'{"t":"session","id":"a"}\r\n'
+    st, out = _run(harness, tmp_path, one)
+    assert st["res"] == 1 and out == b'{"t":"session","id":"a"}\n'
+    assert compact_ndjson(one)[:2] == ("rewrite", out)
+    # idempotent afterwards
+    st, _ = _run(harness, tmp_path, out)
+    assert st["res"] == 0
+
+
+def _nest(levels: int) -> bytes:
+    """A valid record whose deepest container is at the given depth (the top-level object is depth 1)."""
+    return b'{"t":"session","id":"deep","x":' + b"[" * (levels - 1) + b"]" * (levels - 1) + b"}"
+
+
+def test_depth_over_16_goes_to_reject_list(harness: Path, tmp_path: Path):
+    keep = b'{"t":"session","id":"ok","date":"2026-11-01"}\n'
+    ok16, deep17 = _nest(16), _nest(17)
+    data = keep + ok16 + b"\n" + deep17 + b"\n" + keep.replace(b'"ok"', b'"ok2"') + b"\n"
+    st, out = _run(harness, tmp_path, data)
+    assert st["res"] == 1 and st["rejects"] == 1 and st["survivors"] == 3, st
+    assert deep17 not in out and ok16 in out
+    res, py_out, py_stats = compact_ndjson(data)
+    assert res == "rewrite" and py_out == out and py_stats["rejected"] == [deep17]   # depth-17 line quarantined
+    # object nesting counts the same way
+    deep_obj = b'{"t":"session","id":"o","x":' + b'{"a":' * 16 + b"1" + b"}" * 16 + b"}"
+    res, _, py_stats = compact_ndjson(keep + deep_obj + b"\n")
+    assert py_stats["rejected"] == [deep_obj]
+
+
+def test_escaped_tid_skips_month_and_is_recorded_as_skipped_not_done(srv, harness: Path, tmp_path: Path):
+    s, base = srv
+    store = s.store
+    dup = b'{"t":"session","id":"a","v":1}\n{"t":"session","id":"a","v":2}\n'
+    for month, esc in (("2026-09", b'{"t":"session","id":"b\\u0063"}\n'),            # escaped id value
+                       ("2026-10", b'{"\\u0074":"session","id":"b"}\n')):           # escaped depth-1 key
+        data = dup + esc
+        p = store.month_path(month)
+        p.write_bytes(data)
+        st, out = _run(harness, tmp_path, data, month + ".ndjson")
+        assert st["res"] == 2 and st["skip"] == 2 and out == b""
+        assert s.compact_month(month)[0] == "skip"
+        assert p.read_bytes() == data                                   # untouched
+        assert month in store.cmp_skipped and month not in store.cmp_done  # "skipped", not "done"
+        assert store.cmp_skipped[month] == len(data)
+        assert not store.compaction_eligible(month)                     # same size: not retried
+        p.write_bytes(data + b'{"t":"session","id":"c"}\n')             # e.g. an import changes the size
+        assert store.compaction_eligible(month)
+        assert s.compact_month(month)[0] == "skip" and store.cmp_skipped[month] == p.stat().st_size
+        p.write_bytes(dup + b'{"t":"session","id":"c"}\n')               # import replaces the escaped line
+        assert store.compaction_eligible(month)
+        assert s.compact_month(month)[0] == "rewrite" and month in store.cmp_done
+    # escaped text inside notes is user text: never a skip
+    assert compact_ndjson(dup + b'{"t":"session","id":"n","notes":"\\u0041 \\"t\\""}\n')[0] == "rewrite"

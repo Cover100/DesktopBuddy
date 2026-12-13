@@ -69,22 +69,35 @@ int main(void) {
   for (unsigned i = 0; i < CMP_MAX_LINES + 1; i++) mn += (uint32_t)sprintf(many + mn, "{\"t\":\"s\",\"id\":\"%u\"}\n", i);
   CHECK(run(many, mn, &st, CMP_MAX_LINES) == CMP_RES_SKIP && st.skip == CMP_SKIP_TOO_MANY);
   // small saving below 512 B and 5% => no rewrite
-  CHECK(cmpShouldRewrite(100, 0, 99, 1, 0, 20000, 19800) == 0);
-  CHECK(cmpShouldRewrite(100, 0, 90, 1, 0, 20000, 18000) == 1);
-  CHECK(cmpShouldRewrite(10, 0, 9, 1, 0, 2000, 1800) == 1);   // 10% saved
-  CHECK(cmpShouldRewrite(10, 0, 10, 1, 1, 2000, 2000) == 1);  // rejects always rewrite
+  CHECK(cmpShouldRewrite(100, 0, 0, 99, 1, 0, 20000, 19800) == 0);
+  CHECK(cmpShouldRewrite(100, 0, 0, 90, 1, 0, 20000, 18000) == 1);
+  CHECK(cmpShouldRewrite(10, 0, 0, 9, 1, 0, 2000, 1800) == 1);   // 10% saved
+  CHECK(cmpShouldRewrite(10, 0, 0, 10, 1, 1, 2000, 2000) == 1);  // rejects always rewrite
 
+  // CRLF: kept, \r trimmed, written back with LF (even when nothing else changes)
+  {
+    const char *crlf = "{\"t\":\"s\",\"id\":\"b\",\"date\":\"2026-11-02\"}\r\n{\"t\":\"s\",\"id\":\"a\",\"date\":\"2026-11-01\"}\r\n\r\n";
+    const char *lf = "{\"t\":\"s\",\"id\":\"a\",\"date\":\"2026-11-01\"}\n{\"t\":\"s\",\"id\":\"b\",\"date\":\"2026-11-02\"}\n";
+    CHECK(run(crlf, (uint32_t)strlen(crlf), &st, CMP_MAX_LINES) == CMP_RES_REWRITE);
+    CHECK(st.outBytes == strlen(lf) && !memcmp(outb, lf, strlen(lf)) && !memchr(outb, '\r', st.outBytes));
+    const char *one = "{\"t\":\"s\",\"id\":\"a\"}\r\n";   // single CRLF line, nothing else to do: still normalised
+    CHECK(run(one, (uint32_t)strlen(one), &st, CMP_MAX_LINES) == CMP_RES_REWRITE && st.outBytes == strlen(one) - 1 && outb[st.outBytes - 1] == '\n');
+    CHECK(run(lf, (uint32_t)strlen(lf), &st, CMP_MAX_LINES) == CMP_RES_NOOP);
+  }
+  // skipped-for-escaped bookkeeping: skipped at size S blocks only while the size is S
+  CHECK(cmpEligible(1, 1, 60000, 0, 60000, 1u << 22) == 0);
+  CHECK(cmpEligible(1, 1, 60001, 0, 60000, 1u << 22) == 1);
   // eligibility
   CHECK(cmpMonthClosed(2026, 11, 20261201) == 0);
   CHECK(cmpMonthClosed(2026, 11, 20261202) == 1);
   CHECK(cmpMonthClosed(2026, 12, 20270101) == 0 && cmpMonthClosed(2026, 12, 20270102) == 1);
   CHECK(cmpMonthClosed(2026, 12, 20261214) == 0 && cmpMonthClosed(2026, 11, 0) == 0);
-  CHECK(cmpEligible(1, 1, 60000, 0, 60000 + 16384) == 1);
-  CHECK(cmpEligible(1, 1, 60000, 0, 60000 + 16383) == 0);
-  CHECK(cmpEligible(1, 1, 400000, 0, 400000 + 99999) == 0 && cmpEligible(1, 1, 400000, 0, 500000) == 1);
-  CHECK(cmpEligible(1, 1, 60000, 60000, 1u << 22) == 0);   // marker == size: already compacted
-  CHECK(cmpEligible(1, 0, 60000, 0, 1u << 22) == 0 && cmpEligible(0, 1, 60000, 0, 1u << 22) == 0);
-  CHECK(cmpEligible(1, 1, CMP_MAX_FILE + 1, 0, 1u << 22) == 0);
+  CHECK(cmpEligible(1, 1, 60000, 0, 0, 60000 + 16384) == 1);
+  CHECK(cmpEligible(1, 1, 60000, 0, 0, 60000 + 16383) == 0);
+  CHECK(cmpEligible(1, 1, 400000, 0, 0, 400000 + 99999) == 0 && cmpEligible(1, 1, 400000, 0, 0, 500000) == 1);
+  CHECK(cmpEligible(1, 1, 60000, 60000, 0, 1u << 22) == 0);   // marker == size: already compacted
+  CHECK(cmpEligible(1, 0, 60000, 0, 0, 1u << 22) == 0 && cmpEligible(0, 1, 60000, 0, 0, 1u << 22) == 0);
+  CHECK(cmpEligible(1, 1, CMP_MAX_FILE + 1, 0, 0, 1u << 22) == 0);
 
   // trigger
   CmpTrigger t; memset(&t, 0, sizeof(t));

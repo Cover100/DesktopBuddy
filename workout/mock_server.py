@@ -85,6 +85,8 @@ class BuddyStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.cmp_done: dict[str, int] = {}     # Slice 6: NVS cmp_YYYYMM mirror
+        self.cmp_skipped: dict[str, int] = {}  # Slice 6: NVS skp_YYYYMM mirror (escaped t/id skip)
         self.recover_at_boot()
         if seed_defaults:
             if not self.plan_path.exists():
@@ -164,6 +166,14 @@ class BuddyStore:
             data = path.read_bytes()
             return len(data), crc32_etag(data)
 
+    def compaction_eligible(self, month: str) -> bool:
+        """Marker bookkeeping like the firmware task: a month whose size equals its done marker, or equals
+        the size recorded when it was skipped for an escaped t/id, is not re-scanned."""
+        with self._lock:
+            p = self.month_path(month)
+            size = p.stat().st_size if p.exists() else 0
+            return size not in (self.cmp_done.get(month), self.cmp_skipped.get(month))
+
     def compact_month(self, month: str) -> tuple[str, dict[str, Any]]:
         """Slice 6 mock of the firmware compaction task: same rules, atomic .tmp -> .bak -> rename commit,
         rejected lines quarantined to YYYY-MM.rej (<= 4 KB)."""
@@ -171,9 +181,17 @@ class BuddyStore:
             path = self.month_path(month)
             if not path.exists():
                 return "noop", {}
+            size = path.stat().st_size
+            if not hasattr(self, "cmp_done"):
+                self.cmp_done, self.cmp_skipped = {}, {}
             res, out, stats = compact_ndjson(path.read_bytes())
+            if stats.get("skipped_escaped"):
+                self.cmp_skipped[month] = size   # "skipped" at this size, never "done"
+            elif res in ("noop", "skip"):
+                self.cmp_done[month] = size
             if res == "rewrite":
                 self.write_whole(path, out)
+                self.cmp_done[month] = len(out)
                 if stats["rejected"]:
                     rej = b"".join(r + b"\n" for r in stats["rejected"])[:4096]
                     path.with_name(month + ".rej").write_bytes(rej)
@@ -202,6 +220,50 @@ class BuddyStore:
 CMP_MAX_LINE = 8192
 CMP_MAX_LINES = 4096
 CMP_MAX_FILE = 512 * 1024
+CMP_MAX_DEPTH = 16
+
+
+def _cmp_depth_and_escaped_keys(text: str) -> tuple[int, bool]:
+    """Max nesting depth (the top-level object is depth 1, as in the C scanner) and whether any depth-1
+    key, or a depth-1 "t"/"id" value, was written with an escape. Strings and escapes are tracked so
+    user text (notes) never counts."""
+    depth = maxd = 0
+    esc_key = False
+    i, n = 0, len(text)
+    ks = ke = -1
+    key_escaped = False
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j, escaped = i + 1, False
+            while j < n and text[j] != '"':
+                if text[j] == "\\":
+                    escaped = True
+                    j += 1
+                j += 1
+            k = j + 1
+            while k < n and text[k] in " \t\r\n":
+                k += 1
+            if escaped and depth == 1:
+                if k < n and text[k] == ":":
+                    esc_key = True  # escaped depth-1 key
+                elif text[i - 1:i] == ":":
+                    key = text[ks:ke] if ks >= 0 else ""
+                    if key in ("t", "id") and not key_escaped:
+                        esc_key = True  # escaped t/id value (e.g. \u0062)
+            if k < n and text[k] == ":":
+                ks, ke, key_escaped = i + 1, j, escaped
+            i = j + 1
+            continue
+        if c in "{[":
+            depth += 1
+            maxd = max(maxd, depth)
+        elif c in "}]":
+            depth -= 1
+        i += 1
+    return maxd, esc_key
+
+
 CMP_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
@@ -213,7 +275,8 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
     """Compact one closed month: keep the last line per t:id (tombstones too), order by (date, original
     position) with date-less lines first, quarantine lines the SPA could not parse (torn, junk, > 8 KB,
     no string t/id). Returns ("noop"|"rewrite"|"skip", new_bytes, stats). Mirrors the firmware core."""
-    stats: dict[str, Any] = {"lines": 0, "blanks": 0, "survivors": 0, "rejects": 0, "out": 0, "skip": 0, "rejected": []}
+    stats: dict[str, Any] = {"lines": 0, "blanks": 0, "survivors": 0, "rejects": 0, "out": 0, "skip": 0, "rejected": [],
+                             "cr": 0, "skipped_escaped": False}
     if len(data) > CMP_MAX_FILE:
         stats["skip"] = 1
         return "skip", data, stats
@@ -222,6 +285,11 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
     entries: list[tuple[str, int, int, bytes]] = []
     candidates = [(ln, False) for ln in parts] + ([(tail, True)] if tail else [])
     for pos, (ln, torn) in enumerate(candidates):
+        if not torn:
+            trimmed = ln.rstrip(b"\r")  # CRLF: trailing \r trimmed, written back with LF
+            if trimmed != ln:
+                stats["cr"] += 1
+            ln = trimmed
         if not torn and not ln:
             stats["blanks"] += 1
             continue
@@ -232,12 +300,17 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
                 obj = json.loads(ln.decode("utf-8", errors="replace"), parse_constant=_cmp_reject_const)
             except ValueError:
                 obj = None
-        if not isinstance(obj, dict) or not isinstance(obj.get("t"), str) or not isinstance(obj.get("id"), str):
+        depth, esc_key = _cmp_depth_and_escaped_keys(ln.decode("utf-8", errors="replace")) if isinstance(obj, dict) else (0, False)
+        if (not isinstance(obj, dict) or not isinstance(obj.get("t"), str) or not isinstance(obj.get("id"), str)
+                or depth > CMP_MAX_DEPTH):  # deeper than 16 => rejected (Sage)
             stats["rejects"] += 1
             stats["rejected"].append(ln)
             continue
-        if any(ch in v for v in (obj["t"], obj["id"]) for ch in '"\\') or any(ord(ch) < 0x20 for ch in obj["t"] + obj["id"]):
-            stats["skip"] = 2  # escaped key: the firmware never guesses, it skips the file
+        if esc_key or any(ch in v for v in (obj["t"], obj["id"]) for ch in '"\\') or any(ord(ch) < 0x20 for ch in obj["t"] + obj["id"]):
+            # escaped t/id value or escaped depth-1 key: the firmware never guesses, the month is skipped
+            # untouched and recorded as "skipped" at this size (retried only if the size changes)
+            stats["skip"] = 2
+            stats["skipped_escaped"] = True
             return "skip", data, stats
         if len(entries) >= CMP_MAX_LINES:
             stats["skip"] = 1
@@ -253,8 +326,10 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
     stats["survivors"] = len(surv)
     stats["out"] = len(out)
     in_order = all(surv[i][2] > surv[i - 1][2] for i in range(1, len(surv)))
-    if len(surv) == stats["lines"] and in_order and not stats["rejects"] and not stats["blanks"]:
+    if len(surv) == stats["lines"] and in_order and not stats["rejects"] and not stats["blanks"] and not stats["cr"]:
         return "noop", data, stats
+    if stats["cr"]:
+        return "rewrite", out, stats
     saved = max(0, len(data) - len(out))
     if not stats["rejects"] and saved < 512 and saved * 20 < len(data):
         return "noop", data, stats
