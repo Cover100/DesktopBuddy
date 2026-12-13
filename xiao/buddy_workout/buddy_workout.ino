@@ -27,6 +27,7 @@
 #include "esp_heap_caps.h"
 #include "buddy_sr.h"
 #include "buddy_web.h"   // also pulls in buddy_hud.h (Slice 4 pure HUD logic)
+#include "buddy_compact.h"   // Slice 6 monthly log compaction task
 
 // ============================ TUNABLES ============================
 const int      LISTEN_MS           = 5000;
@@ -562,12 +563,13 @@ static void hudDrainEvents(uint32_t now) {
 }
 
 // Read today's month file once a day so a reboot does not forget an already-logged workout.
-static void hudScanTodayLog(int32_t ymd) {
-  if (!g_fs_ok || ymd <= 0) return;
+static bool hudScanTodayLog(int32_t ymd) {
+  if (!g_fs_ok || ymd <= 0) return true;
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%04ld-%02ld.ndjson", (long)(ymd / 10000), (long)((ymd / 100) % 100));
   static char line[1024];
-  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  // N2: never block loop() (LCD) behind a compaction run; on timeout the caller retries next second.
+  if (xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
   if (LittleFS.exists(path)) {
     File f = LittleFS.open(path, "r");
     while (f && f.available()) {
@@ -578,6 +580,7 @@ static void hudScanTodayLog(int32_t ymd) {
     if (f) f.close();
   }
   xSemaphoreGive(g_fs_mutex);
+  return true;
 }
 
 // Returns true when a full-screen HUD owns the LCD this frame (loop() then skips the eyes).
@@ -612,7 +615,7 @@ static bool hudUpdate(uint32_t now) {
     HudSettings cfg = hudCfgSnapshot();
     if (g_time_ok && cfg.nudge) {
       HudLocal lt = hudLocalFromEpoch((int64_t)time(nullptr));
-      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd) { scannedYmd = lt.ymd; hudScanTodayLog(lt.ymd); }
+      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd && hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd;   // N2: retry if the lock was busy
       HudNudgeIn in = {1, 1, lt.minutes, lt.wday, lt.ymd, cfg.days, cfg.quiet_ymd, g_last_workout_ymd,
                        suppressYmd, nudgeShownMask, nudgeShownYmd, snoozed ? 1 : 0, cheerKind == 0 ? 1 : 0};
       int slot = hudNudgeDue(&in);
@@ -726,6 +729,8 @@ static void handleVoice(uint32_t now) {
       if (!listening) moodBeforeWake = moodIdx;
       listening = true;
       g_voice_listening = true;
+      g_last_wake_ms = now;            // Slice 6: compaction waits >= 60 s after a wake and aborts on one
+      g_wake_seq = g_wake_seq + 1;
       perkUntil = now + PERK_MS;
       startMood(SURPRISED, now);
       if (chirpTask) xTaskNotifyGive(chirpTask);
@@ -785,6 +790,8 @@ void loop() {
   pollNetwork();
   if (srOk) handleVoice(now);
   handleReactions(now);
+  compactTick(now, overlayUntil != 0,
+              reactRevertAt != 0 || (g_react_queue && uxQueueMessagesWaiting(g_react_queue)));
 
   int btn = pollButton(now);
   if (btn == 1 && hudScreen == HUD_NUDGE && !overlayUntil) {   // short press while nudging: snooze 45 min

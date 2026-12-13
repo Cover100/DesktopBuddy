@@ -952,3 +952,96 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         srv.shutdown()
         srv.server_close()
 
+
+
+
+def test_slice6_month_cache_refetches_after_compaction_e2e(built_spa: Path, tmp_path: Path):
+    """Slice 6: after the device compacts a closed month its size changes, so the SPA's bytes-keyed
+    month cache refetches it and rebuildLogs() shows exactly the same records. An empty read of a
+    non-empty month (the old hLogMonthGet race) is never cached."""
+    import os
+    import threading
+    import time
+    store = BuddyStore(tmp_path / "data")
+    rows = []
+    for v in range(5):
+        for sid in ("a", "b", "c"):
+            rows.append({"t": "session", "id": "2026-11-0%d-%s" % ({"a": 3, "b": 5, "c": 9}[sid], sid), "date": "2026-11-0%d" % {"a": 3, "b": 5, "c": 9}[sid],
+                         "session": "upper_a", "v": v, "ex": [{"ex": "pullup", "sets": [{"reps": 5 + v, "kg": 0}]}]})
+    rows.append({"t": "session", "id": "2026-11-05-b", "deleted": True})
+    store.month_path("2026-11").write_bytes(b"".join(json.dumps(r, separators=(",", ":")).encode() + b"\n" for r in rows))
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    flag = tmp_path / "go"
+    done = tmp_path / "done"
+    month_gets: list[str] = []
+    orig_read = store.read_file
+
+    def counting_read(path):
+        if path.name.endswith(".ndjson"):
+            month_gets.append(path.name)
+        return orig_read(path)
+    store.read_file = counting_read
+
+    def compactor():
+        for _ in range(600):
+            if flag.exists():
+                srv.compact_month("2026-11")
+                done.write_text("1")
+                return
+            time.sleep(0.05)
+    ct = threading.Thread(target=compactor, daemon=True)
+    ct.start()
+    node_script = r"""
+const { spawn } = require('child_process');
+const fs = require('fs');
+const baseUrl = process.argv[1], flag = process.argv[2], done = process.argv[3];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  const step = async (name, js) => { const v = await evalJs('(async () => { const T = window.__BUDDY_TEST__, DB = T.DB, wait = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s); ' + js + ' })()'); if (v !== 'ok') throw new Error(name + ': ' + v); };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => 1797386400000 });' });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click(); for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
+    await step('before', "window.__snap = JSON.stringify(DB.logs.filter(l => l.t === 'session' && /^2026-11/.test(l.id)).map(l => [l.id, l.v, !!l.deleted]).sort()); window.__b0 = DB.months.get('2026-11').bytes;" +
+      "const live = DB.logs.filter(l => l.t === 'session' && !l.deleted && /^2026-11/.test(l.id)).map(l => l.id).sort().join(','); return live === '2026-11-03-a,2026-11-09-c' ? 'ok' : 'live ' + live;");
+    fs.writeFileSync(flag, '1'); for (let i = 0; i < 200 && !fs.existsSync(done); i++) await sleep(50);
+    await step('after', "await T.api.loadAll(); const m = DB.months.get('2026-11'); if (m.bytes === window.__b0) return 'bytes-unchanged';" +
+      "const snap = JSON.stringify(DB.logs.filter(l => l.t === 'session' && /^2026-11/.test(l.id)).map(l => [l.id, l.v, !!l.deleted]).sort()); return snap === window.__snap ? 'ok' : 'records-differ ' + snap + ' vs ' + window.__snap;");
+    await step('empty-not-cached', "const raw = T.api.raw; DB.months.delete('2026-11');" +
+      "T.api.raw = (m, p, ...a) => /\\/api\\/log\\/2026-11$/.test(p) ? Promise.resolve(new Response('', { status: 200 })) : raw(m, p, ...a);" +
+      "await T.api.loadAll(); const cached = DB.months.has('2026-11'); T.api.raw = raw; if (cached) return 'empty-cached';" +
+      "await T.api.loadAll(); return DB.months.has('2026-11') && DB.months.get('2026-11').lines.length === 3 ? 'ok' : 'not-refetched';");
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('SLICE6_E2E_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(flag), str(done)], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "SLICE6_E2E_OK" in res.stdout
+        assert done.exists()
+        assert month_gets.count("2026-11.ndjson") >= 3   # initial load, refetch after compaction, refetch after the empty read
+    finally:
+        srv.shutdown()
+        srv.server_close()

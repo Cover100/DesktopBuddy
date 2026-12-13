@@ -38,6 +38,12 @@ static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio l
 static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
 static volatile bool g_voice_listening = false;
 static volatile bool g_time_ok = false;
+// Slice 6 compaction: busy flag (writes -> 503 busy), activity stamps used by the trigger / abort checks.
+static volatile bool g_compacting = false;
+static volatile uint32_t g_last_http_ms = 0, g_http_seq = 0;   // stamped by every request (requireAuth/hRoot/hPing)
+static volatile uint32_t g_last_wake_ms = 0, g_wake_seq = 0;   // stamped by handleVoice() on a wake word
+static volatile uint32_t g_cmp_last_epoch = 0, g_cmp_saved_bytes = 0;
+static inline void httpStamp() { g_last_http_ms = millis(); g_http_seq = g_http_seq + 1; }
 
 static Preferences g_prefs;
 static httpd_handle_t g_httpd = nullptr;
@@ -230,6 +236,7 @@ static esp_err_t sendJson(httpd_req_t *req, const char *status, const char *json
 }
 
 static bool requireAuth(httpd_req_t *req) {
+  httpStamp();   // any request aborts a running compaction within one chunk (Slice 6)
   char hdr[48] = "";
   if (httpd_req_get_hdr_value_str(req, "X-Buddy-Key", hdr, sizeof(hdr)) != ESP_OK) {
     sendJson(req, "401 Unauthorized", "{\"err\":\"unauthorized\"}");
@@ -242,10 +249,16 @@ static bool requireAuth(httpd_req_t *req) {
   return true;
 }
 
-static bool checkWriteGate(httpd_req_t *req) {
+static bool checkWriteGate(httpd_req_t *req, bool fsWriter = true) {
   if (g_voice_listening) {
     httpd_resp_set_hdr(req, "Retry-After", "6");
     sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}");
+    return false;
+  }
+  // N1: /api/buddy POST/PUT only touch the HUD queue / NVS, never LittleFS: exempt from busy
+  if (fsWriter && g_compacting) {   // Slice 6: a month file is being rewritten; GETs simply wait on g_fs_mutex
+    httpd_resp_set_hdr(req, "Retry-After", "3");
+    sendJson(req, "503 Service Unavailable", "{\"err\":\"busy\"}");
     return false;
   }
   return true;
@@ -300,6 +313,7 @@ static void urlDecode(const char *src, char *dst, size_t dstSize) {
 
 // ---- Route handlers ----
 static esp_err_t hRoot(httpd_req_t *req) {
+  httpStamp();
   if (g_softap_active) {
     const char *html =
       "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -364,6 +378,7 @@ static esp_err_t hSetupPost(httpd_req_t *req) {
 }
 
 static esp_err_t hPing(httpd_req_t *req) {
+  httpStamp();
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
 
@@ -418,11 +433,12 @@ static esp_err_t hPair(httpd_req_t *req) {
 
 static esp_err_t hStatus(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  char buf[320];
+  char buf[400];
   IPAddress ip = WiFi.localIP();
   snprintf(buf, sizeof(buf),
            "{\"fw\":\"%s\",\"uptime_s\":%lu,\"heap_internal\":%u,\"heap_psram\":%u,"
-           "\"fs\":{\"used\":%u,\"total\":%u},\"rssi\":%d,\"time_ok\":%s,\"ip\":\"%u.%u.%u.%u\"}",
+           "\"fs\":{\"used\":%u,\"total\":%u},\"rssi\":%d,\"time_ok\":%s,\"ip\":\"%u.%u.%u.%u\","
+           "\"compact\":{\"last_epoch\":%lu,\"saved_bytes\":%lu}}",
            BUDDY_FW_VERSION,
            (unsigned long)(millis() / 1000),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -431,7 +447,8 @@ static esp_err_t hStatus(httpd_req_t *req) {
            (unsigned)(g_fs_ok ? LittleFS.totalBytes() : 0),
            (int)WiFi.RSSI(),
            g_time_ok ? "true" : "false",
-           ip[0], ip[1], ip[2], ip[3]);
+           ip[0], ip[1], ip[2], ip[3],
+           (unsigned long)g_cmp_last_epoch, (unsigned long)g_cmp_saved_bytes);
   return sendJson(req, "200 OK", buf);
 }
 
@@ -456,10 +473,20 @@ static esp_err_t hTime(httpd_req_t *req) {
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
 
-static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const char *ctype) {
+// emptyIfMissing: a missing file is "200, empty body" (log months). The exists check, the ETag and the
+// read all happen under g_fs_mutex, so a concurrent .tmp/.bak rename can never surface as an empty 200
+// that the SPA would cache (Slice 6 race fix).
+static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const char *ctype, bool emptyIfMissing = false) {
   if (!g_fs_ok) return sendJson(req, "500 Internal Server Error", "{\"err\":\"fs_unavailable\"}");
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   if (!LittleFS.exists(path)) {
+    if (emptyIfMissing) {
+      httpd_resp_set_type(req, ctype);
+      httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+      esp_err_t r = httpd_resp_send(req, "", 0);
+      xSemaphoreGive(g_fs_mutex);
+      return r;
+    }
     xSemaphoreGive(g_fs_mutex);
     return sendJson(req, "404 Not Found", "{\"err\":\"not_found\"}");
   }
@@ -494,7 +521,7 @@ static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const cha
   return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
-static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t maxBytes) {
+static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t maxBytes, bool ndjson = false) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
@@ -516,6 +543,9 @@ static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t m
       return sendJson(req, "412 Precondition Failed", "{\"err\":\"etag_mismatch\"}");
     }
   }
+  // Hale PR #6 M1: NDJSON months are stored ending in '\n' (older backups restore months without it).
+  // readBodyAlloc reserves len + 1 bytes, so there is room for the extra byte.
+  if (ndjson && len > 0 && body[len - 1] != '\n') body[len++] = '\n';
   char newEtag[11] = "";
   bool ok = storeWriteAtomic(path, body, len, newEtag);
   xSemaphoreGive(g_fs_mutex);
@@ -565,11 +595,8 @@ static esp_err_t hLogMonthGet(httpd_req_t *req) {
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
-  if (!LittleFS.exists(path)) {
-    httpd_resp_set_type(req, "application/x-ndjson");
-    return httpd_resp_send(req, "", 0);
-  }
-  return serveFileWithEtag(req, path, "application/x-ndjson");
+  // Slice 6 race fix: the existence check is never done unlocked here; it runs under g_fs_mutex inside.
+  return serveFileWithEtag(req, path, "application/x-ndjson", true);
 }
 
 static esp_err_t hLogMonthPost(httpd_req_t *req) {
@@ -600,7 +627,7 @@ static esp_err_t hLogMonthPut(httpd_req_t *req) {
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
-  return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES);
+  return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES, true);
 }
 
 static esp_err_t hReactPost(httpd_req_t *req) {
@@ -621,7 +648,7 @@ static esp_err_t hReactPost(httpd_req_t *req) {
 // POST: auth -> 503 during the voice window -> validate (400) -> enqueue only. Never draws.
 static esp_err_t hBuddyPost(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  if (!checkWriteGate(req)) return ESP_OK;
+  if (!checkWriteGate(req, false)) return ESP_OK;   // N1
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
   if (req->content_len > HUD_BODY_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;
@@ -654,7 +681,7 @@ static esp_err_t hBuddyGet(httpd_req_t *req) {
 // PUT: any subset of {rest,cheer,nudge,quiet_today,days}. NVS write, so it honours the voice gate.
 static esp_err_t hBuddyPut(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  if (!checkWriteGate(req)) return ESP_OK;
+  if (!checkWriteGate(req, false)) return ESP_OK;   // N1
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
   if (req->content_len > HUD_PUT_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;

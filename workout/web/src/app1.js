@@ -117,6 +117,7 @@ const api={
           const mr=await api.raw('GET','/api/log/'+item.m);
           if(!mr.ok)continue;
           const txt=await mr.text(),lines=[];
+          if(!txt&&item.bytes>0)continue;   // Slice 6: never cache an empty read of a non-empty month (refetch next load)
           txt.split('\n').forEach(line=>{const t=line.trim();if(!t)return;try{lines.push(JSON.parse(t))}catch(e){}});
           DB.months.set(item.m,{bytes:item.bytes,lines});
         }
