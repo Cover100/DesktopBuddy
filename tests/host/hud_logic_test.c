@@ -53,7 +53,8 @@ int main(void) {
   CHECK(!hudParseEvent(NULL, &ev));
 
   /* --- settings --- */
-  HudSettings s = {1, 1, 1, 0, 0x7F};
+  HudSettings s;
+  memset(&s, 0, sizeof(s)); s.rest = s.cheer = s.nudge = 1; s.days = 0x7F;
   CHECK(hudApplySettings("{\"rest\":false}", &s, 20261214) && s.rest == 0 && s.cheer == 1);
   CHECK(hudApplySettings("{\"quiet_today\":true,\"days\":62}", &s, 20261214) && s.quiet_ymd == 20261214 && s.days == 62);
   CHECK(hudApplySettings("{\"quiet_today\":false}", &s, 20261214) && s.quiet_ymd == 0);
@@ -62,6 +63,36 @@ int main(void) {
   CHECK(!hudApplySettings("{\"days\":128}", &s, 20261214));
   CHECK(!hudApplySettings("{\"other\":1}", &s, 20261214));
   CHECK(s.nudge == 1);
+
+
+  /* --- day_names (Wren decision 1) --- */
+  CHECK(hudApplySettings("{\"day_names\":[\"Upper A\",\"Lower A\",\"Cardio A\",\"Upper Push\",\"Upper Pull\",\"Lower B\",\"Cardio B\"]}", &s, 20261214));
+  CHECK(strcmp(s.names[0], "Upper A") == 0 && strcmp(s.names[6], "Cardio B") == 0);
+  CHECK(hudApplySettings("{\"days\":127, \"day_names\" : [ \"A|B\" , \"\", \"x\\\"y\", \"1234567890123456\", \"e\", \"f\", \"g\" ] }", &s, 20261214));
+  CHECK(strcmp(s.names[0], "A'B") == 0 && s.names[1][0] == 0 && strcmp(s.names[2], "x'y") == 0 && strlen(s.names[3]) == 16);
+  CHECK(!hudApplySettings("{\"day_names\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]}", &s, 20261214));            /* 6 names */
+  CHECK(!hudApplySettings("{\"day_names\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\"]}", &s, 20261214));  /* 8 names */
+  CHECK(!hudApplySettings("{\"day_names\":[\"12345678901234567\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"]}", &s, 20261214)); /* 17 chars */
+  CHECK(!hudApplySettings("{\"day_names\":\"Upper A\"}", &s, 20261214));
+  CHECK(!hudApplySettings("{\"day_names\":[1,2,3,4,5,6,7]}", &s, 20261214));
+  CHECK(strcmp(s.names[0], "A'B") == 0);   /* rejected PUTs change nothing */
+
+  /* --- PR before a rest (Wren decision 4): overlay waits for the PR cheer, clock does not drift --- */
+  CHECK(hudRestOverlayDeferred(1, 0, 2) == 1);   /* PR cheer playing: rest waits */
+  CHECK(hudRestOverlayDeferred(1, 0, 1) == 0);   /* set-done cheer: countdown straight away */
+  CHECK(hudRestOverlayDeferred(1, 0, 0) == 0 && hudRestOverlayDeferred(0, 0, 2) == 0 && hudRestOverlayDeferred(1, 1, 2) == 0);
+  { /* pr at t=0, rest_start{90} received at t=40 ms -> restEnd = 90040; cheer ends at 2000 ms */
+    uint32_t prAt = 1000, restRx = prAt + 40, restEnd = restRx + 90u * 1000u, cheerEnd = prAt + HUD_CHEER_PR_MS;
+    CHECK(hudRestOverlayDeferred(1, 0, 2) && hudRestSecondsLeft(cheerEnd - 1, restEnd) == 89);
+    CHECK(hudRestSecondsLeft(cheerEnd, restEnd) == 89);          /* overlay first shows 89, not 90 */
+    CHECK(hudRestSecondsLeft(restRx + 30000, restEnd) == 60);    /* same as the phone 30 s into the rest */
+    CHECK(hudRestSecondsLeft(restEnd, restEnd) == 0);            /* GO! lands with the phone beep */
+    CHECK(hudRestBarW(restEnd - cheerEnd, 90000) < 272);          /* bar already shortened */
+  }
+
+  /* --- set-done squint (Wren decision 6) --- */
+  CHECK(hudSquintRows(0, 100, 116) == 0 && hudSquintRows(0, 300, 116) == 25 && hudSquintRows(0, 800, 116) == 0);
+  CHECK(hudSquintRows(1, 300, 116) == 0);
 
   /* --- local time (UTC+10, no DST) --- */
   HudLocal lt = hudLocalFromEpoch(epochFor(2026, 12, 14, 17, 5));

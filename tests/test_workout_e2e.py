@@ -631,6 +631,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       // Monday plan with pull-ups un-rested so set_done / pr fire without a rest screen
       const plan = JSON.parse(JSON.stringify(T.DB.plan));
       plan.days.mon.exercises[0].rest_s = 0;
+      plan.days.mon.exercises[1].reps = [11, 12];   // dips: target 11 beats the logged best 10 -> PR that opens a rest
       T.DB.plan = plan;
       S.day = 'mon';
       A.start(); await idle();                 // workout_start
@@ -638,7 +639,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       A.done(); await idle();                  // 6 reps vs logged best 5 -> pr
       A.done(); await idle();                  // set 2 -> set_done (one PR per exercise)
       A.done(); await idle();                  // set 3 -> set_done, next is dips
-      A.done(); await idle();                  // dip set 1 has 90 s rest -> rest_start
+      A.done(); await idle();                  // dip set 1: PR + 90 s rest -> pr THEN rest_start
       if (S.screen !== 'rest') return 'expected-rest-screen-got-' + S.screen;
       A.next(); await idle();                  // SKIP REST -> rest_end
       if (S.screen !== 'active') return 'expected-active-after-skip';
@@ -722,8 +723,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "rest_start", "rest_end"], ev
-        assert ev[4] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}
+        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end"], ev
+        assert ev[5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
+        assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
         assert srv.buddy_settings["quiet_ymd"] == srv.local_ymd()
         assert not srv.react_events

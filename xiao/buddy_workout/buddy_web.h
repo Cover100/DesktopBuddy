@@ -31,7 +31,7 @@ enum BuddyReactEvent : uint8_t {
 static QueueHandle_t g_react_queue = nullptr;
 // Slice 4 HUD: handlers only xQueueSend() HudEvent here; loop() drains it and draws (never tft/fb here).
 static QueueHandle_t g_hud_queue = nullptr;
-static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F};
+static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F, {{0}}};
 static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio line is appended
 static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
 static volatile bool g_voice_listening = false;
@@ -168,7 +168,20 @@ static void loadHudSettings() {
   s.nudge = g_prefs.getUChar("hud_nudge", 1) ? 1 : 0;
   s.quiet_ymd = g_prefs.getInt("hud_quiet", 0);
   s.days = g_prefs.getUChar("hud_days", 0x7F) & 0x7F;
+  memset(s.names, 0, sizeof(s.names));
+  String nm = g_prefs.getString("hud_names", "");   // "Upper A|Lower A|...|Cardio B" (Mon..Sun)
   g_prefs.end();
+  int idx = 0, at = 0;
+  for (int i = 0; i <= (int)nm.length() && idx < 7; i++) {
+    if (i == (int)nm.length() || nm[i] == '|') {
+      int len = i - at;
+      if (len > HUD_NAME_MAX) len = HUD_NAME_MAX;
+      memcpy(s.names[idx], nm.c_str() + at, len);
+      s.names[idx][len] = '\0';
+      idx++;
+      at = i + 1;
+    }
+  }
   portENTER_CRITICAL(&g_hud_mux);
   g_hud_cfg = s;
   portEXIT_CRITICAL(&g_hud_mux);
@@ -181,6 +194,10 @@ static void saveHudSettings(const HudSettings &s) {
   g_prefs.putUChar("hud_nudge", s.nudge);
   g_prefs.putInt("hud_quiet", s.quiet_ymd);
   g_prefs.putUChar("hud_days", s.days);
+  char nm[7 * (HUD_NAME_MAX + 1)];
+  nm[0] = '\0';
+  for (int i = 0; i < 7; i++) { if (i) strlcat(nm, "|", sizeof(nm)); strlcat(nm, s.names[i], sizeof(nm)); }
+  g_prefs.putString("hud_names", nm);
   g_prefs.end();
 }
 
@@ -194,9 +211,12 @@ static HudSettings hudCfgSnapshot() {
 static void hudSettingsJson(char *buf, size_t n) {
   HudSettings s = hudCfgSnapshot();
   int32_t today = hudTodayYmd();
-  snprintf(buf, n, "{\"rest\":%s,\"cheer\":%s,\"nudge\":%s,\"quiet_today\":%s,\"days\":%u}",
-           s.rest ? "true" : "false", s.cheer ? "true" : "false", s.nudge ? "true" : "false",
-           (today > 0 && s.quiet_ymd == today) ? "true" : "false", (unsigned)s.days);
+  int k = snprintf(buf, n, "{\"rest\":%s,\"cheer\":%s,\"nudge\":%s,\"quiet_today\":%s,\"days\":%u,\"day_names\":[",
+                   s.rest ? "true" : "false", s.cheer ? "true" : "false", s.nudge ? "true" : "false",
+                   (today > 0 && s.quiet_ymd == today) ? "true" : "false", (unsigned)s.days);
+  for (int i = 0; i < 7 && k > 0 && (size_t)k < n; i++)   // names were sanitised (no quote/backslash)
+    k += snprintf(buf + k, n - k, "%s\"%s\"", i ? "," : "", s.names[i]);
+  if (k > 0 && (size_t)k < n) snprintf(buf + k, n - k, "]}");
 }
 
 // ---- HTTP helpers ----
@@ -621,7 +641,7 @@ static esp_err_t hBuddyPost(httpd_req_t *req) {
 
 static esp_err_t hBuddyGet(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  char buf[128];
+  char buf[320];
   hudSettingsJson(buf, sizeof(buf));
   return sendJson(req, "200 OK", buf);
 }
@@ -631,9 +651,9 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
-  if (req->content_len > HUD_BODY_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
+  if (req->content_len > HUD_PUT_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;
-  uint8_t *body = readBodyAlloc(req, HUD_BODY_MAX, &len);
+  uint8_t *body = readBodyAlloc(req, HUD_PUT_MAX, &len);
   if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
   HudSettings s = hudCfgSnapshot();
   int ok = hudApplySettings((const char *)body, &s, hudTodayYmd());
@@ -643,7 +663,7 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
   portENTER_CRITICAL(&g_hud_mux);
   g_hud_cfg = s;
   portEXIT_CRITICAL(&g_hud_mux);
-  char buf[128];
+  char buf[320];
   hudSettingsJson(buf, sizeof(buf));
   return sendJson(req, "200 OK", buf);
 }

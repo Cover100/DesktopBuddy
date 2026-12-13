@@ -113,7 +113,9 @@ def test_loop_drains_hud_queue_and_voice_outranks_hud():
     drain = _func_body(ino, "static void hudDrainEvents(")
     assert "xQueueReceive(g_hud_queue, &ev, 0)" in drain
     upd = _func_body(ino, "static bool hudUpdate(")
-    assert upd.index("if (listening)") < upd.index("if (restActive)") < upd.index("hudNudgeDue(")
+    assert upd.index("if (listening)") < upd.index("if (restActive && !hudRestOverlayDeferred(") < upd.index("hudNudgeDue(")
+    # PR before a rest: rest_start keeps a playing PR cheer (clock already running), set-done is cancelled
+    assert "if (cheerKind != 2) hudCancelCheer();" in drain
     assert "hudLocalFromEpoch(" in upd and "g_time_ok" in upd
 
 

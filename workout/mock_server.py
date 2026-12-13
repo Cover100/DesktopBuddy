@@ -311,7 +311,7 @@ def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) 
         return False
     if not isinstance(payload, dict):
         return False
-    known = {k: payload[k] for k in ("rest", "cheer", "nudge", "quiet_today", "days") if k in payload}
+    known = {k: payload[k] for k in ("rest", "cheer", "nudge", "quiet_today", "days", "day_names") if k in payload}
     if not known:
         return False
     for k in ("rest", "cheer", "nudge", "quiet_today"):
@@ -319,9 +319,14 @@ def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) 
             return False
     if "days" in known and (isinstance(known["days"], bool) or not isinstance(known["days"], int) or not 0 <= known["days"] <= 127):
         return False
+    names = known.get("day_names")
+    if names is not None:
+        if not isinstance(names, list) or len(names) != 7 or not all(isinstance(n, str) and len(n) <= 16 for n in names):
+            return False
+        known["day_names"] = ["".join("'" if c in '"\\|' else (c if 32 <= ord(c) <= 126 else "?") for c in n) for n in names]
     if known.get("quiet_today") is True and not today_ymd:
         return False
-    for k in ("rest", "cheer", "nudge", "days"):
+    for k in ("rest", "cheer", "nudge", "days", "day_names"):
         if k in known:
             settings[k] = known[k]
     if "quiet_today" in known:
@@ -352,7 +357,8 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.react_events: list[dict[str, Any]] = []
         # Slice 4: /api/buddy mirrors firmware semantics (buddy_hud.h / buddy_web.h)
         self.buddy_events: list[dict[str, Any]] = []
-        self.buddy_settings: dict[str, Any] = {"rest": True, "cheer": True, "nudge": True, "quiet_ymd": 0, "days": 127}
+        self.buddy_settings: dict[str, Any] = {"rest": True, "cheer": True, "nudge": True, "quiet_ymd": 0, "days": 127,
+                                               "day_names": [""] * 7}
         self._state_lock = threading.Lock()
         self._index_gz: bytes | None = None
         self._index_etag: str = '"mock-empty"'
@@ -377,7 +383,8 @@ class MockBuddyServer(ThreadingHTTPServer):
         s = self.buddy_settings
         today = self.local_ymd()
         return {"rest": s["rest"], "cheer": s["cheer"], "nudge": s["nudge"],
-                "quiet_today": bool(today and s["quiet_ymd"] == today), "days": s["days"]}
+                "quiet_today": bool(today and s["quiet_ymd"] == today), "days": s["days"],
+                "day_names": list(s["day_names"])}
 
     def set_listening(self, active: bool) -> None:
         with self._state_lock:
@@ -667,7 +674,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
         if path == "/api/buddy":
             if not self._check_auth() or not self._check_write_gate():
                 return
-            body = self._read_body(BUDDY_BODY_MAX)
+            body = self._read_body(512)
             if body is None:
                 return
             with self.server._state_lock:

@@ -310,28 +310,33 @@ static void hudText(const char *s, int cx, int cy, int size, uint16_t col) {
   tft.print(s);
 }
 
-// One 7-segment digit in an 84x124 cell at (x, 48). Only segments that differ from 'prev' are touched,
-// so a 10 -> 9 tick costs a few small rects instead of a full cell clear (spec §2, partial redraw).
-static void hudSegDigit(int x, int d, int prev, uint16_t col) {
-  const int T = 16, L = x + 10, R = x + 74, TOP = 48, BOT = 172, MID = 110;
-  uint8_t on = d >= 0 ? HUD_SEG[d] : 0, was = prev >= 0 ? HUD_SEG[prev] : 0;
+// One 7-segment glyph in the box (x, top, w, h) with stroke T. Only segments that differ from 'prev'
+// are touched (prev < 0 = full draw), so a 10 -> 9 tick costs a few small rects (spec §2 partial redraw).
+static void hudSegGlyph(int x, int top, int w, int h, int T, int mask, int prev, uint16_t col) {
+  const int L = x, R = x + w, TOP = top, BOT = top + h, MID = top + h / 2, rr = T / 3;
+  uint8_t on = (uint8_t)mask, was = prev >= 0 ? (uint8_t)prev : 0;
   for (int sgm = 0; sgm < 7; sgm++) {
     bool a = (on >> sgm) & 1, b = (was >> sgm) & 1;
-    if (a == b && prev >= 0) continue;
+    if (prev >= 0 && a == b) continue;
     if (!a && !b) continue;
     uint16_t c = a ? col : C_BG;
     switch (sgm) {
-      case 0: tft.fillRoundRect(L + 4, TOP, R - L - 8, T, 6, c); break;                 // a
-      case 1: tft.fillRoundRect(R - T, TOP + 4, T, MID - TOP, 6, c); break;             // b
-      case 2: tft.fillRoundRect(R - T, MID - 4, T, BOT - MID, 6, c); break;             // c
-      case 3: tft.fillRoundRect(L + 4, BOT - T, R - L - 8, T, 6, c); break;             // d
-      case 4: tft.fillRoundRect(L, MID - 4, T, BOT - MID, 6, c); break;                 // e
-      case 5: tft.fillRoundRect(L, TOP + 4, T, MID - TOP, 6, c); break;                 // f
-      default: tft.fillRoundRect(L + 4, MID - T / 2, R - L - 8, T, 6, c); break;        // g
+      case 0: tft.fillRoundRect(L + 3, TOP, R - L - 6, T, rr, c); break;                     // a
+      case 1: tft.fillRoundRect(R - T, TOP + 3, T, MID - TOP + T / 2 - 3, rr, c); break;     // b
+      case 2: tft.fillRoundRect(R - T, MID - T / 2, T, BOT - MID + T / 2 - 3, rr, c); break; // c
+      case 3: tft.fillRoundRect(L + 3, BOT - T, R - L - 6, T, rr, c); break;                 // d
+      case 4: tft.fillRoundRect(L, MID - T / 2, T, BOT - MID + T / 2 - 3, rr, c); break;     // e
+      case 5: tft.fillRoundRect(L, TOP + 3, T, MID - TOP + T / 2 - 3, rr, c); break;         // f
+      default: tft.fillRoundRect(L + 3, MID - T / 2, R - L - 6, T, rr, c); break;            // g
     }
   }
-  // overlapping segments: repaint lit ones that a cleared neighbour may have nicked
-  if (prev >= 0 && (was & ~on)) hudSegDigit(x, d, -1, col);
+  // segments overlap at the corners: repaint lit ones a cleared neighbour may have nicked
+  if (prev >= 0 && (was & ~on)) hudSegGlyph(x, top, w, h, T, mask, -1, col);
+}
+
+// Rest digit d in the 84 px tabular cell at x: 68x124 glyph, 18 px strokes (Wren decision 5).
+static void hudSegDigit(int x, int d, int prev, uint16_t col) {
+  hudSegGlyph(x + 8, 48, 68, 124, 18, d >= 0 ? HUD_SEG[d] : 0, prev >= 0 ? HUD_SEG[prev] : -1, col);
 }
 
 static void hudRestBar(int w, uint16_t col) {
@@ -369,20 +374,46 @@ static void hudRestDraw(uint32_t now, bool full) {
 static void hudGoDraw() {
   tft.fillScreen(C_BG);
   hudText("REST OVER", 160, 18, 2, C_TEAL);
-  hudText("GO!", 160, 113, 12, C_TEAL);
+  // "GO!" as 90 px segment glyphs with 16 px strokes (G = a,c,d,e,f; O = 0; ! = bar + dot)
+  hudSegGlyph(77, 68, 60, 90, 16, 0x3D, -1, C_TEAL);
+  tft.fillRoundRect(77 + 30, 68 + 45 - 8, 30, 16, 5, C_TEAL);   // G's inner bar
+  hudSegGlyph(149, 68, 60, 90, 16, 0x3F, -1, C_TEAL);
+  tft.fillRoundRect(227, 68, 16, 62, 5, C_TEAL);
+  tft.fillRoundRect(227, 68 + 90 - 16, 16, 16, 5, C_TEAL);
   if (restNext[0]) { char b[32]; snprintf(b, sizeof(b), "Next: %s", restNext); hudText(b, 160, 206, 2, C_CREAM); }
   tft.fillRoundRect(24, 228, 272, 8, 4, C_TEAL);
   hudScreen = HUD_GO;
 }
 
+static uint32_t nudgeBlinkAt = 0;
+static bool nudgeClosed = false;
+static void hudNudgeEyes(bool closed) {   // gentle eyes, JELLY neutral at ~0.7x; closed = slow blink
+  tft.fillRect(116 - 38, 64 - 42, 164, 84, C_BG);
+  for (int cx = 116; cx <= 204; cx += 88) {
+    if (closed) tft.fillRoundRect(cx - 38, 60, 76, 8, 4, C_EYE);
+    else tft.fillRoundRect(cx - 38, 64 - 42, 76, 84, 34, C_EYE);
+  }
+}
+
+// One slow blink every ~5 s while the nudge shows (Wren decision 2: optional, ~2 small rects per blink).
+static void hudNudgeBlink(uint32_t now) {
+  if ((int32_t)(now - nudgeBlinkAt) < 0) return;
+  nudgeClosed = !nudgeClosed;
+  hudNudgeEyes(nudgeClosed);
+  nudgeBlinkAt = now + (nudgeClosed ? 160u : 5000u);
+}
+
 static void hudNudgeDraw(int wday) {
   static const char *DAYS[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
   tft.fillScreen(C_BG);
-  tft.fillRoundRect(116 - 38, 64 - 42, 76, 84, 34, C_EYE);   // gentle eyes, JELLY neutral at ~0.7x
-  tft.fillRoundRect(204 - 38, 64 - 42, 76, 84, 34, C_EYE);
+  hudNudgeEyes(false);
+  nudgeClosed = false;
+  nudgeBlinkAt = millis() + 5000u;
+  HudSettings cfg = hudCfgSnapshot();
+  const char *nm = cfg.names[(wday + 6) % 7];   // day_names are Mon..Sun; wday 0 = Sunday
   hudText("Workout time?", 160, 142, 4, C_CREAM);
   char b[32];
-  snprintf(b, sizeof(b), "%s \xFA ~30 min", DAYS[wday % 7]);
+  snprintf(b, sizeof(b), "%s \xFA ~30 min", nm[0] ? nm : DAYS[wday % 7]);
   hudText(b, 160, 180, 2, C_TEAL);
   hudText("Start on your phone", 160, 216, 2, C_MIST);
   hudScreen = HUD_NUDGE;
@@ -485,8 +516,9 @@ static void hudDrainEvents(uint32_t now) {
         restEnd = now + restTotal;
         memcpy(restNext, ev.next, sizeof(restNext));
         restDrawnN = 0;                            // force a full redraw (replaces any rest)
-        if (hudScreen == HUD_NUDGE || hudScreen == HUD_GO) hudScreen = HUD_IDLE;
-        hudCancelCheer();
+        if (hudScreen == HUD_NUDGE) { hudLeaveScreen(); nudgeUntil = 0; }
+        if (hudScreen == HUD_GO) hudScreen = HUD_IDLE;
+        if (cheerKind != 2) hudCancelCheer();   // a PR cheer finishes first; the clock already runs
         Serial.printf("[hud] rest %us next '%s'\n", (unsigned)ev.seconds, restNext);
         break;
       case HUD_EV_REST_END:
@@ -532,7 +564,7 @@ static bool hudUpdate(uint32_t now) {
     hudLeaveScreen();
     return false;
   }
-  if (restActive) {
+  if (restActive && !hudRestOverlayDeferred(restActive, restGo, cheerKind)) {
     if (!restGo && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }
     if (restGo) {
       if ((int32_t)(now - goUntil) >= 0) { restActive = false; restGo = false; hudLeaveScreen(); }
@@ -548,7 +580,7 @@ static bool hudUpdate(uint32_t now) {
   }
   if (hudScreen == HUD_NUDGE) {
     if ((int32_t)(now - nudgeUntil) >= 0) hudLeaveScreen();
-    else return true;
+    else { hudNudgeBlink(now); return true; }
   }
   if (snoozed && (int32_t)(now - snoozeUntil) >= 0) snoozed = false;
   if ((int32_t)(now - nudgeCheckAt) >= 0) {   // nudge decision once a second
@@ -803,6 +835,12 @@ void loop() {
   fillBox(prevBox[1], C_BG);
   Box cur[2];
   renderBlobs(curP, t, gx, gy, sx, sy, bL, bR, blink, cur);
+  if (cheerKind == 1) {   // set-done squint: flatten the eye tops on the hop frames (Wren decision 6)
+    for (int sd = 0; sd < 2; sd++) {
+      int rows = hudSquintRows(0, now - cheerT0, cur[sd].y1 - cur[sd].y0 + 1);
+      if (rows > 0) { Box b = cur[sd]; b.y1 = b.y0 + rows - 1; fillBox(b, C_BG); }
+    }
+  }
   uint32_t t1 = micros();
   Box send0 = boxUnion(cur[0], prevBox[0]), send1 = boxUnion(cur[1], prevBox[1]);
   prevBox[0] = cur[0]; prevBox[1] = cur[1];

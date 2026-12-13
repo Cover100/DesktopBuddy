@@ -82,7 +82,7 @@ const api={
   },
   async loadBuddy(){
     try{const r=await api.raw('GET','/api/buddy');if(!r.ok)throw 0;S.bd=await r.json();
-     const m=trainMask();if(S.bd.days!==m)api.putBuddy({days:m}).catch(()=>{})}catch(e){S.bd=null}
+     const m=trainMask(),dn=dayNames(),p={};if(S.bd.days!==m)p.days=m;if(JSON.stringify(S.bd.day_names||[])!==JSON.stringify(dn))p.day_names=dn;if(Object.keys(p).length)api.putBuddy(p).catch(()=>{})}catch(e){S.bd=null}
     if(S.screen==='backup')render();
   },
   async putBuddy(patch){
@@ -126,6 +126,8 @@ const api={
     }catch(e){S.online=false;render()}
   }
 };
+// Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return String(d&&d.session?(SN[d.session]||d.session):'').slice(0,16)});
 const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
@@ -186,7 +188,7 @@ const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex
 function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
- if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0)api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()});else api.buddy({event:pr?'pr':'set_done'})}save();render()}
+ if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 function nextStep(){const w=S.wo;if(S.screen==='rest')api.buddy({event:'rest_end'});beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
 const blockItems=(w,b)=>b==='warmup'?DB.plan.blocks.warmup.concat(primer(w.type)):DB.plan.blocks.cooldown;

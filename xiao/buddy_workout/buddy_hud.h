@@ -17,7 +17,8 @@ enum {
   HUD_EV_NUDGE_DISMISS = 6,  // no more nudges today
 };
 #define HUD_QUEUE_LEN 8          // bounded FreeRTOS queue depth (spec §5)
-#define HUD_BODY_MAX 160         // max accepted POST body (bytes)
+#define HUD_BODY_MAX 160         // max accepted POST /api/buddy event body (bytes)
+#define HUD_PUT_MAX 512          // max accepted PUT /api/buddy settings body (day_names)
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
@@ -94,10 +95,43 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
 }
 
 // ---- Settings (GET/PUT /api/buddy, stored in NVS) ----
+#define HUD_NAME_MAX 16          // day_names entries, chars each (Wren decision 1)
+
+// Pointer just past the closing quote of the JSON string at p (p at the opening quote), or NULL.
+static inline const char *hudStrEnd(const char *p) {
+  if (*p != '"') return NULL;
+  for (p++; *p; p++) {
+    if (*p == '\\') { if (!*++p) return NULL; }
+    else if (*p == '"') return p + 1;
+  }
+  return NULL;
+}
+
+// "day_names":["Upper A",...] with exactly 7 strings (Mon..Sun), each <= 16 printable chars.
+// Returns 1 parsed into out, 0 invalid, -1 absent. '"', '\' and '|' (NVS separator) become a single quote.
+static inline int hudParseDayNames(const char *body, char out[7][HUD_NAME_MAX + 1]) {
+  const char *p = hudFindValue(body, "\"day_names\"");
+  if (!p) return -1;
+  if (*p != '[') return 0;
+  p = hudSkipWs(p + 1);
+  char tmp[7][HUD_NAME_MAX + 1];
+  for (int i = 0; i < 7; i++) {
+    char one[HUD_NAME_MAX + 2];
+    if (*p != '"' || !hudCopyText(p, one, HUD_NAME_MAX + 1) || strlen(one) > HUD_NAME_MAX) return 0;
+    for (char *c = one; *c; c++) if (*c == '\"' || *c == '\\' || *c == '|') *c = '\'';
+    memcpy(tmp[i], one, strlen(one) + 1);
+    p = hudSkipWs(hudStrEnd(p));
+    if (i < 6) { if (*p != ',') return 0; p = hudSkipWs(p + 1); }
+  }
+  if (*p != ']') return 0;
+  memcpy(out, tmp, sizeof(tmp));
+  return 1;
+}
 typedef struct {
   uint8_t rest, cheer, nudge;  // feature toggles, default on
   int32_t quiet_ymd;           // "Skip today": YYYYMMDD it applies to (clears itself at midnight)
   uint8_t days;                // training-day mask from the plan, bit 0 = Sunday ... bit 6 = Saturday
+  char names[7][HUD_NAME_MAX + 1];   // session short names Mon..Sun from the SPA ("" = use weekday)
 } HudSettings;
 
 // Read an optional JSON boolean. Returns 1/0 when present and valid, -1 when absent, -2 when invalid.
@@ -123,7 +157,11 @@ static inline int hudApplySettings(const char *body, HudSettings *s, int32_t tod
     if (days < 0 || days > 127) return 0;
   }
   if (q == 1 && todayYmd <= 0) return 0;
-  if (r == -1 && c == -1 && n == -1 && q == -1 && days < 0) return 0;   // nothing recognised
+  char names[7][HUD_NAME_MAX + 1];
+  int dn = hudParseDayNames(body, names);
+  if (dn == 0) return 0;
+  if (r == -1 && c == -1 && n == -1 && q == -1 && days < 0 && dn < 0) return 0;   // nothing recognised
+  if (dn == 1) memcpy(s->names, names, sizeof(names));
   if (r >= 0) s->rest = (uint8_t)r;
   if (c >= 0) s->cheer = (uint8_t)c;
   if (n >= 0) s->nudge = (uint8_t)n;
@@ -269,6 +307,19 @@ static inline float hudSinHop(uint32_t t, uint32_t a, uint32_t b, float px) {
   float s = u * (1.0f - u) * 4.0f;   // smooth 0..1..0 hump (sine-like ease, no libm needed)
   return -px * s;
 }
+// PR before a rest (Wren decision 4): the phone sends "pr" then "rest_start". The rest clock starts when
+// rest_start is received (restEnd = receipt + s), but the overlay waits while the 2 s PR cheer plays, so
+// it then appears with the remaining time (no drift). A set-done cheer never delays the overlay.
+static inline int hudRestOverlayDeferred(int restActive, int restGo, int cheerKind) {
+  return restActive && !restGo && cheerKind == 2;
+}
+
+// Set-done squint (Wren decision 6): rows flattened off the top of each eye during the hop.
+static inline int hudSquintRows(int isPr, uint32_t t, int eyeH) {
+  if (isPr || t < 150 || t >= 800 || eyeH <= 0) return 0;
+  return eyeH * 22 / 100;
+}
+
 // Vertical offset (px, negative = up) of both eyes during a cheer (spec §3), both eyes in sync.
 static inline float hudCheerOffset(int isPr, uint32_t t) {
   if (isPr) return hudSinHop(t, 150, 550, 28.0f) + hudSinHop(t, 900, 1300, 12.0f);

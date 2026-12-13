@@ -289,7 +289,8 @@ def test_buddy_settings_get_put_and_quiet_today(buddy):
     srv, url = buddy
     code, _, body = _bj(url, "GET", None)
     assert code == 200
-    assert json.loads(body) == {"rest": True, "cheer": True, "nudge": True, "quiet_today": False, "days": 127}
+    assert json.loads(body) == {"rest": True, "cheer": True, "nudge": True, "quiet_today": False, "days": 127,
+                                "day_names": [""] * 7}
     code, _, body = _bj(url, "PUT", {"cheer": False, "days": 62})
     assert code == 200
     j = json.loads(body)
@@ -304,3 +305,15 @@ def test_buddy_settings_get_put_and_quiet_today(buddy):
     for bad in ({"nudge": "yes"}, {"days": 128}, {"days": -1}, {"other": 1}, {}):
         assert _bj(url, "PUT", bad)[0] == 400, bad
     assert json.loads(_bj(url, "GET", None)[2])["cheer"] is False   # unchanged after rejects
+
+
+def test_buddy_settings_day_names(buddy):
+    _, url = buddy
+    names = ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
+    code, _, body = _bj(url, "PUT", {"day_names": names})
+    assert code == 200 and json.loads(body)["day_names"] == names
+    code, _, body = _bj(url, "PUT", {"day_names": ['A|B', "", 'x"y', "1234567890123456", "e", "f", "g"]})
+    assert code == 200 and json.loads(body)["day_names"][:4] == ["A'B", "", "x'y", "1234567890123456"]
+    for bad in (names[:6], names + ["x"], ["12345678901234567"] + names[1:], "Upper A", [1, 2, 3, 4, 5, 6, 7]):
+        assert _bj(url, "PUT", {"day_names": bad})[0] == 400, bad
+    assert json.loads(_bj(url, "GET", None)[2])["day_names"][0] == "A'B"
