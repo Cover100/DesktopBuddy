@@ -129,6 +129,7 @@ def test_mock_server_serves_built_spa_and_headless_boots(built_spa: Path, tmp_pa
 
 def test_headless_chrome_e2e_m1_through_m5(built_spa: Path, tmp_path: Path):
     """Real headless Chrome (Node v24 native WebSocket CDP) E2E covering M1-M5."""
+    import os
     store = BuddyStore(tmp_path / "data")
     srv = MockBuddyServer(
         ("127.0.0.1", 0),
@@ -141,10 +142,12 @@ def test_headless_chrome_e2e_m1_through_m5(built_spa: Path, tmp_path: Path):
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
 
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
 
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -196,6 +199,10 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
   try {
     await send('Page.enable');
     await send('Runtime.enable');
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
+    });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
 
@@ -292,7 +299,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 """
     try:
         res = subprocess.run(
-            ["node", "-e", node_script, base_url],
+            ["node", "-e", node_script, base_url, str(pin_ms)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -306,6 +313,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
     """Slice 3 E2E at 360x800: multi-month cache, 4W/12W/6M/All, 4 graphs, PRs, History, XSS, Load more."""
+    import os
     store = BuddyStore(tmp_path / "data")
     # Seed 4 months (>1 year span) + >20 total records + tombstone + XSS note + unknown exercise
     store.append_log_line("2025-10", json.dumps({
@@ -374,10 +382,12 @@ def test_slice3_reports_and_history_e2e(built_spa: Path, tmp_path: Path):
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
 
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -430,6 +440,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', {
       width: 360, height: 800, deviceScaleFactor: 2, mobile: true
+    });
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
     });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
@@ -526,7 +540,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 """
     try:
         res = subprocess.run(
-            ["node", "-e", node_script, base_url],
+            ["node", "-e", node_script, base_url, str(pin_ms)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -538,7 +552,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         srv.server_close()
 
 
-def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path):
+@pytest.mark.parametrize("pin_ms,deload", [
+    (1797386400000, False),   # Wed 16 Dec 2026 12:00 +10: Build week (Week 1)
+    (1799200800000, True),    # Wed 6 Jan 2027 12:00 +10: first deload week (Week 4), sets halved
+], ids=["build-week", "deload-week-guard"])
+def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path, pin_ms: int, deload: bool):
     """Slice 4 E2E at 360x800: SPA fires /api/buddy HUD events, survives 503/offline, Buddy screen card."""
     import os
     import threading
@@ -555,6 +573,8 @@ def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Pat
     node_script = r"""
 const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const DELOAD = process.argv[3] === '1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -608,6 +628,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', {
       width: 360, height: 800, deviceScaleFactor: 2, mobile: true
     });
+    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
+    });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
 
@@ -629,6 +653,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
       const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
       // Monday plan with pull-ups un-rested so set_done / pr fire without a rest screen
+      // the pin took effect, and the deload guard really runs in a deload week
+      if (iso(nowDate()) !== (${DELOAD} ? '2027-01-06' : '2026-12-16')) return 'clock-not-pinned-' + iso(nowDate());
+      if (!!T.planFor(iso(nowDate())).deload !== ${DELOAD}) return 'wrong-phase';
       const plan = JSON.parse(JSON.stringify(T.DB.plan));
       plan.days.mon.exercises[0].rest_s = 0;
       plan.days.mon.exercises[1].reps = [11, 12];   // dips: target 11 beats the logged best 10 -> PR that opens a rest
@@ -638,7 +665,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       A.fnext();                               // warm-up -> pull-up set 1
       A.done(); await idle();                  // 6 reps vs logged best 5 -> pr
       A.done(); await idle();                  // set 2 -> set_done (one PR per exercise)
-      A.done(); await idle();                  // set 3 -> set_done, next is dips
+      if (!${DELOAD}) { A.done(); await idle(); }  // set 3 -> set_done, next is dips (deload: pull-ups halved 3 -> 2 sets)
       A.done(); await idle();                  // dip set 1: PR + 90 s rest -> pr THEN rest_start
       if (S.screen !== 'rest') return 'expected-rest-screen-got-' + S.screen;
       A.next(); await idle();                  // SKIP REST -> rest_end
@@ -737,14 +764,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
-        res = subprocess.run(["node", "-e", node_script, base_url], capture_output=True, text=True, timeout=45,
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), "1" if deload else "0"], capture_output=True, text=True, timeout=45,
                              env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        assert [e["event"] for e in ev] == ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"], ev
+        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"]
+        if deload:
+            expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
+        assert [e["event"] for e in ev] == expected, ev
         assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
-        assert ev[5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
+        assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
         assert srv.buddy_settings["quiet_ymd"] == srv.local_ymd()
