@@ -865,6 +865,55 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "if ($('.seg.cl button').getBoundingClientRect().height < 48) return 'toggle-lt-48'; return over() ? 'overflow' : 'ok';");
     await shot('spa-rest-ladder-clean-toggle-360x800');
     await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent) || !/form broke/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
+    // M2 (Hale PR #5): Reports/History volume goes through volume(); legacy per-side set = 2 x reps, L/R set = L + R
+    await step('m2-volume', "const V = T.volume; if (typeof V !== 'function') return 'no-volume-seam';" +
+      "const a = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 10, weight_kg: 10 }] }] }); if (a !== 400) return 'legacy-split-' + a;" +
+      "const b = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 10 }] }] }); if (b !== 380) return 'lr-split-' + b;" +
+      "const c = V({ ex: [{ ex: 'db_row_1arm', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 20 }] }, { ex: 'db_goblet_squat', sets: [{ reps: 10, weight_kg: 25 }] }, { ex: 'plank', sets: [{ duration_sec: 40 }] }] }); if (c !== 630) return 'mixed-' + c;" +
+      "if (V(null) !== 0 || V({}) !== 0) return 'junk'; return 'ok';");
+    // N5 (bug a): week grid, cardio init and the bump card read the device plan (via planFor), not the built-in PLAN
+    await step('n5-device-plan-sites', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
+      "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); const sum = d => d.exercises.reduce((a, e) => a + e.sets, 0);" +
+      "const tueCell = () => { const c = $$('.week .wd')[0]; return c ? c.className : 'none'; };" +
+      // week grid: a Tue session whose logged sets == device-plan sets (< built-in sets) must show 'done', not 'part'
+      "const dev = sum(T.planFor('2026-12-14').days.mon), bi = sum(T.planFor('2026-12-14').days.mon) + 2; if (!(dev < bi)) return 'n5-setup dev ' + dev + ' bi ' + bi;" +
+      "const sets = n => Array.from({ length: n }, () => ({ reps: 10, weight_kg: 25, completed: true }));" +
+      "await T.api.post({ t: 'session', id: '20261214-upper_a-n5', date: '2026-12-14', day: 'mon', session: 'upper_a', duration_min: 20, ex: [{ ex: 'pullup', sets: sets(dev) }] }); await drain(); await T.api.loadAll(); await wait(100);" +
+      "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
+      "if (!/\\bdone\\b/.test(tueCell())) return 'n5-week-grid ' + tueCell() + ' dev ' + dev + ' bi ' + bi;" +
+      // bump card: device plan raises goblet squat's top of range to 12 -> not ready; built-in top is 10 -> would be ready
+      "const bumpTxt = () => { const c = $$('.card').find(c => /Ready to bump/.test(c.textContent)); return c ? c.textContent : 'none'; };" +
+      "A.tab('progress'); const before = bumpTxt(); if (!/DB goblet squat/.test(before)) return 'n5-bump-setup ' + before;" +
+      "const p1 = JSON.parse(JSON.stringify(P0)); p1.days.tue.exercises.find(e => e.ex === 'db_goblet_squat').reps = [10, 12]; await put(p1);" +
+      "A.tab('today'); A.tab('progress'); if (/DB goblet squat/.test(bumpTxt())) return 'n5-bump-card ' + bumpTxt();" +
+      "S.day = 'tue'; A.tab('today'); const gr = $$('.ex').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
+      // cardio init: device plan sets Wed speed to [7, 8] -> form starts at 7.5; built-in [5, 6] -> 5.5
+      "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); S.day = 'wed'; S.cd = null; A.tab('cardio');" +
+      "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
+      "await put(P0); S.day = 'tue'; S.cd = null; A.tab('today'); return 'ok';");
+    // M1 (Hale PR #5): weeks[] entries that pass validatePlan must not crash Today / week sheet / cardio / Reports
+    await step('m1-malformed-weeks', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
+      "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); P0.weeks = [];" +
+      "const cases = [" +
+      "['scalar-speed', 'wed', { ops: [{ op: 'cardio', day: 'wed', speed_kmh: 5 }] }, /30 min · 5(?:–5)? km\\/h · 6–10 % incline/]," +
+      "['incline-null', 'wed', { ops: [{ op: 'cardio', day: 'wed', incline_pct: null }] }, /30 min · 5–6 km\\/h · 6–10 % incline/]," +
+      "['day-cardio-missing', 'wed', { days: { wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'zone2_walk' } } } }, /30 min · 5–6 km\\/h · 6–10 % incline/]," +
+      "['day-unknown-ex', 'mon', { days: { mon: { session: 'upper_a', type: 'upper', exercises: [{ ex: 'mystery_lift', sets: 3, reps: [8, 8] }, { ex: 'pullup', sets: 3, reps: [6, 8], rest_s: 90 }] } } }, /1 exercises/]];" +
+      "for (const [name, day, w, want] of cases) { const p = JSON.parse(JSON.stringify(P0)); p.weeks = [Object.assign({ start: '2026-12-14' }, w)];" +
+      "const v = T.validatePlan(p); if (v.err) return name + '-rejected ' + v.err;" +
+      "await put(p); T.now = () => Date.UTC(2026, 11, 16, 7, 0, 0); S.day = day; S.cd = null; S.screen = 'today';" +
+      "try { T.render(); } catch (e) { return name + '-today-threw ' + e.message; }" +
+      "const hero = $('.hero'); if (!hero || !want.test(hero.textContent)) return name + '-hero ' + (hero && hero.textContent);" +
+      "if (/mystery/.test($('.scr').textContent)) return name + '-unknown-shown';" +
+      "try { $('[data-a=wkopen]').click(); } catch (e) { return name + '-sheet-threw ' + e.message; }" +
+      "if ($$('.wkd').length !== 7) return name + '-sheet-days-' + $$('.wkd').length;" +
+      "try { $('[role=tab][data-v=\"1\"]').click(); } catch (e) { return name + '-next-threw ' + e.message; } if ($$('.wkd').length !== 7) return name + '-next-days';" +
+      "A.mkeep();" +
+      "try { S.cd = null; A.tab('cardio'); } catch (e) { return name + '-cardio-threw ' + e.message; }" +
+      "if (day === 'wed' && !($('#cf-s') || $$('input').length)) return name + '-cardio-empty';" +
+      "try { A.tab('progress'); } catch (e) { return name + '-reports-threw ' + e.message; }" +
+      "S.day = day; A.tab('today'); if (over()) return name + '-overflow'; }" +
+      "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.cd = null; S.screen = 'today'; T.render(); return 'ok';");
     // Deload week: Tue 5 Jan 2027
     await step('deload', "T.now = () => Date.UTC(2027, 0, 5, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "if ($('[data-a=wkopen]').textContent !== 'Week 4 of 4 · Deload') return 'chip ' + $('[data-a=wkopen]').textContent;" +

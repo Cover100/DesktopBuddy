@@ -82,6 +82,51 @@ ok(P('2026-12-15').diff.mon.length === 0, 'build week = same as base');
   const v = T.validatePlan(p); ok(!v.err && v.warn === 2 && v.n === 5 && v.cyc === 4, 'soft errors counted ' + JSON.stringify(v));
 }
 setPlan(base());
+// --- M1 (Hale PR #5): malformed weeks[] entries never reach the renderer ---
+const CATX = { mystery_lift: 0, ghost: 0 };
+const m1 = [
+  ['cardio op scalar speed', { ops: [{ op: 'cardio', day: 'wed', speed_kmh: 5 }] }],
+  ['cardio op incline null', { ops: [{ op: 'cardio', day: 'wed', incline_pct: null }] }],
+  ['whole-day cardio no speed/incline', { days: { wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'zone2_walk' } } } }],
+  ['whole-day unknown ex', { days: { mon: { session: 'upper_a', type: 'upper', exercises: [{ ex: 'mystery_lift', sets: 3, reps: [8, 8] }, { ex: 'pullup', sets: 3, reps: [6, 8], rest_s: 90 }] } } }],
+  ['whole-day cardio null fields', { days: { sun: { session: 'cardio_b', type: 'cardio', cardio: { mode: 'intervals', speed_kmh: null, incline_pct: 'x', duration_min: -1 } } } }],
+  ['whole-day exercises not a list / junk items', { days: { tue: { session: 'lower_a', exercises: 'nope' }, fri: { session: 'upper_pull', exercises: [null, 5, { sets: 2 }] } } }],
+  ['scalar reps via set op', { ops: [{ op: 'set', day: 'mon', ex: 'pullup', reps: 7 }] }],
+  ['day override not an object', { days: { mon: 'rest', tue: ['x'] } }]];
+for (const [name, w] of m1) {
+  const p = base(); p.weeks = [Object.assign({ start: '2026-12-14' }, w)]; setPlan(p);
+  for (const d of ['2026-12-14', '2026-12-16', '2026-12-20', '2027-01-06']) {
+    const r = P(d);
+    for (const k of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
+      const day = r.days[k]; ok(day && typeof day === 'object', name + ' day ' + k);
+      if (day.cardio !== undefined) { const c = day.cardio; ok(Array.isArray(c.speed_kmh) && Array.isArray(c.incline_pct) && typeof c.duration_min === 'number', name + ' cardio shape ' + k + ' ' + JSON.stringify(c)); }
+      if (day.exercises !== undefined) { ok(Array.isArray(day.exercises), name + ' exercises list ' + k);
+        day.exercises.forEach(e => ok(e && typeof e.ex === 'string' && !CATX[e.ex] && Array.isArray(e.reps) && e.reps.length === 2 && Number.isInteger(e.sets), name + ' item ' + JSON.stringify(e))); }
+    }
+  }
+}
+const VW = w => { const p = base(); p.weeks = [Object.assign({ start: '2026-12-14' }, w)]; return T.validatePlan(p); };
+{ const p = base(); p.weeks = [{ start: '2026-12-14', ops: [{ op: 'cardio', day: 'wed', speed_kmh: 5 }] }]; setPlan(p);
+  ok(JSON.stringify(P('2026-12-16').days.wed.cardio.speed_kmh) === '[5,5]', 'scalar speed -> [5,5] ' + JSON.stringify(P('2026-12-16').days.wed.cardio));
+  ok(JSON.stringify(P('2026-12-16').days.wed.cardio.incline_pct) === '[6,10]', 'incline kept');
+  const v = VW(p.weeks[0]); ok(!v.err && v.warn === 0, 'scalar speed is usable, not counted ' + JSON.stringify(v)); }
+{ const p = base(); p.weeks = [{ start: '2026-12-14', ops: [{ op: 'cardio', day: 'wed', incline_pct: null }] }]; setPlan(p);
+  ok(JSON.stringify(P('2026-12-16').days.wed.cardio.incline_pct) === '[6,10]', 'null incline -> base');
+  const v = VW(p.weeks[0]); ok(!v.err && v.warn === 1, 'null incline soft-counted ' + JSON.stringify(v)); }
+{ const w = { days: { mon: { session: 'upper_a', type: 'upper', exercises: [{ ex: 'mystery_lift', sets: 3, reps: [8, 8] }, { ex: 'pullup', sets: 3, reps: [6, 8], rest_s: 90 }] } } };
+  const p = base(); p.weeks = [Object.assign({ start: '2026-12-14' }, w)]; setPlan(p);
+  ok(P('2026-12-14').days.mon.exercises.map(e => e.ex).join() === 'pullup', 'unknown id dropped, known kept');
+  const v = VW(w); ok(!v.err && v.warn === 1, 'unknown id in whole-day override is soft, counted ' + JSON.stringify(v)); }
+{ const w = { days: { wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'zone2_walk' } } } };
+  const p = base(); p.weeks = [Object.assign({ start: '2026-12-14' }, w)]; setPlan(p);
+  const c = P('2026-12-16').days.wed.cardio; ok(JSON.stringify(c.speed_kmh) === '[5,6]' && JSON.stringify(c.incline_pct) === '[6,10]' && c.duration_min === 30, 'missing speed/incline -> base ' + JSON.stringify(c));
+  const v = VW(w); ok(!v.err && v.warn === 1, 'missing cardio fields soft-counted ' + JSON.stringify(v)); }
+// a malformed base day already on the device
+{ const p = base(); p.days.wed.cardio.speed_kmh = 5; p.days.mon.exercises.push({ ex: 'ghost', sets: 3 }); p.days.tue = 'x'; setPlan(p);
+  ok(JSON.stringify(P('2026-12-16').days.wed.cardio.speed_kmh) === '[5,5]', 'base scalar speed normalised');
+  ok(!P('2026-12-14').days.mon.exercises.some(e => e.ex === 'ghost'), 'base unknown id dropped');
+  ok(Array.isArray(P('2026-12-15').days.tue.exercises) && P('2026-12-15').days.tue.exercises.length === 4, 'non-object base day -> built-in'); }
+setPlan(base());
 // --- ab roller ladder ---
 ok(T.dis('ab_roller') && !P('2026-12-15').days.tue.exercises.some(e => e.lad), 'not started: Tue/Sat unchanged, ab roller disabled');
 ok(T.abState().started === false, 'not started state');

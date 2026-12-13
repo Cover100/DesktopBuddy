@@ -554,6 +554,8 @@ static void hudDrainEvents(uint32_t now) {
   HudEvent ev;
   while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) hudApplyEvent(ev, cfg, now);
   // N-R2: a rest event that found the queue full waits in the latest-rest slot; it is newer than anything queued.
+  // Known limit (Hale N3): if the slot filled while the queue was full and a newer rest event was queued after space freed,
+  // the older slot event is applied last. Needs 8+ backlogged events, so it is left as is.
   portENTER_CRITICAL(&g_hud_mux);
   int got = hudRestSlotTake(&g_hud_rest_slot, &g_hud_rest_has, &ev);
   portEXIT_CRITICAL(&g_hud_mux);

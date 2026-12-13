@@ -15,7 +15,7 @@ let _pr,_pn;
 const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','milestones','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
 // ---- ab roller ladder: definition in plan.milestones, progress = t:"milestone" log lines (§A1) ----
 const abDef=()=>{const m=PL().milestones,a=m&&m.ab_roller;return a&&Array.isArray(a.levels)&&a.levels.length?a:null};
-const abLines=()=>kind('milestone').filter(l=>l.ex==='ab_roller'&&Number.isInteger(l.level)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.ts||'')<String(b.ts||'')?-1:1);
+const abLines=()=>kind('milestone').filter(l=>l.ex==='ab_roller'&&Number.isInteger(l.level)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.ts||'')<String(b.ts||'')?-1:String(a.ts||'')>String(b.ts||'')?1:0);   // N6: consistent (0) when both lack ts
 const abCur=()=>abLines().pop()||null;
 const dis=ex=>ex==='ab_roller'&&!abCur();   // replaces the hard-coded DISABLED (Sage M3)
 const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.sets=3;if(!Array.isArray(n.reps))n.reps=Number.isFinite(n.reps)?[n.reps,n.reps]:[8,8];if(!Number.isFinite(n.rest_s))n.rest_s=60;return n};
@@ -40,13 +40,33 @@ const lrTxt=s=>s&&s.reps_l!=null&&s.reps_r!=null?'L '+s.reps_l+' · R '+s.reps_r
 // ---- multi-week: weeks[] patches + repeating cycle (§C) ----
 const OPS={set:1,replace:1,add:1,remove:1,cardio:1};
 const okIt=it=>it&&typeof it==='object'&&CAT[it.ex]&&!dis(it.ex)&&CAT[it.ex][1]!=='cardio';
-function applyOp(days,o){const d=o&&days[o.day];if(!d||typeof d!=='object')return false;const xs=Array.isArray(d.exercises)?d.exercises:null,ix=xs?xs.findIndex(e=>e.ex===o.ex):-1;
+function applyOp(days,o){const d=o&&days[o.day];if(!d||typeof d!=='object')return false;const xs=Array.isArray(d.exercises)?d.exercises:null,ix=xs?xs.findIndex(e=>e&&e.ex===o.ex):-1;
  if(o.op==='set'){if(ix<0)return false;['sets','reps','weight_kg','rest_s','per_side','load'].forEach(k=>{if(o[k]!==undefined)xs[ix][k]=o[k]});return true}
  if(o.op==='replace'){if(ix<0||!okIt(o.with))return false;const n=normItem(o.with);if(xs[ix].ss&&n.ss===undefined)n.ss=xs[ix].ss;xs[ix]=n;return true}
- if(o.op==='add'){if(!xs||!okIt(o.item))return false;let at=xs.length;if(Number.isInteger(o.at))at=clamp(o.at,0,xs.length);else if(typeof o.at==='string'&&o.at.indexOf('after:')===0){const j=xs.findIndex(e=>e.ex===o.at.slice(6));if(j<0)return false;at=j+1}xs.splice(at,0,normItem(o.item));return true}
+ if(o.op==='add'){if(!xs||!okIt(o.item))return false;let at=xs.length;if(Number.isInteger(o.at))at=clamp(o.at,0,xs.length);else if(typeof o.at==='string'&&o.at.indexOf('after:')===0){const j=xs.findIndex(e=>e&&e.ex===o.at.slice(6));if(j<0)return false;at=j+1}xs.splice(at,0,normItem(o.item));return true}
  if(o.op==='remove'){if(ix<0)return false;xs.splice(ix,1);return true}
  if(o.op==='cardio'){if(!d.cardio)return false;const f=o.cardio&&typeof o.cardio==='object'?o.cardio:o;d.cardio=Object.assign({},d.cardio);['mode','duration_min','speed_kmh','incline_pct'].forEach(k=>{if(f[k]!==undefined)d.cardio[k]=f[k]});return true}
  return false}
+// Defensive plan shape (Hale PR #5 M1): a hand- or Finn-authored plan can pass the hard checks and still
+// hold values the renderer can't use. planFor() cleans every day it returns, so the UI never sees them.
+const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const isNum=x=>typeof x==='number'&&Number.isFinite(x);
+// number -> [n,n]; [n] -> [n,n]; [lo,hi] kept (sorted); anything else (null, string, []) -> fallback
+const rngOf=(v,fb)=>{if(isNum(v))return[v,v];if(Array.isArray(v)&&v.length&&v.length<=2&&v.every(isNum))return v.length===1?[v[0],v[0]]:[Math.min(v[0],v[1]),Math.max(v[0],v[1])];return fb.slice()};
+// cardio: speed_kmh/incline_pct always [lo,hi]; missing/invalid values fall back to the base day's cardio, then defaults
+function normCardio(c,fb){const o=isObj(c)?Object.assign({},c):{},b=isObj(fb)?fb:{};
+ if(typeof o.mode!=='string')o.mode=typeof b.mode==='string'?b.mode:'zone2_walk';
+ if(!(isNum(o.duration_min)&&o.duration_min>0))o.duration_min=isNum(b.duration_min)&&b.duration_min>0?b.duration_min:30;
+ o.speed_kmh=rngOf(o.speed_kmh,rngOf(b.speed_kmh,[5,6]));o.incline_pct=rngOf(o.incline_pct,rngOf(b.incline_pct,[6,10]));return o}
+// exercise item: sets/reps/rest_s always usable by planStr/startWorkout (reps as [lo,hi])
+function fixItem(it){const n=normItem(it);if(n.sets<1)n.sets=1;
+ if(n.reps.length!==2||!n.reps.every(x=>isNum(x)&&x>=0)){const r=n.reps.find(isNum);n.reps=r!=null&&r>=0?[r,r]:[8,8]}return n}
+// drop items with an unknown exercise id (soft error, counted once per day by planFor)
+function cleanDay(d,k){if(!isObj(d))return 0;const known=PLAN.days[k]||{};let bad=0;
+ if(d.cardio!==undefined)d.cardio=normCardio(d.cardio,known.cardio);
+ if(d.exercises!==undefined){if(!Array.isArray(d.exercises)){d.exercises=[];bad++}
+  else{const keep=[];d.exercises.forEach(it=>{if(isObj(it)&&CAT[it.ex])keep.push(fixItem(it));else bad++});d.exercises=keep}}
+ return bad?1:0}
 const patOk=p=>Array.isArray(p)&&p.length>=2&&p.length<=8&&p.every(x=>x==='prog'||x==='build'||x==='deload')&&p.some(x=>x!=='deload');
 // Duplicate start: last wins (soft). span clamped 1..12.
 const wkEntries=P=>{const W=Array.isArray(P.weeks)?P.weeks:[],last={};W.forEach((w,i)=>{if(w&&isMon(w.start))last[w.start]=i});return W.map((w,i)=>w&&last[w.start]===i?Object.assign({},w,{span:clamp(parseInt(w.span,10)||1,1,12)}):null).filter(Boolean)};
@@ -71,9 +91,13 @@ function dayDiff(b,r){const o=[];if(!b&&!r)return o;if(!b||!r)return[{ex:'',t:'D
 let _pf={};
 function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs.length)_pf={p:P,l:DB.logs,n:DB.logs.length,m:{}};if(_pf.m[ds])return _pf.m[ds];
  const ws=monN(dnum(ds)),W=wkEntries(P),cov=W.filter(w=>{const s=dnum(w.start);return s<=ws&&ws<s+w.span*7}),ref=clone(P.days),days=clone(P.days);let warn=0;
+ DOW.forEach(k=>{if(!isObj(ref[k]))ref[k]=clone(PLAN.days[k]);cleanDay(ref[k],k)});
  abInject(ref);
- cov.forEach(w=>{if(w.days&&typeof w.days==='object')Object.keys(w.days).forEach(k=>{if(DOW.indexOf(k)>=0&&w.days[k]&&typeof w.days[k]==='object')days[k]=clone(w.days[k])});
-  (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++})});
+ DOW.forEach(k=>{if(!isObj(days[k]))days[k]=clone(PLAN.days[k]);cleanDay(days[k],k)});   // a base day already on the device may be malformed too
+ cov.forEach(w=>{if(isObj(w.days))Object.keys(w.days).forEach(k=>{if(DOW.indexOf(k)>=0&&isObj(w.days[k])){days[k]=clone(w.days[k]);warn+=cleanDay(days[k],k)}});
+  (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++});
+  DOW.forEach(k=>{const d=days[k];if(isObj(d)&&d.cardio!==undefined)d.cardio=normCardio(d.cardio,(PLAN.days[k]||{}).cardio);   // cardio ops copy fields unchecked
+   if(isObj(d)&&Array.isArray(d.exercises))d.exercises=d.exercises.filter(isObj).map(fixItem)})});
  abInject(days);
  const C=P.cycle;let wk=0,of=0,phase='',deload=false,label='';
  if(C&&isMon(C.start)&&ws>=dnum(C.start)){let an=dnum(C.start);W.forEach(w=>{const s=dnum(w.start);if(w.new_block&&s<=ws&&s>an)an=s});
@@ -90,6 +114,12 @@ const badItem=it=>{const I=Number.isInteger,rg=(v,a,b)=>typeof v==='number'&&v>=
  if(it.reps!==undefined){const r=Array.isArray(it.reps)?it.reps:[it.reps,it.reps];if(r.length!==2||!r.every(x=>I(x)&&x>=1&&x<=200)||r[0]>r[1])return'reps'}
  if(it.weight_kg!==undefined){const w=Array.isArray(it.weight_kg)?it.weight_kg:[it.weight_kg];if(!w.length||w.length>2||!w.every(x=>rg(x,0,100))||(w.length===2&&w[0]>w[1]))return'weight'}
  if(it.rest_s!==undefined&&!rg(it.rest_s,0,600))return'rest';return''};
+// soft check: a cardio field that is present but not a number or [lo,hi] (speed/incline) or a positive number (duration)
+const badCardio=(c,patch)=>{if(c===undefined)return 0;if(!isObj(c))return 1;let n=0;
+ ['speed_kmh','incline_pct'].forEach(k=>{const v=c[k];if(v!==undefined&&!(isNum(v)||(Array.isArray(v)&&v.length>=1&&v.length<=2&&v.every(isNum))))n++});
+ const d=c.duration_min;if(d!==undefined&&!(isNum(d)&&d>0))n++;
+ if(!patch&&c.speed_kmh===undefined&&c.incline_pct===undefined)n++;   // whole-day cardio with neither: defaults are used
+ return n};
 function validatePlan(p){
  if(p.schema!=null&&p.schema!==1&&p.schema!==2)return{err:'Plan version not supported.'};
  const C=p.cycle;if(C!=null){if(typeof C!=='object'||!isMon(C.start))return{err:'Cycle start must be a Monday date.'};if(!patOk(C.pattern))return{err:"Cycle pattern isn't valid."}}
@@ -103,12 +133,18 @@ function validatePlan(p){
   const ops=w.ops==null?[]:w.ops;if(!Array.isArray(ops))return{err:D+": unknown change 'ops'."};if(ops.length>40)return{err:D+': too many changes (max 40).'};
   if(w.days!=null){if(typeof w.days!=='object'||Array.isArray(w.days))return{err:D+": unknown day 'days'."};
    for(const k of Object.keys(w.days)){if(DOW.indexOf(k)<0)return{err:D+": unknown day '"+k+"'."};const d=w.days[k];
-    for(const it of (d&&Array.isArray(d.exercises)?d.exercises:[])){const f=it&&typeof it==='object'?badItem(it):'item';if(f)return{err:D+', '+DN[DOW.indexOf(k)]+': '+exN(it&&it.ex)+' has an invalid '+f+'.'}}}}
+    for(const it of (isObj(d)&&Array.isArray(d.exercises)?d.exercises:[])){const f=isObj(it)?badItem(it):'item';if(f)return{err:D+', '+DN[DOW.indexOf(k)]+': '+exN(it&&it.ex)+' has an invalid '+f+'.'}}}}
   for(const o of ops){if(!o||typeof o!=='object'||!OPS[o.op])return{err:D+": unknown change '"+(o&&o.op)+"'."};if(DOW.indexOf(o.day)<0)return{err:D+": unknown day '"+o.day+"'."};
    const it=o.op==='replace'?o.with:o.op==='add'?o.item:o.op==='set'?o:null;
    if((o.op==='replace'||o.op==='add')&&(!it||typeof it!=='object'))return{err:D+', '+DN[DOW.indexOf(o.day)]+": change '"+o.op+"' has no exercise."};
    const f=it?badItem(it):'';if(f)return{err:D+', '+DN[DOW.indexOf(o.day)]+': '+exN(it.ex||o.ex)+' has an invalid '+f+'.'}}}
  // soft errors: dry-run each surviving entry against the base days
  const base=p.days&&Object.keys(p.days).length?p.days:PLAN.days;
- wkEntries(p).forEach(w=>{const days=clone(base);if(w.days&&typeof w.days==='object')Object.keys(w.days).forEach(k=>{days[k]=clone(w.days[k])});(w.ops||[]).forEach(o=>{if(!applyOp(days,o))warn++})});
+ wkEntries(p).forEach(w=>{const days=clone(base);DOW.forEach(k=>cleanDay(days[k],k));
+  if(isObj(w.days))Object.keys(w.days).forEach(k=>{if(DOW.indexOf(k)<0)return;days[k]=clone(w.days[k]);
+   if(!isObj(days[k])){warn++;days[k]=clone(base[k]);return}
+   // unknown exercise ids in a whole-day override are soft (skipped + counted), like unknown ids in ops (§C4)
+   const xs=days[k].exercises;if(Array.isArray(xs))warn+=xs.filter(it=>!(isObj(it)&&CAT[it.ex])).length;else if(xs!==undefined)warn++;
+   warn+=badCardio(days[k].cardio)});
+  (w.ops||[]).forEach(o=>{if(o.op==='cardio')warn+=badCardio(o.cardio&&typeof o.cardio==='object'?o.cardio:o,true);if(!applyOp(days,o))warn++})});
  return{warn,n:W.length,cyc:C?C.pattern.length:0}}
