@@ -26,7 +26,7 @@ function vProgress(){const P=S.pg,ex=P.ex,t=CAT[ex][1],pts=exSeries(ex,P.m),bl=P
  '<div class="sm mut" style="margin:4px 0 10px">'+(bm?'Lean mass (kg)':'<b style="color:#111827">● Weight kg</b> &nbsp; <b style="color:#0B6E9E">● Body fat %</b>')+' · '+esc(sd(fb.date))+' → '+esc(sd(lb.date))+'</div>'+
  '<div class="g2">'+[['Weight',esc(lb.weight_kg)+' kg'],['Body fat',esc(lb.body_fat_pct)+' %'],['Lean mass',esc(lb.lean_mass_kg)+' kg'],['Subcut. fat',esc(lb.subcutaneous_fat_kg)+' kg'],['Visceral',esc(lb.visceral_fat)]].map(x=>'<div class="big"><div><b>'+x[1]+'</b><small>'+x[0]+'</small></div></div>').join('')+'</div>'):'<p class="mut sm" style="margin-top:8px">No body stats logged yet.</p>')+'</div>'+
  '<h2 style="margin:20px 0 10px">Benchmarks</h2><div class="g2">'+bench.map(b=>{const l=lastFor(b),bs=best(b),bl2=PLAN.baselines['2026-12-13'][b],t2=CAT[b][1];let big,d='';
-  if(t2==='rw'){big=bs?fk(bs.w)+' kg × '+bs.v:'–'}else{big=l?l.sets.map(s=>s.reps).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
+  if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
   return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>'}).join('')+'</div></div>'+tabs();return h}
 function initCd(){if(S.cd)return;const c=(PLAN.days[S.day].cardio)||PLAN.days.wed.cardio;S.cd={mode:c.mode==='intervals'?'intervals':'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''}}
 const CM={zone2_walk:'Zone 2 walk',intervals:'Intervals',easy_walk:'Easy walk'};

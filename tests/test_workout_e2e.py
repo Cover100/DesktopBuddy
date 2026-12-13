@@ -237,11 +237,13 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
     })()`);
     if (modalOk !== 'ok') throw new Error('M1 failed: ' + modalOk);
 
-    // M2 + M4: Save a session + XSS cardio record to device, reload page, verify Progress & Cardio
+    // M2 + M4 + M4b: Save a session with XSS in numeric fields + XSS cardio record, reload page, verify Today/Progress/Cardio
     await evalJs(`(async () => {
       await window.__BUDDY_TEST__.api.post({
         t:'session', id:'20261214-upper_a', date:'2026-12-14', day:'mon',
-        session:'upper_a', duration_min:30, ex:[{ex:'pullup', sets:[{reps:6, completed:true}]}]
+        session:'upper_a', duration_min:'<img src=x onerror="window.__XSS=2">',
+        effort_rpe:'<img src=x onerror="window.__XSS=3">',
+        ex:[{ex:'pullup', sets:[{reps:'<img src=x onerror="window.__XSS=4">', completed:true}]}]
       });
       await window.__BUDDY_TEST__.api.post({
         t:'cardio', id:'20261214-cardio', date:'2026-12-14', session:'cardio',
