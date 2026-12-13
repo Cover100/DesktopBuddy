@@ -35,7 +35,7 @@ def test_firmware_architecture_invariants():
     assert "cfg.task_priority = 2;" in web
     assert "cfg.max_open_sockets = 4;" in web
     assert "cfg.lru_purge_enable = true;" in web
-    assert "cfg.max_uri_handlers = 20;" in web
+    assert "cfg.max_uri_handlers = 24;" in web
 
     # Security & reliability invariants (§12)
     assert "HTTP_DELETE" not in web
@@ -51,3 +51,82 @@ def test_firmware_architecture_invariants():
     assert "408 Request Timeout" in web
     assert "g_pair_pin" not in web.split("loadNvsConfig")[1].split("saveWifiCreds")[0].split("Serial.printf")[-1]
     assert "BUDDY_WIFI_SSID" in web
+
+
+# ---------------- Slice 4: LCD HUD (/api/buddy) ----------------
+import re
+import shutil
+import subprocess
+
+
+def _func_body(src: str, name: str) -> str:
+    start = src.index(name)
+    i = src.index("{", start)
+    depth = 0
+    for j in range(i, len(src)):
+        if src[j] == "{":
+            depth += 1
+        elif src[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[i:j + 1]
+    raise AssertionError(f"unterminated body for {name}")
+
+
+def test_route_count_within_max_uri_handlers():
+    web = (FW_DIR / "buddy_web.h").read_text(encoding="utf-8")
+    routes = _func_body(web, "static void startHttpServer()").split("const httpd_uri_t routes[] = {", 1)[1]
+    n = len(re.findall(r'^\s*\{"/[^"]*",\s*HTTP_[A-Z]+,', routes, re.M))
+    max_h = int(re.search(r"cfg\.max_uri_handlers = (\d+);", web).group(1))
+    assert max_h == 24
+    assert 19 <= n <= max_h, f"{n} routes registered but max_uri_handlers={max_h} (extra routes fail silently)"
+    for method in ("HTTP_POST", "HTTP_GET", "HTTP_PUT"):
+        assert re.search(r'\{"/api/buddy",\s*' + method, routes), method
+
+
+def test_buddy_handlers_only_enqueue_and_gate_on_voice():
+    web = re.sub(r"//[^\n]*", "", (FW_DIR / "buddy_web.h").read_text(encoding="utf-8"))   # code only
+    # buddy_web.h is included before tft/fb exist: no handler can draw
+    assert not re.search(r"\btft\b", web)
+    assert not re.search(r"\bfb\b", web)
+    post = _func_body(web, "static esp_err_t hBuddyPost(")
+    put = _func_body(web, "static esp_err_t hBuddyPut(")
+    get = _func_body(web, "static esp_err_t hBuddyGet(")
+    for body in (post, put, get):
+        assert not re.search(r"\b(tft|fb|renderBlobs|blit|fillPoly|startMood)\b", body)
+        assert body.lstrip("{ \n").startswith("if (!requireAuth(req)) return ESP_OK;")   # paired key first
+    # order: auth -> 503 voice gate -> validate (400) -> enqueue
+    assert post.index("requireAuth(req)") < post.index("checkWriteGate(req)") < post.index("hudParseEvent(") < post.index("xQueueSend(g_hud_queue")
+    assert '"400 Bad Request", "{\\"err\\":\\"bad_event\\"}"' in post
+    assert put.index("requireAuth(req)") < put.index("checkWriteGate(req)") < put.index("hudApplySettings(")
+    assert "g_hud_queue" in web and "portENTER_CRITICAL(&g_hud_mux)" in web
+
+
+def test_loop_drains_hud_queue_and_voice_outranks_hud():
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    assert "g_hud_queue = xQueueCreate(HUD_QUEUE_LEN, sizeof(HudEvent));" in ino
+    setup_body = ino.split("void setup()", 1)[1].split("static void handleVoice", 1)[0]
+    assert setup_body.index("g_hud_queue = xQueueCreate") < setup_body.index("startHttpServer()")
+    assert "loadHudSettings();" in setup_body
+    loop_body = ino.split("void loop()", 1)[1]
+    assert loop_body.index("drawInfoOverlay()") < loop_body.index("hudDrainEvents(now)") < loop_body.index("renderBlobs(")
+    drain = _func_body(ino, "static void hudDrainEvents(")
+    assert "xQueueReceive(g_hud_queue, &ev, 0)" in drain
+    upd = _func_body(ino, "static bool hudUpdate(")
+    assert upd.index("if (listening)") < upd.index("if (restActive)") < upd.index("hudNudgeDue(")
+    assert "hudLocalFromEpoch(" in upd and "g_time_ok" in upd
+
+
+def test_hud_pure_logic_host_unit_tests():
+    gcc = shutil.which("gcc")
+    if not gcc:
+        import pytest
+        pytest.skip("gcc not available")
+    src = REPO_ROOT / "tests" / "host" / "hud_logic_test.c"
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        exe = Path(td) / "hud_test"
+        subprocess.run([gcc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", str(exe), str(src)], check=True)
+        res = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "HUD_HOST_TEST_OK" in res.stdout

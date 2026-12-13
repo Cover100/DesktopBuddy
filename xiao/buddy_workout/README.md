@@ -31,3 +31,5 @@ python3 workout/bundle_to_progmem.py workout/web/dist/index.html -o xiao/buddy_w
 - **T5 (Power-Loss Persistence):** Log a workout, unplug USB power, replug — workout is still present in `/data/log/YYYY-MM.ndjson`.
 - **T6 (Backup & Restore):** Download full JSON backup + CSV from Backup tab; re-import in merge mode cleanly.
 - **T7 (Buddy Reaction):** Finish a workout → Buddy shows HAPPY eyes + celebratory chirp via `POST /api/react`.
+- **T8 (Slice 4 LCD HUD):** Complete a set → rest countdown (7-segment seconds, teal bar, "Next: …") within ±1 s of the phone; Skip Rest clears it at once; last 3 s turn amber; 0 → "REST OVER / GO!" for 1.5 s. Say "Hi ESP" during rest → voice eyes, `POST /api/buddy` returns 503, rest resumes at the right number. Un-rested set → 1.0 s squint + hop; PR → 2.0 s hop + stars + "NEW PR!".
+- **T9 (Slice 4 nudge):** With a synced clock, a training day and nothing logged, "Workout time?" shows at 16:00/16:45/17:30/18:15 for 60 s each (never ≥19:00). Button short press snoozes 45 min; starting a workout, logging a session, or "Skip today" stops it for the day. Backup → "Buddy screen" toggles persist across reboot (NVS).
