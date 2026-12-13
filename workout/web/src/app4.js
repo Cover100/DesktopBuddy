@@ -36,6 +36,18 @@ cmode(v){S.cd.mode=v;render()},
 cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0;S.cd[f]=+Math.max(0,x+ +v).toFixed(1);render()},
 csave(){const c=S.cd,nd=nowDate(),day=DB.plan.days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
 pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
+rpv(v){S.rp.v=v;render()},
+rpr(v){S.rp.r=v;S.rp.sel={};render()},
+rptr(v){S.rp.tr=v;delete S.rp.sel.tr;render()},
+rpexm(v,el){const ex=(el&&el.dataset.ex)||S.rp.ex||'pullup';S.rp.ex=ex;S.rp.exm[ex]=v;delete S.rp.sel.ex;render()},
+rpcm(v){S.rp.cm=v;delete S.rp.sel.cd;render()},
+rpbm(v){S.rp.bm=v;delete S.rp.sel.bd;render()},
+chpick(v,el){S.rp.sel[el.dataset.c]=+v;render()},
+rppr(){S.rp.prAll=!S.rp.prAll;render()},
+rpft(v){S.rp.fl.t=v;if(v==='cardio'||v==='body')S.rp.fl.ex='';S.rp.n=20;render()},
+rpclear(){S.rp.fl={t:'all',ex:''};S.rp.n=20;render()},
+rphopen(v){S.rp.open[v]=!S.rp.open[v];render()},
+rpmore(){S.rp.n+=20;render()},
 bodyopen(){S.modal='body';render()},
 bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved')).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Body stats save failed ('+err.message+')','t503',5000);render()});render()},
 xfull(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-backup-'+d+'.json',backup(false));S.lastBackup=iso(nowDate());lsSet('bd_last_backup',S.lastBackup);toast('Backup downloaded')},
@@ -93,7 +105,7 @@ function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,pre
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
-APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
+APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
