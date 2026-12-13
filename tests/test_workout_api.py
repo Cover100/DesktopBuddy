@@ -222,9 +222,85 @@ def test_backup_validate_csv_and_react_endpoints(buddy):
     assert "date,session,exercise,set,reps,weight_kg,duration_sec,completed,rpe" in csv_text
     assert "2026-12-15,lower_a,db_goblet_squat,1,10,20,,true,4" in csv_text
 
-    # /api/react and /api/buddy both queue events
-    for ep in ("/api/react", "/api/buddy"):
-        code, _, body = _req(url, "POST", ep, json.dumps({"event": "workout_done"}).encode(), headers=auth)
-        assert code == 200
-        assert json.loads(body)["ok"] is True
-    assert len(srv.react_events) == 2
+    # /api/react still queues the end-of-workout reaction (Slice 4 moved HUD events to /api/buddy)
+    code, _, body = _req(url, "POST", "/api/react", json.dumps({"event": "workout_done"}).encode(), headers=auth)
+    assert code == 200
+    assert json.loads(body)["ok"] is True
+    assert len(srv.react_events) == 1
+
+
+# ---------------- Slice 4: /api/buddy HUD events + settings ----------------
+def _bj(url, method, obj, key="test-secret-key-123", raw=None):
+    hdrs = {"Content-Type": "application/json"}
+    if key:
+        hdrs["X-Buddy-Key"] = key
+    body = raw if raw is not None else (json.dumps(obj).encode() if obj is not None else None)
+    return _req(url, method, "/api/buddy", body, headers=hdrs)
+
+
+def test_buddy_events_auth_validation_and_voice_gate(buddy):
+    srv, url = buddy
+    # paired key required (same as other writes)
+    assert _bj(url, "POST", {"event": "set_done"}, key=None)[0] == 401
+    assert _bj(url, "POST", {"event": "set_done"}, key="wrong")[0] == 401
+    assert _bj(url, "GET", None, key=None)[0] == 401
+    assert _bj(url, "PUT", {"rest": False}, key=None)[0] == 401
+    # valid events are queued
+    good = [
+        {"event": "rest_start", "s": 90, "next": "Pull-up"},
+        {"event": "rest_end"},
+        {"event": "set_done"},
+        {"event": "pr"},
+        {"event": "workout_start"},
+        {"event": "nudge_dismiss"},
+        {"event": "rest_start", "s": 60, "next": "Chest-supported DB row long name"},
+    ]
+    for ev in good:
+        code, _, body = _bj(url, "POST", ev)
+        assert code == 200, ev
+        assert json.loads(body) == {"ok": True, "queued": True}
+    assert [e["event"] for e in srv.buddy_events] == [e["event"] for e in good]
+    assert srv.buddy_events[0] == {"event": "rest_start", "s": 90, "next": "Pull-up"}
+    assert srv.buddy_events[-1]["next"] == "Chest-supported DB row long name"[:23] + "."   # 23 + "." like firmware
+    assert len(srv.buddy_events[-1]["next"]) == 24
+    # bad input -> 400, nothing queued
+    n = len(srv.buddy_events)
+    for bad in (
+        {"event": "explode"}, {"event": "rest_start"}, {"event": "rest_start", "s": 0},
+        {"event": "rest_start", "s": 901}, {"event": "rest_start", "s": "90"}, {"event": "rest_start", "s": 9.5},
+        {"event": "rest_start", "s": True}, {"event": "rest_start", "s": 30, "next": 5}, {}, [],
+    ):
+        assert _bj(url, "POST", bad)[0] == 400, bad
+    assert _bj(url, "POST", None, raw=b"not json")[0] == 400
+    assert _bj(url, "POST", None, raw=b"x" * 200)[0] == 413
+    assert len(srv.buddy_events) == n
+    # voice window -> 503 + Retry-After, nothing queued, settings writes blocked too
+    srv.set_listening(True)
+    code, hdrs, _ = _bj(url, "POST", {"event": "set_done"})
+    assert code == 503 and hdrs.get("Retry-After") == "6"
+    assert _bj(url, "PUT", {"cheer": False})[0] == 503
+    assert _bj(url, "GET", None)[0] == 200
+    srv.set_listening(False)
+    assert len(srv.buddy_events) == n
+    assert _bj(url, "POST", {"event": "set_done"})[0] == 200
+
+
+def test_buddy_settings_get_put_and_quiet_today(buddy):
+    srv, url = buddy
+    code, _, body = _bj(url, "GET", None)
+    assert code == 200
+    assert json.loads(body) == {"rest": True, "cheer": True, "nudge": True, "quiet_today": False, "days": 127}
+    code, _, body = _bj(url, "PUT", {"cheer": False, "days": 62})
+    assert code == 200
+    j = json.loads(body)
+    assert j["cheer"] is False and j["rest"] is True and j["days"] == 62
+    code, _, body = _bj(url, "PUT", {"quiet_today": True})
+    assert code == 200 and json.loads(body)["quiet_today"] is True
+    # quiet_today is dated: on the next Brisbane day it reads false again
+    srv.epoch_offset += 86400
+    assert json.loads(_bj(url, "GET", None)[2])["quiet_today"] is False
+    srv.epoch_offset -= 86400
+    assert json.loads(_bj(url, "GET", None)[2])["quiet_today"] is True
+    for bad in ({"nudge": "yes"}, {"days": 128}, {"days": -1}, {"other": 1}, {}):
+        assert _bj(url, "PUT", bad)[0] == 400, bad
+    assert json.loads(_bj(url, "GET", None)[2])["cheer"] is False   # unchanged after rejects
