@@ -563,12 +563,13 @@ static void hudDrainEvents(uint32_t now) {
 }
 
 // Read today's month file once a day so a reboot does not forget an already-logged workout.
-static void hudScanTodayLog(int32_t ymd) {
-  if (!g_fs_ok || ymd <= 0) return;
+static bool hudScanTodayLog(int32_t ymd) {
+  if (!g_fs_ok || ymd <= 0) return true;
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%04ld-%02ld.ndjson", (long)(ymd / 10000), (long)((ymd / 100) % 100));
   static char line[1024];
-  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  // N2: never block loop() (LCD) behind a compaction run; on timeout the caller retries next second.
+  if (xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
   if (LittleFS.exists(path)) {
     File f = LittleFS.open(path, "r");
     while (f && f.available()) {
@@ -579,6 +580,7 @@ static void hudScanTodayLog(int32_t ymd) {
     if (f) f.close();
   }
   xSemaphoreGive(g_fs_mutex);
+  return true;
 }
 
 // Returns true when a full-screen HUD owns the LCD this frame (loop() then skips the eyes).
@@ -613,7 +615,7 @@ static bool hudUpdate(uint32_t now) {
     HudSettings cfg = hudCfgSnapshot();
     if (g_time_ok && cfg.nudge) {
       HudLocal lt = hudLocalFromEpoch((int64_t)time(nullptr));
-      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd) { scannedYmd = lt.ymd; hudScanTodayLog(lt.ymd); }
+      if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd && hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd;   // N2: retry if the lock was busy
       HudNudgeIn in = {1, 1, lt.minutes, lt.wday, lt.ymd, cfg.days, cfg.quiet_ymd, g_last_workout_ymd,
                        suppressYmd, nudgeShownMask, nudgeShownYmd, snoozed ? 1 : 0, cheerKind == 0 ? 1 : 0};
       int slot = hudNudgeDue(&in);

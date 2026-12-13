@@ -164,7 +164,7 @@ static inline int cmpScanLine(const char *s, size_t n, uint64_t *key, uint32_t *
 // ---- pass 1: streaming line splitter + index ----
 typedef struct {
   CmpEntry *idx; uint32_t n, cap;
-  uint32_t lines, rejects, blanks, cr;
+  uint32_t lines, rejects, blanks, cr, noNl;
   int skip;                       // 0, CMP_SKIP_TOO_MANY or CMP_SKIP_ESCAPED
   char *rej; uint32_t rejLen, rejCap;
   char *buf; uint32_t len; uint32_t start, pos; int over;   // splitter (buf >= CMP_MAX_LINE)
@@ -200,8 +200,16 @@ static inline void cmpFeed(CmpPass1 *s, const char *c, size_t n) {
     else s->over = 1;              // > 8 KB: rejected once the line ends
   }
 }
-static inline void cmpFeedEnd(CmpPass1 *s) {   // a last line without '\n' is torn (power cut mid-append)
-  if (s->len || s->over) cmpLine(s, s->buf, s->len, s->start, 1);
+static inline void cmpFeedEnd(CmpPass1 *s) {
+  // Hale PR #6 M1: a last line without '\n' is NOT always torn: a month restored from a backup ends in a
+  // complete record with no '\n' (monthLogs() joined with '\n'). Validate it like any other line; only a
+  // tail that fails validation (power cut mid-append, glued records) is torn and rejected.
+  if (s->len || s->over) {
+    uint64_t k; uint32_t d; int del;
+    int ok = !s->over && s->len && cmpScanLine(s->buf, s->len, &k, &d, &del) != CMP_LINE_REJECT;
+    if (ok) s->noNl = 1;          // kept; the rewrite adds the missing '\n'
+    cmpLine(s, s->buf, s->len, s->start, !ok);
+  }
   s->len = 0;
 }
 
@@ -231,9 +239,9 @@ static inline int cmpInOrder(const CmpEntry *e, uint32_t m) {
 }
 static inline uint32_t cmpOutBytes(const CmpEntry *e, uint32_t m) { uint32_t b = 0; for (uint32_t i = 0; i < m; i++) b += e[i].len + 1u; return b; }
 // Rewrite only when it changes something worth a flash write (§2.3).
-static inline int cmpShouldRewrite(uint32_t lines, uint32_t blanks, uint32_t cr, uint32_t m, int inOrder, uint32_t rejects, uint32_t oldBytes, uint32_t newBytes) {
-  if (m == lines && inOrder && rejects == 0 && blanks == 0 && cr == 0) return 0;
-  if (cr) return 1;   // CRLF lines are normalised to LF whenever the month is compacted
+static inline int cmpShouldRewrite(uint32_t lines, uint32_t blanks, uint32_t cr, uint32_t noNl, uint32_t m, int inOrder, uint32_t rejects, uint32_t oldBytes, uint32_t newBytes) {
+  if (m == lines && inOrder && rejects == 0 && blanks == 0 && cr == 0 && noNl == 0) return 0;
+  if (cr || noNl) return 1;   // CRLF / missing final '\n' are normalised   // CRLF lines are normalised to LF whenever the month is compacted
   if (rejects) return 1;
   uint32_t saved = oldBytes > newBytes ? oldBytes - newBytes : 0;
   if (saved < 512u && (uint64_t)saved * 20u < oldBytes) return 0;
@@ -290,7 +298,7 @@ static inline int cmpCompactBuf(const char *in, uint32_t n, char *out, uint32_t 
   int inOrder = cmpInOrder(idx, m);
   uint32_t ob = cmpOutBytes(idx, m);
   st->survivors = m; st->outBytes = ob;
-  if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, m, inOrder, s.rejects, n, ob)) return CMP_RES_NOOP;
+  if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, s.noNl, m, inOrder, s.rejects, n, ob)) return CMP_RES_NOOP;
   if (ob > outCap) { st->skip = CMP_SKIP_TOO_MANY; return CMP_RES_SKIP; }
   uint32_t k = 0;
   for (uint32_t i = 0; i < m; i++) { memcpy(out + k, in + idx[i].off, idx[i].len); k += idx[i].len; out[k++] = '\n'; }

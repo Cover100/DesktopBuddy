@@ -96,9 +96,9 @@ def test_buddy_handlers_only_enqueue_and_gate_on_voice():
         assert not re.search(r"\b(tft|fb|renderBlobs|blit|fillPoly|startMood)\b", body)
         assert body.lstrip("{ \n").startswith("if (!requireAuth(req)) return ESP_OK;")   # paired key first
     # order: auth -> 503 voice gate -> validate (400) -> enqueue
-    assert post.index("requireAuth(req)") < post.index("checkWriteGate(req)") < post.index("hudParseEvent(") < post.index("xQueueSend(g_hud_queue")
+    assert post.index("requireAuth(req)") < post.index("checkWriteGate(req, false)") < post.index("hudParseEvent(") < post.index("xQueueSend(g_hud_queue")
     assert '"400 Bad Request", "{\\"err\\":\\"bad_event\\"}"' in post
-    assert put.index("requireAuth(req)") < put.index("checkWriteGate(req)") < put.index("hudApplySettings(")
+    assert put.index("requireAuth(req)") < put.index("checkWriteGate(req, false)") < put.index("hudApplySettings(")
     assert "g_hud_queue" in web and "portENTER_CRITICAL(&g_hud_mux)" in web
 
 

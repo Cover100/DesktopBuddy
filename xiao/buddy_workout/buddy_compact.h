@@ -57,6 +57,7 @@ static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uin
     if (!n) break;
     vcrc = esp_rom_crc32_le(vcrc, wbuf, n);
     for (size_t j = 0; j < n; j++) nl += wbuf[j] == '\n';
+    if (cmpAbortNow(http0, wake0)) { v.close(); LittleFS.remove(tmp); return CMPR_ABORT; }   // N4
   }
   v.close();
   if (vcrc != crc || nl != m) { LittleFS.remove(tmp); return CMPR_FAIL; }
@@ -100,7 +101,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
     }
     uint32_t m = cmpSelect(idx, s.n);
     uint32_t ob = cmpOutBytes(idx, m);
-    if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, m, cmpInOrder(idx, m), s.rejects, size, ob)) {
+    if (!cmpShouldRewrite(s.lines, s.blanks, s.cr, s.noNl, m, cmpInOrder(idx, m), s.rejects, size, ob)) {
       nvs.putUInt(mkey, size); res = CMPR_DONE; goto out;    // nothing worth a flash write
     }
     for (int attempt = 0; attempt < 3; attempt++) {
@@ -110,8 +111,13 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
     if (res != CMPR_DONE) goto out;
     if (!storeCommitTmp(path)) { res = CMPR_FAIL; goto out; }
     if (s.rejLen) {   // quarantine for forensics (never read back by the SPA, never listed by /api/log)
-      File r = LittleFS.open(rejp, "w");
-      if (r) { r.write((const uint8_t *)rej, s.rejLen); r.close(); }
+      // N3: append so rejects from earlier runs of this month are kept; capped at CMP_REJ_CAP in total.
+      File r = LittleFS.open(rejp, "a");
+      if (r) {
+        size_t have = r.size();
+        if (have < CMP_REJ_CAP) { size_t room = CMP_REJ_CAP - have; r.write((const uint8_t *)rej, s.rejLen < room ? s.rejLen : room); }
+        r.close();
+      }
     }
     nvs.putUInt(mkey, ob);
     g_cmp_last_epoch = (uint32_t)time(nullptr);

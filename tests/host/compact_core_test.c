@@ -69,10 +69,10 @@ int main(void) {
   for (unsigned i = 0; i < CMP_MAX_LINES + 1; i++) mn += (uint32_t)sprintf(many + mn, "{\"t\":\"s\",\"id\":\"%u\"}\n", i);
   CHECK(run(many, mn, &st, CMP_MAX_LINES) == CMP_RES_SKIP && st.skip == CMP_SKIP_TOO_MANY);
   // small saving below 512 B and 5% => no rewrite
-  CHECK(cmpShouldRewrite(100, 0, 0, 99, 1, 0, 20000, 19800) == 0);
-  CHECK(cmpShouldRewrite(100, 0, 0, 90, 1, 0, 20000, 18000) == 1);
-  CHECK(cmpShouldRewrite(10, 0, 0, 9, 1, 0, 2000, 1800) == 1);   // 10% saved
-  CHECK(cmpShouldRewrite(10, 0, 0, 10, 1, 1, 2000, 2000) == 1);  // rejects always rewrite
+  CHECK(cmpShouldRewrite(100, 0, 0, 0, 99, 1, 0, 20000, 19800) == 0);
+  CHECK(cmpShouldRewrite(100, 0, 0, 0, 90, 1, 0, 20000, 18000) == 1);
+  CHECK(cmpShouldRewrite(10, 0, 0, 0, 9, 1, 0, 2000, 1800) == 1);   // 10% saved
+  CHECK(cmpShouldRewrite(10, 0, 0, 0, 10, 1, 1, 2000, 2000) == 1);  // rejects always rewrite
 
   // CRLF: kept, \r trimmed, written back with LF (even when nothing else changes)
   {

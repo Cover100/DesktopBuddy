@@ -161,8 +161,13 @@ class BuddyStore:
             raise ValueError("newline not allowed in log line")
         path = self.month_path(month)
         with self._lock:
-            with open(path, "ab") as f:
-                f.write(line_bytes + b"\n")
+            need_nl = path.exists() and path.stat().st_size > 0
+            if need_nl:
+                with open(path, "rb") as r:
+                    r.seek(-1, os.SEEK_END)
+                    need_nl = r.read(1) != b"\n"
+            with open(path, "ab") as f:  # M1: never glue onto a last line that lacks "\n"
+                f.write((b"\n" if need_nl else b"") + line_bytes + b"\n")
             data = path.read_bytes()
             return len(data), crc32_etag(data)
 
@@ -276,14 +281,26 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
     position) with date-less lines first, quarantine lines the SPA could not parse (torn, junk, > 8 KB,
     no string t/id). Returns ("noop"|"rewrite"|"skip", new_bytes, stats). Mirrors the firmware core."""
     stats: dict[str, Any] = {"lines": 0, "blanks": 0, "survivors": 0, "rejects": 0, "out": 0, "skip": 0, "rejected": [],
-                             "cr": 0, "skipped_escaped": False}
+                             "cr": 0, "no_nl": 0, "skipped_escaped": False}
     if len(data) > CMP_MAX_FILE:
         stats["skip"] = 1
         return "skip", data, stats
     parts = data.split(b"\n")
-    tail = parts.pop()  # bytes after the last newline: a torn append if non-empty
+    tail = parts.pop()  # bytes after the last newline: a restored/valid record (M1) or a torn append
     entries: list[tuple[str, int, int, bytes]] = []
-    candidates = [(ln, False) for ln in parts] + ([(tail, True)] if tail else [])
+    candidates = [(ln, False) for ln in parts]
+    if tail:
+        # Hale PR #6 M1: keep a final line without "\n" when it parses as a record; otherwise it is torn.
+        tail_ok = False
+        if len(tail) <= CMP_MAX_LINE:
+            try:
+                t_obj = json.loads(tail.decode("utf-8", errors="replace"), parse_constant=_cmp_reject_const)
+                tail_ok = isinstance(t_obj, dict)
+            except ValueError:
+                tail_ok = False
+        candidates.append((tail, not tail_ok))
+        if tail_ok:
+            stats["no_nl"] = 1
     for pos, (ln, torn) in enumerate(candidates):
         if not torn:
             trimmed = ln.rstrip(b"\r")  # CRLF: trailing \r trimmed, written back with LF
@@ -326,9 +343,9 @@ def compact_ndjson(data: bytes) -> tuple[str, bytes, dict[str, Any]]:
     stats["survivors"] = len(surv)
     stats["out"] = len(out)
     in_order = all(surv[i][2] > surv[i - 1][2] for i in range(1, len(surv)))
-    if len(surv) == stats["lines"] and in_order and not stats["rejects"] and not stats["blanks"] and not stats["cr"]:
+    if len(surv) == stats["lines"] and in_order and not stats["rejects"] and not stats["blanks"] and not stats["cr"] and not stats["no_nl"]:
         return "noop", data, stats
-    if stats["cr"]:
+    if stats["cr"] or stats["no_nl"]:
         return "rewrite", out, stats
     saved = max(0, len(data) - len(out))
     if not stats["rejects"] and saved < 512 and saved * 20 < len(data):
@@ -603,14 +620,14 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _check_write_gate(self) -> bool:
+    def _check_write_gate(self, fs_writer: bool = True) -> bool:
         with self.server._state_lock:
             busy = self.server.listening
             compacting = self.server.compacting
         if busy:
             self._send_err(503, "listening", {"Retry-After": "6"})
             return False
-        if compacting:  # Slice 6: firmware checkWriteGate -> 503 Retry-After: 3 {"err":"busy"}
+        if fs_writer and compacting:  # Slice 6 (fs_writer=False: /api/buddy, N1): firmware checkWriteGate -> 503 Retry-After: 3 {"err":"busy"}
             self._send_err(503, "busy", {"Retry-After": "3"})
             return False
         return True
@@ -806,7 +823,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/buddy":
-            if not self._check_write_gate():
+            if not self._check_write_gate(fs_writer=False):
                 return
             body = self._read_body(BUDDY_BODY_MAX)
             if body is None:
@@ -860,7 +877,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:
         path = self._path()
         if path == "/api/buddy":
-            if not self._check_auth() or not self._check_write_gate():
+            if not self._check_auth() or not self._check_write_gate(fs_writer=False):
                 return
             body = self._read_body(512)
             if body is None:
@@ -874,7 +891,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
         if not self._check_auth():
             return
-        if not self._check_write_gate():
+        # N1: PUT /api/buddy writes NVS only (no LittleFS) -> exempt from compaction busy; FS writers are not
+        if not self._check_write_gate(fs_writer=(path != "/api/buddy")):
             return
         if_match = self.headers.get("If-Match")
 
@@ -910,6 +928,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             body = self._read_body(MAX_LOG_PUT_BYTES)
             if body is None:
                 return
+            if body and not body.endswith(b"\n"):
+                body += b"\n"  # M1: NDJSON months are stored ending in "\n" (as the firmware PUT)
             try:
                 etag = self.server.store.write_whole(self.server.store.month_path(month), body, if_match=if_match)
             except PermissionError:

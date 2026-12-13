@@ -431,3 +431,110 @@ def test_escaped_tid_skips_month_and_is_recorded_as_skipped_not_done(srv, harnes
         assert s.compact_month(month)[0] == "rewrite" and month in store.cmp_done
     # escaped text inside notes is user text: never a skip
     assert compact_ndjson(dup + b'{"t":"session","id":"n","notes":"\\u0041 \\"t\\""}\n')[0] == "rewrite"
+
+
+
+# ---------------- Hale PR #6 review: M1 (restored months without trailing \n), N1, N2 ----------------
+
+RESTORE_BODY = (b'{"t":"session","id":"2026-11-03-upper_a","date":"2026-11-03","session":"upper_a"}\n'
+                b'{"t":"session","id":"2026-11-04-cardio_a","date":"2026-11-04","session":"cardio_a"}\n'
+                b'{"t":"session","id":"2026-11-05-lower_a","date":"2026-11-05","session":"lower_a"}')   # no trailing \n
+
+
+def test_m1_restore_style_body_keeps_last_record_through_compaction(harness: Path, tmp_path: Path):
+    st, out = _run(harness, tmp_path, RESTORE_BODY)
+    assert st["rejects"] == 0 and st["survivors"] == 3, st
+    final = out if st["res"] == 1 else RESTORE_BODY
+    assert rebuild_logs(final) == rebuild_logs(RESTORE_BODY) and len(rebuild_logs(final)) == 3
+    assert b"2026-11-05-lower_a" in final
+    res, py_out, py_stats = compact_ndjson(RESTORE_BODY)
+    assert py_stats["rejects"] == 0
+    assert rebuild_logs(py_out if res == "rewrite" else RESTORE_BODY) == rebuild_logs(RESTORE_BODY)
+    # a superseded record as the un-terminated tail still resolves to the last line
+    dup = RESTORE_BODY + b'\n{"t":"session","id":"2026-11-03-upper_a","date":"2026-11-03","v":2}'
+    st, out = _run(harness, tmp_path, dup)
+    assert st["rejects"] == 0 and rebuild_logs(out if st["res"] == 1 else dup) == rebuild_logs(dup)
+    # a genuinely torn tail is still rejected
+    torn = RESTORE_BODY + b'\n{"t":"session","id":"2026-11-06'
+    st, out = _run(harness, tmp_path, torn)
+    assert st["rejects"] == 1 and rebuild_logs(out) == rebuild_logs(RESTORE_BODY)
+    # valid tail without \n and nothing else to do: rewritten once to add the \n, then idempotent
+    one = b'{"t":"session","id":"a"}'
+    st, out = _run(harness, tmp_path, one)
+    assert st["res"] == 1 and out == one + b"\n"
+    assert _run(harness, tmp_path, out)[0]["res"] == 0
+
+
+def test_m1_fuzz_with_valid_record_tail_without_newline(harness: Path, tmp_path: Path):
+    rng = random.Random(611)
+    checked = 0
+    for n in range(200):
+        data = _rand_file(rng)
+        if data.endswith(b"\n"):
+            data = data[:-1]
+        if not data or data.endswith(b"\n"):
+            continue
+        tail = data.rsplit(b"\n", 1)[-1]
+        try:
+            obj = json.loads(tail.decode())
+        except ValueError:
+            continue
+        if not (isinstance(obj, dict) and isinstance(obj.get("t"), str) and isinstance(obj.get("id"), str)):
+            continue
+        st, out = _run(harness, tmp_path, data, "v%03d.ndjson" % n)
+        res, py_out, _ = compact_ndjson(data)
+        assert st["res"] == {"noop": 0, "rewrite": 1, "skip": 2}[res], n
+        if res == "skip":
+            continue
+        final = out if res == "rewrite" else data
+        assert rebuild_logs(final) == rebuild_logs(data), n          # the un-terminated last record survives
+        if res == "rewrite":
+            assert out == py_out and out.endswith(b"\n"), n
+        checked += 1
+    assert checked > 50
+
+
+def test_m1_put_restore_normalises_and_append_after_restore_does_not_glue(srv):
+    s, base = srv
+    st, _, _ = _req(base, "PUT", "/api/log/2026-11", RESTORE_BODY)
+    assert st == 200
+    assert s.store.month_path("2026-11").read_bytes() == RESTORE_BODY + b"\n"   # PUT adds the missing \n
+    st, _, _ = _req(base, "POST", "/api/log/2026-11", b'{"t":"body","id":"2026-11-06-body","date":"2026-11-06"}')
+    assert st in (200, 201)
+    lines = s.store.month_path("2026-11").read_bytes().decode().splitlines()
+    assert len(lines) == 4 and all(isinstance(json.loads(x), dict) for x in lines)
+    # a file already stored without \n by an older build: append inserts the \n first
+    s.store.month_path("2026-10").write_bytes(RESTORE_BODY.replace(b"2026-11", b"2026-10"))
+    st, _, _ = _req(base, "POST", "/api/log/2026-10", b'{"t":"body","id":"2026-10-06-body","date":"2026-10-06"}')
+    assert st in (200, 201)
+    raw = s.store.month_path("2026-10").read_bytes()
+    assert raw.count(b"\n") == 4 and len(rebuild_logs(raw)) == 4
+    assert s.compact_month("2026-10")[0] in ("noop", "rewrite")
+    assert len(rebuild_logs(s.store.month_path("2026-10").read_bytes())) == 4
+
+
+def test_n1_buddy_posts_not_busy_during_compaction_but_log_writes_are(srv):
+    s, base = srv
+    _seed(s.store, "2026-11")
+    th = threading.Thread(target=s.compact_month, args=("2026-11", 0.6))
+    th.start()
+    time.sleep(0.15)
+    st, _, _ = _req(base, "POST", "/api/buddy", b'{"event":"set_done"}')
+    assert st == 200
+    st, _, _ = _req(base, "PUT", "/api/buddy", b'{"rest":false}')
+    assert st == 200
+    st, _, _ = _req(base, "POST", "/api/log/2026-12", b'{"t":"session","id":"x","date":"2026-12-01"}')
+    assert st == 503
+    th.join()
+
+
+def test_n2_n3_n4_firmware_invariants():
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    cmp = (FW_DIR / "buddy_compact.h").read_text(encoding="utf-8")
+    scan = _func_body(ino, "static bool hudScanTodayLog(")
+    assert "portMAX_DELAY" not in scan and "pdMS_TO_TICKS(100)) != pdTRUE) return false;" in scan
+    assert "scannedYmd != lt.ymd && hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd;" in ino
+    assert 'LittleFS.open(rejp, "a")' in cmp and "CMP_REJ_CAP - have" in cmp          # N3
+    wt = _func_body(cmp, "static int cmpWriteTmp(")
+    verify = wt[wt.index("uint32_t vcrc"):]
+    assert "cmpAbortNow(http0, wake0)" in verify                                      # N4

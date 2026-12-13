@@ -172,8 +172,17 @@ static bool storeAppendLogLine(const char *month, const uint8_t *line, size_t le
   if (total <= used || (total - used) < (len + 4096u)) return false;
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", month);
+  // Hale PR #6 M1: a month restored from an older backup can end without '\n'; start a new line first,
+  // otherwise the appended record is glued onto the last one and both are lost to the SPA.
+  bool needNl = false;
+  if (LittleFS.exists(path)) {
+    File r = LittleFS.open(path, "r");
+    if (r && r.size() > 0 && r.seek(r.size() - 1)) needNl = r.read() != '\n';
+    if (r) r.close();
+  }
   File f = LittleFS.open(path, "a");
   if (!f) return false;
+  if (needNl && f.write((const uint8_t *)"\n", 1) != 1) { f.close(); return false; }
   size_t w1 = f.write(line, len);
   size_t w2 = f.write((const uint8_t *)"\n", 1);
   f.flush();

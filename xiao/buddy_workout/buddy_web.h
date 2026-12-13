@@ -249,13 +249,14 @@ static bool requireAuth(httpd_req_t *req) {
   return true;
 }
 
-static bool checkWriteGate(httpd_req_t *req) {
+static bool checkWriteGate(httpd_req_t *req, bool fsWriter = true) {
   if (g_voice_listening) {
     httpd_resp_set_hdr(req, "Retry-After", "6");
     sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}");
     return false;
   }
-  if (g_compacting) {   // Slice 6: a month file is being rewritten; GETs simply wait on g_fs_mutex
+  // N1: /api/buddy POST/PUT only touch the HUD queue / NVS, never LittleFS: exempt from busy
+  if (fsWriter && g_compacting) {   // Slice 6: a month file is being rewritten; GETs simply wait on g_fs_mutex
     httpd_resp_set_hdr(req, "Retry-After", "3");
     sendJson(req, "503 Service Unavailable", "{\"err\":\"busy\"}");
     return false;
@@ -520,7 +521,7 @@ static esp_err_t serveFileWithEtag(httpd_req_t *req, const char *path, const cha
   return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
-static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t maxBytes) {
+static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t maxBytes, bool ndjson = false) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
@@ -542,6 +543,9 @@ static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t m
       return sendJson(req, "412 Precondition Failed", "{\"err\":\"etag_mismatch\"}");
     }
   }
+  // Hale PR #6 M1: NDJSON months are stored ending in '\n' (older backups restore months without it).
+  // readBodyAlloc reserves len + 1 bytes, so there is room for the extra byte.
+  if (ndjson && len > 0 && body[len - 1] != '\n') body[len++] = '\n';
   char newEtag[11] = "";
   bool ok = storeWriteAtomic(path, body, len, newEtag);
   xSemaphoreGive(g_fs_mutex);
@@ -623,7 +627,7 @@ static esp_err_t hLogMonthPut(httpd_req_t *req) {
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
-  return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES);
+  return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES, true);
 }
 
 static esp_err_t hReactPost(httpd_req_t *req) {
@@ -644,7 +648,7 @@ static esp_err_t hReactPost(httpd_req_t *req) {
 // POST: auth -> 503 during the voice window -> validate (400) -> enqueue only. Never draws.
 static esp_err_t hBuddyPost(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  if (!checkWriteGate(req)) return ESP_OK;
+  if (!checkWriteGate(req, false)) return ESP_OK;   // N1
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
   if (req->content_len > HUD_BODY_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;
@@ -677,7 +681,7 @@ static esp_err_t hBuddyGet(httpd_req_t *req) {
 // PUT: any subset of {rest,cheer,nudge,quiet_today,days}. NVS write, so it honours the voice gate.
 static esp_err_t hBuddyPut(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  if (!checkWriteGate(req)) return ESP_OK;
+  if (!checkWriteGate(req, false)) return ESP_OK;   // N1
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_body\"}");
   if (req->content_len > HUD_PUT_MAX) return sendJson(req, "413 Payload Too Large", "{\"err\":\"payload_too_large\"}");
   size_t len = 0;
