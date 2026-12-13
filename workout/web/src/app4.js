@@ -1,0 +1,86 @@
+
+// ---------- render ----------
+const APP=$('#app');let lastKey='';
+function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
+ const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,result:vResult}[S.screen];
+ APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
+ APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
+// ---------- actions ----------
+const act={noop(){},
+tab(v){S.screen=v;S.modal=null;render()},
+start(){startWorkout();render()},
+resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;render()},
+discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
+fchk(v,el){const w=S.wo,b=el.dataset.b;w[b][v]=!w[b][v];save();render()},
+all(){const w=S.wo;blockItems(w,w.blk).forEach(i=>w[w.blk][i]=true);save();render()},
+alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
+fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
+ft(v,el){if(S.ft&&S.ft.key===v){S.ft=null}else{const id=v.split('|')[0];S.ft={key:v,id,b:el.dataset.b,end:clk()+(S.wo.fsecs[id]||FX[id][2])*1000}}render()},
+coll(){S.coll=!S.coll;render()},
+fnext(){const w=S.wo;S.ft=null;if(w.blk==='warmup'){S.screen='active'}else{w.end=clk();S.screen='result'}save();render()},
+fskip(){act.fnext()},
+done:doneStep,
+pick(v,el){const w=S.wo,st=w.steps[+el.dataset.i],r=w.log[st.e][st.s];if(r.duration_sec!=null)r.duration_sec=+v;else r.reps=+v;save();render()},
+wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
+cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
+cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v).toFixed(1),0,100);w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
+next:nextStep,
+hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
+quit(){S.modal='quit';render()},mkeep(){S.modal=null;render()},
+mend(){S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){S.modal=null;S.wo=null;S.screen='today';save();render()},
+rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
+finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(()=>{});toast('Saving…');render()},
+cmode(v){S.cd.mode=v;render()},
+cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0;S.cd[f]=+Math.max(0,x+ +v).toFixed(1);render()},
+csave(){const c=S.cd,nd=nowDate(),day=DB.plan.days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(()=>{});toast('Saving…')},
+pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
+bodyopen(){S.modal='body';render()},
+bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved'));render()},
+xfull(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-backup-'+d+'.json',backup(false));S.lastBackup=iso(nowDate());lsSet('bd_last_backup',S.lastBackup);toast('Backup downloaded')},
+xplan(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-plan-'+d+'.json',backup(true));toast('Plan downloaded')},
+xcsv(){const r=[['date','session','exercise','set','reps','weight_kg','duration_sec','completed','rpe']];sess().forEach(s=>s.ex.forEach(e=>e.sets.forEach((x,i)=>r.push([s.date,s.session,e.ex,i+1,x.reps??'',x.weight_kg??'',x.duration_sec??'',x.completed!==false,s.effort_rpe??'']))));dl('buddy-sessions.csv',csv(r),'text/csv');toast('CSV downloaded')},
+xbody(){const r=[['date','weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat']];kind('body').forEach(b=>r.push([b.date,b.weight_kg,b.body_fat_pct,b.subcutaneous_fat_kg,b.lean_mass_kg,b.visceral_fat]));dl('buddy-body.csv',csv(r),'text/csv');toast('CSV downloaded')},
+impmode(v){S.imp.mode=v;render()},
+impgo(){if(S.imp.mode==='replace'){S.modal='replace';render()}else applyImp()},
+impreplace(){dl('buddy-backup-before-replace-'+iso(nowDate()).replace(/-/g,'')+'.json',backup(false));S.modal=null;applyImp()},
+mute(){S.mute=!S.mute;lsSet('bd_mute',S.mute?'1':'0');if(!S.mute)beep();render()},
+repair(){S.pair={pin:'',err:'',tries:5,lock:0};S.screen='pair';render()},
+async pairgo(){
+  const P=S.pair;if(P.pin.length<6||P.lock>clk())return;
+  try{
+    const r=await api.pair(P.pin);
+    if(r.ok){S.screen='today';P.err='';toast('Paired · key saved on this phone');api.loadAll();pump();render();return}
+    P.pin='';
+    if(r.locked){P.lock=clk()+r.locked*1000;P.err='';setTimeout(render,r.locked*1000)}
+    else{P.tries=Math.max(1,P.tries-1);P.err='Wrong PIN · try again'}
+  }catch(e){P.err='Cannot reach Buddy — check Wi-Fi'}
+  render();
+}};
+function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('Not a valid backup file')}if(j.schema!==1||!j.plan||!j.plan.days)return toast('Backup schema not recognised');
+ const lines=[];Object.values(j.logs||{}).forEach(t=>t.split('\n').forEach(l=>{try{if(l.trim())lines.push(JSON.parse(l))}catch(e){}}));const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
+ S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version,mode:'merge'};render()}
+function applyImp(){const im=S.imp;if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+l.id,l]));im.lines.forEach(l=>m.set(l.t+l.id,l));DB.logs=[...m.values()]}
+ api.putPlan(im.plan);if(im.meta)api.putMeta(im.meta);
+ const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>api.putMonth(m,ndjson));
+ const n=im.lines.length;S.imp=null;toast('Imported '+n+' log lines ('+im.mode+')');render()}
+// ---------- events ----------
+APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
+APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
+APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
+// ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
+function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
+ if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();render()}else if(l>0)w.beeped=0}
+ if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
+ if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
+setInterval(tick,250);
+// ---------- init ----------
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act});
+(function init(){
+ loadQ();
+ try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
+ if(!S.paired){S.screen='pair';render();return}
+ render();api.loadAll();pump();
+})();
+//@TEST@

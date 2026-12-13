@@ -1,0 +1,156 @@
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ic=(id,s=24,c='i')=>'<svg class="'+c+'" width="'+s+'" height="'+s+'" aria-hidden="true"><use href="#'+id+'"/></svg>';
+const tile=(id,s=48)=>'<span class="tile" style="--s:'+s+'px">'+ic(id,Math.round(s*.68),'ic')+'</span>';
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+p2(s%60)};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk=n=>String(+(+n).toFixed(1)),nf=n=>Math.round(n).toLocaleString('en-AU');
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
+const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true};
+const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:seed(),etags:{}};
+// ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
+function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
+function loadQ(){try{const raw=JSON.parse(lsGet('bd_q')||'[]');if(Array.isArray(raw))raw.forEach(x=>api.q.push({m:x.m,u:x.u,b:x.b,h:x.h||{},res:()=>{},rej:()=>{}}))}catch(e){}S.q=api.q.length}
+const api={
+  q:[],busy:false,retryTimer:null,
+  key(){return lsGet('bd_key')||''},
+  setKey(k){lsSet('bd_key',k);S.paired=!!k},
+  async raw(method,url,body,extraHeaders){
+    const headers=Object.assign({},extraHeaders||{});
+    const k=api.key();
+    if(k&&url!=='/api/pair'&&url!=='/api/ping'&&url!=='/api/health')headers['X-Buddy-Key']=k;
+    const opts={method,headers,cache:'no-store'};
+    if(body!=null)opts.body=body;
+    const r=await fetch(url,opts);
+    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.screen='pair';S.pair.err='Session expired — please enter PIN again';render()}
+    return r;
+  },
+  enqueue(method,url,body,headers){
+    return new Promise((res,rej)=>{api.q.push({m:method,u:url,b:body,h:headers||{},res,rej});S.q=api.q.length;saveQ();pump()});
+  },
+  post(line){
+    DB.logs.push(line);
+    const month=(line.date||iso(nowDate())).slice(0,7);
+    const body=JSON.stringify(line).replace(/[\r\n]+/g,' ');
+    return api.enqueue('POST','/api/log/'+month,body,{'Content-Type':'application/json'});
+  },
+  putPlan(plan){
+    DB.plan=plan;
+    const h={'Content-Type':'application/json'};
+    if(DB.etags.plan)h['If-Match']=DB.etags.plan;
+    return api.enqueue('PUT','/api/plan',JSON.stringify(plan),h);
+  },
+  putMeta(meta){
+    DB.meta=meta;
+    const h={'Content-Type':'application/json'};
+    if(DB.etags.meta)h['If-Match']=DB.etags.meta;
+    return api.enqueue('PUT','/api/meta',JSON.stringify(meta),h);
+  },
+  putMonth(month,ndjson){
+    return api.enqueue('PUT','/api/log/'+month,ndjson,{'Content-Type':'application/x-ndjson'});
+  },
+  react(ev){
+    if(!api.key())return Promise.resolve();
+    return api.raw('POST','/api/react',JSON.stringify(ev),{'Content-Type':'application/json'}).catch(()=>{});
+  },
+  async pair(pin){
+    const r=await api.raw('POST','/api/pair',JSON.stringify({pin}),{'Content-Type':'application/json'});
+    if(r.ok){const j=await r.json();api.setKey(j.key);return{ok:true}}
+    if(r.status===429){const ra=parseInt(r.headers.get('Retry-After')||'60',10)||60;return{ok:false,locked:ra}}
+    return{ok:false,status:r.status};
+  },
+  async loadAll(){
+    if(!api.key())return;
+    try{
+      const stR=await api.raw('GET','/api/status');
+      if(stR.ok){S.status=await stR.json();S.online=true;if(!S.status.time_ok){api.raw('POST','/api/time',JSON.stringify({epoch_ms:clk()}),{'Content-Type':'application/json'}).catch(()=>{})}}
+      const pR=await api.raw('GET','/api/plan');
+      if(pR.ok){const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
+      const mR=await api.raw('GET','/api/meta');
+      if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
+      const lR=await api.raw('GET','/api/log');
+      if(lR.ok){
+        const months=await lR.json();
+        const loaded=[];
+        for(const item of months){
+          const mr=await api.raw('GET','/api/log/'+item.m);
+          if(!mr.ok)continue;
+          const txt=await mr.text();
+          txt.split('\n').forEach(line=>{const t=line.trim();if(!t)return;try{loaded.push(JSON.parse(t))}catch(e){}});
+        }
+        if(loaded.length){DB.logs=loaded}
+      }
+      render();
+    }catch(e){S.online=false;render()}
+  }
+};
+function pump(){
+  if(api.busy||!api.q.length||!api.key())return;
+  api.busy=true;
+  const it=api.q[0];
+  api.raw(it.m,it.u,it.b,it.h).then(r=>{
+    if(r.status===503){
+      const sec=parseInt(r.headers.get('Retry-After')||'6',10)||6;
+      toast('Buddy is listening – saving again in '+sec+' s…','t503',sec*1000);
+      api.busy=false;
+      clearTimeout(api.retryTimer);
+      api.retryTimer=setTimeout(pump,sec*1000);
+      return;
+    }
+    if(r.status===401){api.busy=false;return}
+    const et=r.headers.get('ETag');
+    if(et&&it.u==='/api/plan')DB.etags.plan=et;
+    if(et&&it.u==='/api/meta')DB.etags.meta=et;
+    api.q.shift();S.q=api.q.length;saveQ();api.busy=false;S.online=true;
+    it.res(r.ok);
+    pump();
+    if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
+  }).catch(()=>{
+    S.online=false;api.busy=false;
+    toast('Offline – queued ('+api.q.length+')','t503',4000);
+    clearTimeout(api.retryTimer);
+    api.retryTimer=setTimeout(pump,6000);
+  });
+}
+// ---------- history helpers ----------
+const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
+const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
+const lastFor=ex=>{const a=sess().filter(s=>s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
+const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const v=x.duration_sec!=null?x.duration_sec:x.reps,w=x.weight_kg||0;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
+const pbTxt=ex=>{const b=best(ex),t=CAT[ex][1];return!b?'—':t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:b.v+'x'};
+const lastTxt=ex=>{const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>t==='hold'?s.duration_sec:s.reps).join('·'),w=l.sets[0].weight_kg;return(t==='rw'&&w?fk(w)+' kg · ':'')+v};
+const bump=pe=>{const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
+ if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
+const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.sets[0].weight_kg:wlo(pe.weight_kg)};
+const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
+// ---------- UI primitives ----------
+let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
+const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true" onclick="event.stopPropagation()">'+h+'</div></div>';
+const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Progress','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'>'+ic(i,26)+l+'</button>').join('')+'</nav>';
+const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
+const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
+// ---------- workout engine ----------
+function startWorkout(){const day=DB.plan.days[S.day]||PLAN.days[S.day],exs=day.exercises,steps=[];
+ for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
+ const nd=nowDate();
+ S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
+ exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save()}
+const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
+function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
+ if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
+ w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;
+ if(st.rest===0&&w.si<w.steps.length-1){w.si++}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest'}save();render()}
+function nextStep(){const w=S.wo;beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
+const blockItems=(w,b)=>b==='warmup'?DB.plan.blocks.warmup.concat(primer(w.type)):DB.plan.blocks.cooldown;
+function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
+ const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
+ return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
+ warmup:{status:stat(w.warmup,wl),items:wl.filter(i=>w.warmup[i])},cooldown:{status:stat(w.cooldown,cl),items:cl.filter(i=>w.cooldown[i])},ex}}
+const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
+const volume=l=>l.ex.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+(s.weight_kg?s.reps*s.weight_kg*(CAT[e.ex][2]==='hand'?2:1):0),0),0);
+// draft in localStorage on every state change (architecture §11)
+function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
+let audio;function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
+const beepOff=()=>{};
