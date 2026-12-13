@@ -112,6 +112,9 @@ def test_loop_drains_hud_queue_and_voice_outranks_hud():
     assert loop_body.index("drawInfoOverlay()") < loop_body.index("hudDrainEvents(now)") < loop_body.index("renderBlobs(")
     drain = _func_body(ino, "static void hudDrainEvents(")
     assert "xQueueReceive(g_hud_queue, &ev, 0)" in drain
+    # N-R2: the latest-rest slot is drained after the queue, under the HUD spinlock
+    assert drain.index("xQueueReceive(") < drain.index("hudRestSlotTake(") and "portENTER_CRITICAL(&g_hud_mux)" in drain
+    drain = _func_body(ino, "static void hudApplyEvent(")
     upd = _func_body(ino, "static bool hudUpdate(")
     assert upd.index("if (listening)") < upd.index("if (restActive && !hudRestOverlayDeferred(") < upd.index("hudNudgeDue(")
     # PR before a rest: rest_start keeps a playing PR cheer (clock already running), set-done is cancelled
@@ -132,3 +135,16 @@ def test_hud_pure_logic_host_unit_tests():
         res = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "HUD_HOST_TEST_OK" in res.stdout
+
+
+def test_slice5_hud_followups_rest_slot_and_next_line():
+    """Slice 4 follow-ups N-R2 (rest events survive a full queue) and N-R4 (Next: line fits 320 px)."""
+    web = (FW_DIR / "buddy_web.h").read_text(encoding="utf-8")
+    post = _func_body(web, "static esp_err_t hBuddyPost(")
+    assert "pdMS_TO_TICKS(20)" not in post
+    assert post.index("xQueueSend(g_hud_queue, &ev, 0)") < post.index("hudRestOverflow(ev.type)") < post.index("hudRestSlotStore(")
+    assert "portENTER_CRITICAL(&g_hud_mux)" in post
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    line = _func_body(ino, "static void hudNextLine(")
+    assert "hudFitNext(restNext, HUD_NEXT_MAX_PX, &ell)" in line and "tft.setTextSize(2)" in line
+    assert '"Next: %s"' not in ino and ino.count("hudNextLine(") == 3

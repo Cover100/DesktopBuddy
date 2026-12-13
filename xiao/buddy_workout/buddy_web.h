@@ -31,6 +31,8 @@ enum BuddyReactEvent : uint8_t {
 static QueueHandle_t g_react_queue = nullptr;
 // Slice 4 HUD: handlers only xQueueSend() HudEvent here; loop() drains it and draws (never tft/fb here).
 static QueueHandle_t g_hud_queue = nullptr;
+static HudEvent g_hud_rest_slot;           // N-R2: latest rest event when the queue is full (g_hud_mux)
+static uint8_t g_hud_rest_has = 0;
 static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F, {{0}}};
 static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio line is appended
 static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
@@ -631,10 +633,14 @@ static esp_err_t hBuddyPost(httpd_req_t *req) {
   int ok = hudParseEvent((const char *)body, &ev);
   free(body);
   if (!ok) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_event\"}");
-  // Queue full: drop the newest non-rest event (spec §5); rest events wait up to 20 ms for a slot.
-  TickType_t wait = (ev.type == HUD_EV_REST_START || ev.type == HUD_EV_REST_END) ? pdMS_TO_TICKS(20) : 0;
-  if (!g_hud_queue || xQueueSend(g_hud_queue, &ev, wait) != pdTRUE)
-    return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":false}");
+  // Queue full: cheers/nudge events are dropped (spec §5); rest events coalesce into the latest-rest slot (N-R2).
+  if (!g_hud_queue) return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":false}");
+  if (xQueueSend(g_hud_queue, &ev, 0) != pdTRUE) {
+    if (!hudRestOverflow(ev.type)) return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":false}");
+    portENTER_CRITICAL(&g_hud_mux);
+    hudRestSlotStore(&g_hud_rest_slot, &g_hud_rest_has, &ev);
+    portEXIT_CRITICAL(&g_hud_mux);
+  }
   return sendJson(req, "200 OK", "{\"ok\":true,\"queued\":true}");
 }
 

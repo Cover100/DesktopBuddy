@@ -24,6 +24,27 @@ enum {
 
 typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; } HudEvent;
 
+// N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
+// slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
+// cheers and nudge events are simply dropped (a late cheer is useless).
+static inline int hudRestOverflow(uint8_t type) { return type == HUD_EV_REST_START || type == HUD_EV_REST_END; }
+static inline void hudRestSlotStore(HudEvent *slot, uint8_t *has, const HudEvent *ev) { *slot = *ev; *has = 1; }
+static inline int hudRestSlotTake(HudEvent *slot, uint8_t *has, HudEvent *out) {
+  if (!*has) return 0;
+  *out = *slot; *has = 0; return 1;
+}
+
+// N-R4: fit "Next: <name>" in maxPx at text size 2 (the smallest readable step, Wren). A size-2 glyph
+// cell is 12 px (last one 10). Returns how many name chars to print; *ell = 1 when an ellipsis cell follows.
+#define HUD_NEXT_MAX_PX 312
+static inline int hudFitNext(const char *name, int maxPx, int *ell) {
+  int n = (int)strlen(name), avail = (maxPx + 2) / 12 - 6;   // 6 cells for "Next: "
+  *ell = 0;
+  if (n <= avail) return n;
+  *ell = 1;
+  return avail > 1 ? avail - 1 : 0;
+}
+
 static inline const char *hudSkipWs(const char *p) {
   while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
   return p;

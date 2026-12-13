@@ -8,7 +8,7 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
 const act={noop(){},
-tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
+tab(v){S.screen=v;S.modal=null;S.abOpen=false;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});render()},
 discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
@@ -21,7 +21,17 @@ coll(){S.coll=!S.coll;render()},
 fnext(){const w=S.wo;S.ft=null;if(w.blk==='warmup'){S.screen='active'}else{w.end=clk();S.screen='result'}save();render()},
 fskip(){act.fnext()},
 done:doneStep,
-pick(v,el){const w=S.wo,st=w.steps[+el.dataset.i],r=w.log[st.e][st.s];if(r.duration_sec!=null)r.duration_sec=+v;else r.reps=+v;save();render()},
+pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
+ else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
+ else r.reps=+v;save();render()},
+lrtg(v,el){const w=S.wo,ex=w.exs[w.steps[+el.dataset.i].e].ex;w.lr=w.lr||{};const on=w.lr[ex]!==false;w.lr[ex]=!on;
+ w.pend.forEach(j=>{const s=w.steps[j];if(w.exs[s.e].ex!==ex)return;const r=w.log[s.e][s.s];if(on){delete r.reps_l;delete r.reps_r}else{r.reps_l=r.reps;r.reps_r=r.reps;if(w.rt)delete w.rt[j]}});save();render()},
+clean(v,el){const w=S.wo,st=w.steps[+el.dataset.i];w.log[st.e][st.s].clean=v==='1';save();render()},
+abstart(){abLine(0,null,'start');toast('Ab roller path started · L0')},
+abup(v){const st=v==='r'&&S.wo?abState(sessionLine()):abState();if(!st||!st.passed||st.goal)return;abLine(st.n+1,st.n,'pass');try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}
+ api.buddy({event:'pr'});const L=st.D.levels.find(x=>x.n===st.n+1);toast('Moved up to L'+(st.n+1)+(L?' · '+L.name:''))},
+abtg(){S.abOpen=!S.abOpen;render()},
+wkopen(){S.wkn=0;S.modal='week';render()},wkn(v){S.wkn=+v;render()},
 wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
 cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v).toFixed(1),0,100);w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
@@ -34,7 +44,7 @@ rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
 cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0;S.cd[f]=+Math.max(0,x+ +v).toFixed(1);render()},
-csave(){const c=S.cd,nd=nowDate(),day=DB.plan.days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
+csave(){const c=S.cd,nd=nowDate(),day=planFor(iso(nd)).days[S.day]||PLAN.days[S.day],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session+(S.day===DOW[nd.getDay()]?'':'x'),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
 pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
 rpv(v){S.rp.v=v;render()},
 rpr(v){S.rp.r=v;S.rp.sel={};render()},
@@ -52,7 +62,7 @@ bodyopen(){S.modal='body';render()},
 bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved')).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Body stats save failed ('+err.message+')','t503',5000);render()});render()},
 xfull(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-backup-'+d+'.json',backup(false));S.lastBackup=iso(nowDate());lsSet('bd_last_backup',S.lastBackup);toast('Backup downloaded')},
 xplan(){const d=iso(nowDate()).replace(/-/g,'');dl('buddy-plan-'+d+'.json',backup(true));toast('Plan downloaded')},
-xcsv(){const r=[['date','session','exercise','set','reps','weight_kg','duration_sec','completed','rpe']];sess().forEach(s=>s.ex.forEach(e=>e.sets.forEach((x,i)=>r.push([s.date,s.session,e.ex,i+1,x.reps??'',x.weight_kg??'',x.duration_sec??'',x.completed!==false,s.effort_rpe??'']))));dl('buddy-sessions.csv',csv(r),'text/csv');toast('CSV downloaded')},
+xcsv(){const r=[['date','session','exercise','set','reps','weight_kg','duration_sec','completed','rpe','reps_l','reps_r','level','clean']];sess().forEach(s=>s.ex.forEach(e=>e.sets.forEach((x,i)=>r.push([s.date,s.session,e.ex,i+1,x.reps??'',x.weight_kg??'',x.duration_sec??'',x.completed!==false,s.effort_rpe??'',x.reps_l??'',x.reps_r??'',x.level??'',x.clean??'']))));dl('buddy-sessions.csv',csv(r),'text/csv');toast('CSV downloaded')},
 xbody(){const r=[['date','weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat']];kind('body').forEach(b=>r.push([b.date,b.weight_kg,b.body_fat_pct,b.subcutaneous_fat_kg,b.lean_mass_kg,b.visceral_fat]));dl('buddy-body.csv',csv(r),'text/csv');toast('CSV downloaded')},
 impmode(v){S.imp.mode=v;render()},
 impgo(){if(S.imp.mode==='replace'){S.modal='replace';render()}else applyImp()},
@@ -74,6 +84,7 @@ async pairgo(){
 function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('Not a valid backup file')}
  if(!j||typeof j!=='object'||j.schema!==1||!j.plan||typeof j.plan!=='object'||!j.plan.days||typeof j.plan.days!=='object')return toast('Backup schema not recognised');
  if(JSON.stringify(j.plan).length>65536)return toast('Plan exceeds 64 KB device limit');
+ const pv=validatePlan(j.plan);if(pv.err)return toast(pv.err,'t503',5000);   // Slice 5 hard errors (Sage §C4)
  if(j.meta&&JSON.stringify(j.meta).length>8192)return toast('Meta exceeds 8 KB device limit');
  const lines=[];const logsObj=j.logs||{};if(typeof logsObj!=='object'||Array.isArray(logsObj))return toast('Invalid logs object');
  for(const[mk,t]of Object.entries(logsObj)){
@@ -82,13 +93,15 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
    const s=raw.trim();if(!s)continue;
    if(s.length>8192)return toast('Log line exceeds 8 KB limit');
    let o;try{o=JSON.parse(s)}catch(e){return toast('Malformed JSON line in '+mk)}
-   if(!o||typeof o!=='object'||!['session','cardio','body'].includes(o.t)||typeof o.id!=='string'||typeof o.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.date))return toast('Invalid log record in '+mk);
+   if(!o||typeof o!=='object'||!['session','cardio','body','milestone'].includes(o.t)||typeof o.id!=='string'||typeof o.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.date))return toast('Invalid log record in '+mk);
    const badNum=v=>v!=null&&(typeof v!=='number'||!Number.isFinite(v));
    if(o.t==='session'){
     if(badNum(o.duration_min)||badNum(o.effort_rpe)||(o.ex!=null&&!Array.isArray(o.ex)))return toast('Invalid session fields in '+mk);
-    if(o.ex)for(const e of o.ex){if(!e||typeof e!=='object'||!Array.isArray(e.sets))return toast('Invalid exercise in '+mk);for(const st of e.sets){if(!st||typeof st!=='object'||badNum(st.reps)||badNum(st.duration_sec)||badNum(st.weight_kg))return toast('Invalid set numbers in '+mk)}}
+    if(o.ex)for(const e of o.ex){if(!e||typeof e!=='object'||!Array.isArray(e.sets))return toast('Invalid exercise in '+mk);for(const st of e.sets){if(!st||typeof st!=='object'||badNum(st.reps)||badNum(st.duration_sec)||badNum(st.weight_kg)||badNum(st.reps_l)||badNum(st.reps_r)||badNum(st.level))return toast('Invalid set numbers in '+mk)}}
    }else if(o.t==='cardio'){
     if(badNum(o.duration_min)||badNum(o.speed_kmh)||badNum(o.incline_pct)||badNum(o.distance_km))return toast('Invalid cardio numbers in '+mk);
+   }else if(o.t==='milestone'){
+    if(badNum(o.level)||badNum(o.from))return toast('Invalid milestone in '+mk);
    }else if(o.t==='body'){
     if(badNum(o.weight_kg)||badNum(o.body_fat_pct)||badNum(o.lean_mass_kg)||badNum(o.subcutaneous_fat_kg)||badNum(o.visceral_fat))return toast('Invalid body numbers in '+mk);
    }
@@ -96,13 +109,16 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
   }
  }
  const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
- S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge'};render()}
+ S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge',warn:pv.warn,nov:pv.n,cyc:pv.cyc};render()}
+// Append-only ladder progress line, idempotent id per day + level (Sage §A1)
+function abLine(level,from,src){const nd=nowDate(),ln={t:'milestone',id:'ab_roller-'+iso(nd).replace(/-/g,'')+'-L'+level,date:iso(nd),ts:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00',ex:'ab_roller',level,src};if(from!=null)ln.from=from;
+ api.post(ln).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});render()}
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
  if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
  const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
- const n=im.lines.length,mode=im.mode;S.imp=null;toast('Importing…');render();
- Promise.all(ps).then(()=>{toast('Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
+ const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
+ Promise.all(ps).then(()=>{toast(warn?'Imported · '+warn+' override'+(warn>1?'s':'')+' ignored':'Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
@@ -115,7 +131,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
