@@ -126,7 +126,7 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .ov{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:20}
 .md{width:100%;background:#fff;border-radius:28px 28px 0 0;padding:24px 20px calc(20px + var(--sb));max-height:92%;overflow:auto}
 .md h2{margin-bottom:6px}.md p{color:var(--mut);margin-bottom:16px}.md .btn+.btn{margin-top:10px}
-.toast{position:absolute;left:12px;right:12px;bottom:calc(76px + var(--sb));background:#111827;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;font-size:14px;z-index:30;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px #0004}
+.toast{position:absolute;left:12px;right:12px;bottom:calc(76px + var(--sb));background:#111827;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;font-size:14px;z-index:30;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px #0004;pointer-events:none}
 .toast.t503{background:#92400E}
 .banner{display:flex;gap:12px;align-items:center;background:#FEF3C7;border-radius:16px;padding:12px;margin-bottom:16px;color:#78350F}
 .banner .sp b{display:block}.banner button{height:40px;padding:0 14px;border-radius:20px;background:#78350F;color:#fff;font-weight:700;font-size:14px}

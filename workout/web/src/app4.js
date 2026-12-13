@@ -70,6 +70,15 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
    if(s.length>8192)return toast('Log line exceeds 8 KB limit');
    let o;try{o=JSON.parse(s)}catch(e){return toast('Malformed JSON line in '+mk)}
    if(!o||typeof o!=='object'||!['session','cardio','body'].includes(o.t)||typeof o.id!=='string'||typeof o.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.date))return toast('Invalid log record in '+mk);
+   const badNum=v=>v!=null&&(typeof v!=='number'||!Number.isFinite(v));
+   if(o.t==='session'){
+    if(badNum(o.duration_min)||badNum(o.effort_rpe)||(o.ex!=null&&!Array.isArray(o.ex)))return toast('Invalid session fields in '+mk);
+    if(o.ex)for(const e of o.ex){if(!e||typeof e!=='object'||!Array.isArray(e.sets))return toast('Invalid exercise in '+mk);for(const st of e.sets){if(!st||typeof st!=='object'||badNum(st.reps)||badNum(st.duration_sec)||badNum(st.weight_kg))return toast('Invalid set numbers in '+mk)}}
+   }else if(o.t==='cardio'){
+    if(badNum(o.duration_min)||badNum(o.speed_kmh)||badNum(o.incline_pct)||badNum(o.distance_km))return toast('Invalid cardio numbers in '+mk);
+   }else if(o.t==='body'){
+    if(badNum(o.weight_kg)||badNum(o.body_fat_pct)||badNum(o.lean_mass_kg)||badNum(o.subcutaneous_fat_kg)||badNum(o.visceral_fat))return toast('Invalid body numbers in '+mk);
+   }
    lines.push(o);
   }
  }

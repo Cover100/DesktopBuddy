@@ -126,7 +126,7 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .ov{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:20}
 .md{width:100%;background:#fff;border-radius:28px 28px 0 0;padding:24px 20px calc(20px + var(--sb));max-height:92%;overflow:auto}
 .md h2{margin-bottom:6px}.md p{color:var(--mut);margin-bottom:16px}.md .btn+.btn{margin-top:10px}
-.toast{position:absolute;left:12px;right:12px;bottom:calc(76px + var(--sb));background:#111827;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;font-size:14px;z-index:30;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px #0004}
+.toast{position:absolute;left:12px;right:12px;bottom:calc(76px + var(--sb));background:#111827;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;font-size:14px;z-index:30;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px #0004;pointer-events:none}
 .toast.t503{background:#92400E}
 .banner{display:flex;gap:12px;align-items:center;background:#FEF3C7;border-radius:16px;padding:12px;margin-bottom:16px;color:#78350F}
 .banner .sp b{display:block}.banner button{height:40px;padding:0 14px;border-radius:20px;background:#78350F;color:#fff;font-weight:700;font-size:14px}
@@ -303,9 +303,9 @@ function pump(){
 const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
 const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
 const lastFor=ex=>{const a=sess().filter(s=>s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
-const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const v=x.duration_sec!=null?x.duration_sec:x.reps,w=x.weight_kg||0;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
-const pbTxt=ex=>{const b=best(ex),t=CAT[ex][1];return!b?'—':t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:b.v+'x'};
-const lastTxt=ex=>{const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>t==='hold'?s.duration_sec:s.reps).join('·'),w=l.sets[0].weight_kg;return(t==='rw'&&w?fk(w)+' kg · ':'')+v};
+const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=Number(x.weight_kg)||0;if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
+const pbTxt=ex=>{const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:b.v+'x')};
+const lastTxt=ex=>{const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>esc(t==='hold'?s.duration_sec:s.reps)).join('·'),w=Number(l.sets[0].weight_kg);return(t==='rw'&&Number.isFinite(w)&&w?esc(fk(w))+' kg · ':'')+v};
 const bump=pe=>{const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
  if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
 const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.sets[0].weight_kg:wlo(pe.weight_kg)};
@@ -360,7 +360,7 @@ function vToday(){const k=S.day,day=PLAN.days[k],isC=!!day.cardio,dr=S.draft,exs
   h+='<div class="dark hero"><div class="cap">'+SN[day.session]+' · '+DN[DOW.indexOf(k)]+'</div><h2>'+exs.length+' exercises</h2><div class="sm" style="color:#9CA3AF">~'+est+' min + 10 min flexibility</div><div class="tiles">'+exs.map(e=>tile(CAT[e.ex][4],48)).join('')+'</div>'+(bs.length?'<div style="margin:-4px 0 14px;display:flex;gap:6px;flex-wrap:wrap">'+bs.map(x=>'<span class="badge">'+ic('i-bolt',14)+CAT[x[0].ex][0].split(' ').slice(-2).join(' ')+' · '+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span>').join('')+'</div>':'')+'<button class="btn" data-a="start">Start Workout</button></div>'}
  h+='<div class="card sec"><div class="row"><h2 class="sp">This week</h2><span class="pill">Streak '+streak()+'</span></div>'+weekHtml()+'<div style="height:14px"></div></div>';
  if(!isC)h+='<div class="card sec"><h2>Plan</h2>'+exs.map(e=>'<div class="ex">'+tile(CAT[e.ex][4])+'<div class="sp"><b>'+CAT[e.ex][0]+(DISABLED[e.ex]?' (disabled)':'')+'</b><small>'+planStr(e)+(e.ss?' · superset':'')+'</small>'+(bump(e)?'<span class="badge" style="height:22px;font-size:12px;margin-top:4px">'+bump(e)+'</span>':'')+'</div><small style="text-align:right;white-space:nowrap">↻ '+lastTxt(e.ex)+'</small></div>').join('')+'</div>';
- if(last)h+='<div class="card sec"><div class="cap">Last session</div><div class="row" style="margin-top:6px"><h2 class="sp">'+SN[last.session]+'</h2><span class="mut sm">'+fd(last.date)+'</span></div><div class="mut sm" style="margin-top:4px">'+last.ex.length+' exercises · '+nf(volume(last))+' kg · '+last.duration_min+' min · RPE '+(last.effort_rpe||'–')+'</div></div>';
+ if(last)h+='<div class="card sec"><div class="cap">Last session</div><div class="row" style="margin-top:6px"><h2 class="sp">'+esc(SN[last.session]||last.session||'')+'</h2><span class="mut sm">'+esc(fd(last.date))+'</span></div><div class="mut sm" style="margin-top:4px">'+last.ex.length+' exercises · '+nf(volume(last))+' kg · '+esc(last.duration_min)+' min · RPE '+esc(last.effort_rpe||'–')+'</div></div>';
  if(!isC)h+='<button class="btn out sec" style="margin-top:16px" data-a="tab" data-v="cardio">Log cardio instead</button>';
  return h+'</div>'+tabs()}
 function topBar(){const{w,st,pe}=cur(),n=w.steps.length,d=S.screen==='rest'?w.si+1:w.si,pct=Math.round(d/n*100);
@@ -433,7 +433,7 @@ function vProgress(){const P=S.pg,ex=P.ex,t=CAT[ex][1],pts=exSeries(ex,P.m),bl=P
  '<div class="sm mut" style="margin:4px 0 10px">'+(bm?'Lean mass (kg)':'<b style="color:#111827">● Weight kg</b> &nbsp; <b style="color:#0B6E9E">● Body fat %</b>')+' · '+esc(sd(fb.date))+' → '+esc(sd(lb.date))+'</div>'+
  '<div class="g2">'+[['Weight',esc(lb.weight_kg)+' kg'],['Body fat',esc(lb.body_fat_pct)+' %'],['Lean mass',esc(lb.lean_mass_kg)+' kg'],['Subcut. fat',esc(lb.subcutaneous_fat_kg)+' kg'],['Visceral',esc(lb.visceral_fat)]].map(x=>'<div class="big"><div><b>'+x[1]+'</b><small>'+x[0]+'</small></div></div>').join('')+'</div>'):'<p class="mut sm" style="margin-top:8px">No body stats logged yet.</p>')+'</div>'+
  '<h2 style="margin:20px 0 10px">Benchmarks</h2><div class="g2">'+bench.map(b=>{const l=lastFor(b),bs=best(b),bl2=PLAN.baselines['2026-12-13'][b],t2=CAT[b][1];let big,d='';
-  if(t2==='rw'){big=bs?fk(bs.w)+' kg × '+bs.v:'–'}else{big=l?l.sets.map(s=>s.reps).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
+  if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
   return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>'}).join('')+'</div></div>'+tabs();return h}
 function initCd(){if(S.cd)return;const c=(PLAN.days[S.day].cardio)||PLAN.days.wed.cardio;S.cd={mode:c.mode==='intervals'?'intervals':'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''}}
 const CM={zone2_walk:'Zone 2 walk',intervals:'Intervals',easy_walk:'Easy walk'};
@@ -539,6 +539,15 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
    if(s.length>8192)return toast('Log line exceeds 8 KB limit');
    let o;try{o=JSON.parse(s)}catch(e){return toast('Malformed JSON line in '+mk)}
    if(!o||typeof o!=='object'||!['session','cardio','body'].includes(o.t)||typeof o.id!=='string'||typeof o.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.date))return toast('Invalid log record in '+mk);
+   const badNum=v=>v!=null&&(typeof v!=='number'||!Number.isFinite(v));
+   if(o.t==='session'){
+    if(badNum(o.duration_min)||badNum(o.effort_rpe)||(o.ex!=null&&!Array.isArray(o.ex)))return toast('Invalid session fields in '+mk);
+    if(o.ex)for(const e of o.ex){if(!e||typeof e!=='object'||!Array.isArray(e.sets))return toast('Invalid exercise in '+mk);for(const st of e.sets){if(!st||typeof st!=='object'||badNum(st.reps)||badNum(st.duration_sec)||badNum(st.weight_kg))return toast('Invalid set numbers in '+mk)}}
+   }else if(o.t==='cardio'){
+    if(badNum(o.duration_min)||badNum(o.speed_kmh)||badNum(o.incline_pct)||badNum(o.distance_km))return toast('Invalid cardio numbers in '+mk);
+   }else if(o.t==='body'){
+    if(badNum(o.weight_kg)||badNum(o.body_fat_pct)||badNum(o.lean_mass_kg)||badNum(o.subcutaneous_fat_kg)||badNum(o.visceral_fat))return toast('Invalid body numbers in '+mk);
+   }
    lines.push(o);
   }
  }
