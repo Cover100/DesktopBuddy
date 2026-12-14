@@ -1829,7 +1829,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
         nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
         assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert any(n and n.startswith("Switch to L - Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
+        assert "Switch to L - Hip flexor" in nxt, nxt   # per-side stretch switch: short lcd_name, so the LCD can add " - L" and the side always shows
         assert "Switch to R - One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
         assert "One-arm DB row - R" in nxt, nxt                           # rest after Left -> next set starts on Right
         assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
@@ -1939,11 +1939,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         bad = [n for n in nxt if not isinstance(n, str) or any(not 32 <= ord(c) <= 126 for c in n)]
         assert not bad, bad
         assert all(all(32 <= ord(c) <= 126 for c in str(v)) for ev in srv.buddy_events for v in ev.values() if isinstance(v, str)), srv.buddy_events
-        assert "Incline DB press 30 deg" in nxt, nxt          # "°" mapped to " deg"
+        assert "Incline DB press" in nxt, nxt                    # lcd_name of the incline press (the "deg" mapping is checked on the sanitiser above)
         assert "One-arm DB row - R" in nxt, nxt               # rest after Left
         assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert any(n.startswith("World's greatest st") for n in nxt), nxt   # straight apostrophe stays (the LCD name is cut at 24 chars)
-        assert "WGS x5 - R" in nxt and "WGS x5 - L" in nxt, nxt   # per-rep hold item: one queued label with the side suffix, ASCII " - "
+        assert "WGS - R" in nxt or "WGS - L" in nxt, nxt   # WGS lead-in / timer labels use the short lcd_name
+        assert "HOLD R - WGS x5 - R" in nxt and "HOLD L - WGS x5 - L" in nxt, nxt   # per-rep hold item: one queued HOLD label with the side suffix, ASCII " - "
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1968,7 +1968,7 @@ const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.lengt
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const txt = () => document.body.innerText;
 let clock = 1797386400000; T.now = () => clock;
-let vib = 0; navigator.vibrate = () => { vib++; return true; };       // beep() always vibrates first: counts every alert
+let vib = 0; navigator.vibrate = p => { if (Array.isArray(p)) vib++; return true; };       // the big alert vibrates with a pattern array: counts every alert (the soft beep, vibrate(40), is not an alert)
 // Record every HUD event the SPA queues (the LCD feed), sanitised exactly as api.buddy does
 const sent = []; const ob = T.api.buddy;
 T.api.buddy = function (ev) { sent.push(Object.assign({}, ev, typeof ev.next === 'string' ? { next: T.hudAscii(ev.next) } : {})); return ob.apply(this, arguments); };
@@ -1995,7 +1995,7 @@ if ((e = lead('wu', 'Warm-up 1 of 5', 'Arm circles'))) return e;
 if (q('h1 .sw2[role=status]')) return 'wu-lead-in-has-side-chip';   // non-per-side lead-in: no side chip
 if (S.wo.gEnd) return 'wu-real-timer-started-early';
 ev = sent[sent.length - 1];
-if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'wu-lcd-payload ' + lastEv();
+if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles') return 'wu-lcd-payload ' + lastEv();
 { const nn = sent.length, end = S.wo.swEnd; clock += 500; A.gready('0'); q('[data-a=gready]') && q('[data-a=gready]').click();   // second Ready tap during the lead-in: ignored, countdown not restarted
   if (S.wo.ld !== 'g' || S.wo.swEnd !== end || sent.length !== nn) return 'wu-ready-twice ' + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
 clock -= 500; tick(4000); if (S.screen !== 'switch') return 'wu-lead-ended-early ' + g();
@@ -2028,7 +2028,7 @@ A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); q('[data-a=gready]').click();
 tick(2000); A.quit(); { const end = S.wo.swEnd; clock += 40000; T.tick(); if (S.screen !== 'switch' || !S.wo.ld || S.wo.swEnd !== end) return 'quit-not-paused ' + g();
   const nn = sent.length; A.mkeep(); if (S.wo.swEnd !== clock + 3000) return 'keep-going-resume ' + (S.wo.swEnd - clock);
-  ev = sent[sent.length - 1]; if (sent.length !== nn + 1 || ev.event !== 'rest_start' || ev.s !== 3 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'keep-going-lcd-resync ' + lastEv(); }
+  ev = sent[sent.length - 1]; if (sent.length !== nn + 1 || ev.event !== 'rest_start' || ev.s !== 3 || ev.next !== 'GET READY - Arm circles') return 'keep-going-lcd-resync ' + lastEv(); }
 if (S.screen !== 'switch' || S.wo.gEnd) return 'keep-going-state ' + g();
 A.quit(); A.mend(); await idle();
 if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 'quit-end ' + g() + lastEv();
@@ -2052,7 +2052,7 @@ A.swgo(); if (S.screen !== 'flex' || S.wo.gph !== 'run') return 'cd-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // dead hang done -> hip flexor, Right
 if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flexor ' + g();
 q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch', 8))) return e;
-ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
+ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Hip flexor - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
 { const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
   const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
@@ -2085,7 +2085,7 @@ if (!q('[data-a=hold]') || S.hold) return 'hold-button ' + g();
 q('[data-a=hold]').click();
 if ((e = lead('hold', '', 'Dead bug / hollow hold'))) return e;
 if (S.hold || S.screen !== 'switch') return 'hold-timer-started-early';
-ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug / hollow hold') return 'hold-lcd ' + lastEv();
+ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug hold') return 'hold-lcd ' + lastEv();
 { const nn = sent.length, end = S.wo.swEnd; clock += 500; A.hold(); A.hold(); clock -= 500;   // double tap on Start during the lead-in: ignored, countdown not restarted
   if (S.screen !== 'switch' || S.hold || S.wo.swEnd !== end || sent.length !== nn) return 'hold-double-start ' + g() + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
 { const v2 = vib; tick(5000);
@@ -2124,7 +2124,7 @@ T.SIDE_ORDER.splice(0, 2, 'L', 'R');
 S.day = 'mon'; A.start(); A.fnext();
 S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
 q('[data-a=gready]').click(); ev = sent[sent.length - 1];
-{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Kneeling hip flexor. - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
+{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Hip flexor - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
   T.SIDE_ORDER.splice(0, 2, 'R', 'L'); if (bad) return 'flip-side-lead-in ' + lastEv() + ' ' + (ch && ch.textContent); }
 A.mdiscard(); await idle();
 
@@ -2201,7 +2201,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert ready and all(e["event"] == "rest_start" for e in ready), evs
         assert {e["s"] for e in ready} >= {5, 3}, ready                       # 5 s lead-in, and the 3 s left after Keep going
         assert "GET READY - Plank" in [e["next"] for e in ready]
-        assert "GET READY - Dead bug / hollow hold" in [e["next"] for e in ready]
+        assert "GET READY - Dead bug hold" in [e["next"] for e in ready]
         assert all(all(32 <= ord(c) <= 126 for c in e["next"]) for e in ready)
     finally:
         srv.shutdown()

@@ -38,33 +38,43 @@ int main(void) {
   CHECK(!hudParseEvent("{\"event\":\"rest_start\",\"s\":\"90\"}", &ev));
   CHECK(!hudParseEvent("{\"event\":\"rest_start\"}", &ev));
   CHECK(!hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"unterminated}", &ev));
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Chest-supported DB row long name\"}", &ev) && strlen(ev.next) == 24 && ev.next[23] == '.');
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Chest-supported DB row long name\"}", &ev) && strcmp(ev.next, "Chest-supported DB row") == 0);   /* fallback cut: word boundary, no trailing "." */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Caf\\u00e9 \\\"x\\\"\"}", &ev) && strcmp(ev.next, "Caf? \"x\"") == 0);
   /* Side pages: "Switch to L|R - <exercise>" marks the switch step; sw 1 = to LEFT, 2 = to RIGHT, and next keeps only the exercise.
      Legacy "Switch to LEFT"/"Switch to RIGHT" still mark a switch (empty name). A normal exercise name is not a switch. */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - One-arm DB row\"}", &ev) && ev.seconds == 10 && ev.sw == 1 && strcmp(ev.next, "One-arm DB row") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":15,\"next\":\"Switch to R - One-arm DB row\"}", &ev) && ev.sw == 2 && strcmp(ev.next, "One-arm DB row") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - Bulgarian split squat\"}", &ev) && ev.sw == 1 && strcmp(ev.next, "Bulgarian split squat") == 0);   /* 21-char name fits after the prefix */
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 1 && strlen(ev.next) == 24 && ev.next[23] == '.');
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 1 && strcmp(ev.next, "Kneeling hip flexor") == 0);   /* fallback cut: word boundary, no trailing "." */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to LEFT\"}", &ev) && ev.sw == 1 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to RIGHT\"}", &ev) && ev.sw == 2 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to the bench\"}", &ev) && ev.sw == 0);
   /* Get-into-position lead-in: "GET READY - <exercise>" is sw 3 (same amber treatment), next keeps only the exercise; bare "GET READY" gives an empty name;
      a name that merely starts with those words, or a normal rest footer, is not a lead-in. */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Plank\"}", &ev) && ev.seconds == 5 && ev.sw == 3 && strcmp(ev.next, "Plank") == 0);
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":7,\"next\":\"GET READY - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 3 && strlen(ev.next) == 24 && ev.next[23] == '.');
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":7,\"next\":\"GET READY - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "Kneeling hip flexor") == 0);   /* fallback cut: word boundary, no trailing "." */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY\"}", &ev) && ev.sw == 3 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READYING\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "GET READYING") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Plank\"}", &ev) && ev.sw == 0);
   /* Per-side lead-in: the footer ends in " - R"/" - L"; a long name is cut but the suffix survives the 24-char cut. A short one is kept as is. */
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Kneeling hip flexor stretch - R\"}", &ev) && ev.sw == 3 && strlen(ev.next) == 24 && strcmp(ev.next, "Kneeling hip flexor. - R") == 0);
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - A very long stretch name indeed - L\"}", &ev) && ev.sw == 3 && strlen(ev.next) == 24 && strcmp(ev.next + 20, " - L") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Kneeling hip flexor stretch - R\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "Kneeling hip flexor - R") == 0);   /* suffix kept, name cut at a word boundary */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - A very long stretch name indeed - L\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "A very long stretch - L") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Calf stretch - L\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "Calf stretch - L") == 0);
   /* exactly 24 chars stays whole */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Kneeling hip flexor. - R\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "Kneeling hip flexor. - R") == 0);
   /* a very long name: the copy buffer keeps the suffix, and the cut keeps it too */
-  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - An extremely long stretch name that goes on and on - L\"}", &ev) && ev.sw == 3 && strlen(ev.next) == 24 && strcmp(ev.next + 20, " - L") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - An extremely long stretch name that goes on and on - L\"}", &ev) && ev.sw == 3 && strcmp(ev.next, "An extremely long - L") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row - R\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "One-arm DB row - R") == 0);   /* rest after Left */
+  /* Per-rep hold run: "HOLD - <label>" / "HOLD R - <label>" / "HOLD L - <label>" -> sw 4 (Right / no side) / 5 (Left); prefix removed.
+     "HOLDING..." or a bare "HOLD" is not a hold. */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":30,\"next\":\"HOLD R - WGS x5 - R\"}", &ev) && ev.sw == 4 && strcmp(ev.next, "WGS x5 - R") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":30,\"next\":\"HOLD L - WGS x5 - L\"}", &ev) && ev.sw == 5 && strcmp(ev.next, "WGS x5 - L") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":8,\"next\":\"HOLD - Scap pull-ups x8\"}", &ev) && ev.sw == 4 && strcmp(ev.next, "Scap pull-ups x8") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":8,\"next\":\"HOLD - Hip hinges x8\"}", &ev) && ev.sw == 4 && strcmp(ev.next, "Hip hinges x8") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":8,\"next\":\"HOLDING\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "HOLDING") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":8,\"next\":\"HOLD\"}", &ev) && ev.sw == 0);
+  /* fallback cut strips trailing punctuation and never adds "." */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Abcdefghijklmnopqrstuvw. xyz\"}", &ev) && strcmp(ev.next, "Abcdefghijklmnopqrstuvw") == 0);
   /* ASCII-only LCD font: a non-ASCII character (e.g. the old middle dot, raw UTF-8 or \u00b7) is drawn as '?' */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row \\u00b7 R\"}", &ev) && strcmp(ev.next, "One-arm DB row ? R") == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"Incline DB press 30\\u00b0\"}", &ev) && strcmp(ev.next, "Incline DB press 30?") == 0);

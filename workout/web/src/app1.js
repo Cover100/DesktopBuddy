@@ -218,17 +218,22 @@ const hudCut=(s,n)=>{if(s.length<=n)return s;let c=s.slice(0,n);
  for(const x of [' - ',' deg','...'])for(let k=1;k<x.length;k++)if(s[n-k+x.length-1]!==undefined&&c.endsWith(x.slice(0,k))&&s.startsWith(x,n-k)){c=c.slice(0,n-k);break}
  return c.replace(/[\s.-]+$/,'')};
 const hudAscii=t=>String(t).replace(/\s*[\u00B7\u2022]\s*/g,' - ').replace(/[\u2013\u2014\u2012\u2015]/g,'-').replace(/\u00D7/g,'x').replace(/\u00B0/g,' deg').replace(/[\u2018\u2019\u201A\u2032]/g,"'").replace(/[\u201C\u201D\u201E\u2033]/g,'"').replace(/\u2026/g,'...').replace(/[^\x20-\x7E]/g,'?');
+// LCD label of an exercise / flexibility item: its short lcd_name (data.js LCDN), else the full name cut at a word boundary (never a trailing "." or other punctuation)
+const lcdWordCut=(s,n)=>{if(s.length<=n)return s;let c=s.slice(0,n);const sp=c.lastIndexOf(' ');if(sp>0&&s[n]!==' ')c=c.slice(0,sp);return c.replace(/[\s.,;:!?\/-]+$/,'')};
+const lcdName=(id,alt)=>hudAscii(alt&&LCDN_ALT[id]?LCDN_ALT[id]:LCDN[id]||lcdWordCut(hudAscii((CAT[id]||FX[id]||[id])[0]),20));
+const lcdStep=(w,st)=>lcdName(st.id,gAlt(w,st.id))+(st.side?' - '+st.side:'');   // guided step: side letter always shown
+const lcdEx=ex=>lcdName(ex,false);
 // N5: the LCD keeps counting while the quit dialog pauses the phone's timers. On Keep going, re-send the active countdown
 // with the seconds left (queued rest_start, same payload as the countdown itself), so the LCD matches the phone again.
 function hudResync(){const w=S.wo;if(!w)return;let l,next;
  if(S.screen==='rest'&&w.si<w.steps.length-1){l=Math.ceil((w.restEnd-clk())/1000);next=restNext()}
  else if(S.screen==='switch'){l=Math.ceil((w.swEnd-clk())/1000);next=switchNext()}
  else if(gRunning()){l=Math.ceil((w.gEnd-clk())/1000);next=gRunNext()}
- else if(gResting()){l=Math.ceil((w.gEnd-clk())/1000);next=gName(w,gStep())}
+ else if(gResting()){l=Math.ceil((w.gEnd-clk())/1000);next=lcdStep(w,gStep())}
  else return;
  if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next})}
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
-const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=CAT[w.exs[nx.e].ex][0];
+const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=lcdEx(w.exs[nx.e].ex);
  // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
  return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
 function doneStep(){const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
@@ -250,7 +255,7 @@ function leaveBlock(){const w=S.wo;if(w.blk==='warmup')S.screen='active';else{w.
 // (or to the finish when the cool-down is empty). Isolated so the transition is easy to change.
 function afterFinalSet(){enterBlock('cooldown')}
 const gRunNext=()=>{const w=S.wo,st=gStep(),sp=st&&gSpec(w,st.id);return sp&&sp.ty==='rephold'?holdLcd(w,st,sp):gNextName()};
-const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?gName(w,nx):w.blk==='warmup'?'First set':'Finish'};
+const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?lcdStep(w,nx):w.blk==='warmup'?'First set':'Finish'};
 // Start the item's real run: a timed countdown, or the guided per-rep holds (rephold)
 function gBegin(w){const st=gSteps(w,w.blk)[w.gi];if(st.ty==='rephold')holdStart(w);else gStart(w)}
 function gStart(w){const st=gSteps(w,w.blk)[w.gi],sec=gSecs(w,st.id);w.gph='run';w.gEnd=clk()+sec*1000;api.buddy({event:'rest_start',s:Math.min(900,sec),next:gNextName()})}
@@ -263,7 +268,9 @@ function holdState(w,sp){const pl=holdPlan(sp),e=(clk()-w.hT0)/1000,ended=pl.fil
  if(ended>=pl.length)return{ph:'done',ended,tot:pl.length,e};
  const cur=pl[ended];return e<cur.t0?{ph:'move',cur,ended,tot:pl.length,e,rem:0}:{ph:'hold',cur,ended,tot:pl.length,e,rem:cur.t1-e}}
 const holdKey=hs=>hs.ph+':'+(hs.cur?hs.cur.r+'.'+hs.cur.p:'');
-const holdLcd=(w,st,sp)=>sp.lcd+' x'+sp.reps+(st.side?' - '+st.side:'');
+// Per-rep hold run: ONE queued rest_start, "HOLD R|L - <item> xN - R|L" (no side letter for a two-handed item: "HOLD - Scap pull-ups x8").
+// The firmware reads the "HOLD" prefix (sw 4 = Right / no side, Sky Blue; sw 5 = Left, amber) and shows a static HOLD screen.
+const holdLcd=(w,st,sp)=>'HOLD'+(st.side?' '+st.side:'')+' - '+(LCDN[st.id]||sp.lcd)+' x'+sp.reps+(st.side?' - '+st.side:'');
 function holdStart(w){const st=gSteps(w,w.blk)[w.gi],sp=gSpec(w,st.id),pl=holdPlan(sp),tot=Math.ceil(pl[pl.length-1].t1);
  w.gph='run';w.hT0=clk();w.hb=0;w.gEnd=w.hT0+tot*1000;w.hk=holdKey(holdState(w,sp));api.buddy({event:'rest_start',s:Math.min(900,tot),next:holdLcd(w,st,sp)})}
 function holdTick(w){const st=gSteps(w,w.blk)[w.gi];if(!st)return;const sp=gSpec(w,st.id),hs=holdState(w,sp);
@@ -271,7 +278,7 @@ function holdTick(w){const st=gSteps(w,w.blk)[w.gi];if(!st)return;const sp=gSpec
  const k=holdKey(hs);if(k!==w.hk){w.hk=k;save();render();return}   // hold / rep / position changed: redraw (at most once per hold)
  if(hs.ph==='hold'){const h=$('#hn');if(h)h.textContent=Math.max(1,Math.ceil(hs.rem));const rp=$('#hringp'),tot=sp.hold[hs.cur.p][1];if(rp)rp.setAttribute('stroke-dashoffset',(2*Math.PI*78*(1-Math.max(0,Math.min(1,hs.rem/tot)))).toFixed(1))}}
 // A primer's rest between its sets: the normal rest screen look, auto-advances to the next set's Ready page at 0
-function gRestStart(w,rs){w.gph='rest';w.gEnd=clk()+rs*1000;w.gRT=rs;w.gRB=0;api.buddy({event:'rest_start',s:rs,next:gName(w,gSteps(w,w.blk)[w.gi])});save();render()}
+function gRestStart(w,rs){w.gph='rest';w.gEnd=clk()+rs*1000;w.gRT=rs;w.gRB=0;api.buddy({event:'rest_start',s:rs,next:lcdStep(w,gSteps(w,w.blk)[w.gi])});save();render()}
 function gRestEnd(auto){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='rest')return;if(!auto)api.buddy({event:'rest_end'});w.gph='ready';save();render()}
 // Finish step k of the current block and move on. A per-side item goes through the 5 s stretch switch to the other side; a primer's first set goes through its rest.
 function gAdvance(k,cont){const w=S.wo;if(!w||S.screen!=='flex'||w.gi!==k)return;const steps=gSteps(w,w.blk),st=steps[k];if(!st)return;
@@ -340,12 +347,11 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
 const switchNext=()=>{const w=S.wo;let sd,nm;
  if(w.ld){   // lead-in: firmware sw=3 (GET READY header, amber), same queued rest_start as the switch
   // per-side lead-in: the footer ends in the side (" - R"), and the name is shortened first so the suffix survives the firmware's 24-char cut
-  if(w.ld==='g'){const st=gSteps(w,w.blk)[w.gi];if(st.side){const suf=' - '+st.side;let nm=hudAscii(leadName(w));
-   if(nm.length+suf.length>24)nm=nm.slice(0,24-suf.length-1).replace(/[\s.-]+$/,'')+'.';
-   return 'GET READY - '+nm+suf}}
+  if(w.ld==='g'){const st=gSteps(w,w.blk)[w.gi];if(st.side){const suf=' - '+st.side;   // per-side lead-in: the footer ends in the side (" - R"); lcd_name keeps it within 24 chars
+   return 'GET READY - '+lcdWordCut(hudAscii(leadName(w)),24-suf.length)+suf}}
   return 'GET READY - '+leadName(w)}
- if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
- else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
+ if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=lcdName(st.id,gAlt(w,st.id))}
+ else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=lcdEx(w.exs[st.e].ex)}
  return 'Switch to '+sd+' - '+nm};
 // Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
 function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
@@ -362,8 +368,8 @@ function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
 // The countdown before a guided item is the transition: 5 s before warm-up items and primers, 8 s before cool-down stretches (time to get down to the
 // floor), 5 s before a main-set hold. It IS the lead-in (never a second countdown on top), has Go now and no +5 s. A primer's second set follows the 20 s rest instead.
 const leadSecs=(w,kind)=>kind==='hold'?LEAD_S_MAIN:w.blk==='cooldown'?TRANSITION_S_COOLDOWN:TRANSITION_S_WARMUP;
-function leadName(w){if(w.ld==='hold'){return CAT[cur().ex][0]}
- const st=gSteps(w,w.blk)[w.gi];return gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
+function leadName(w){if(w.ld==='hold'){return lcdEx(cur().ex)}
+ const st=gSteps(w,w.blk)[w.gi];return lcdName(st.id,gAlt(w,st.id))}
 function leadStart(kind){const w=S.wo;if(!w||w.ld)return;const n=leadSecs(w,kind);w.ld=kind;w.swEnd=clk()+n*1000;w.swTot=n;w.swAnn=null;S.screen='switch';
  api.buddy({event:'rest_start',s:n,next:switchNext()});save();render()}
 function leadEnd(auto){const w=S.wo,kind=w.ld;w.ld=null;

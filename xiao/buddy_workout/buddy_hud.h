@@ -22,7 +22,7 @@ enum {
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
-typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to "), 3 = get-into-position lead-in (next starts with "GET READY")
+typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to "), 3 = get-into-position lead-in (next starts with "GET READY"), 4/5 = per-rep hold run (next starts with "HOLD": 4 = Right / no side, 5 = Left)
 
 // N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
 // slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
@@ -63,7 +63,32 @@ static inline const char *hudFindValue(const char *body, const char *key) {
 // Returns 1 (to LEFT) or 2 (to RIGHT), 0 when it is not a switch. The "Switch to " prefix and side are removed,
 // so next keeps only the exercise name. Legacy "Switch to LEFT"/"Switch to RIGHT" (no exercise) give an empty name.
 // The 5 s "Get into position" lead-in reuses the same hook: "GET READY" or "GET READY - <exercise>" returns 3.
+// Fallback cut of an LCD label longer than n chars (designer review, 14 Dec 2026): cut at a word boundary and strip trailing
+// spaces / punctuation, never add a ".". A single word longer than n is cut hard.
+static inline void hudWordCut(char *s, size_t n) {
+  size_t len = strlen(s);
+  if (len <= n) return;
+  size_t k = n;
+  if (s[n] != ' ') { size_t j = n; while (j > 0 && s[j] != ' ') j--; if (j > 0) k = j; }
+  s[k] = 0;
+  while (k > 0 && strchr(" .,;:!?/-", s[k - 1])) s[--k] = 0;
+}
+
+// Per-rep hold run (stretch timings): "HOLD - <label>", "HOLD R - <label>" or "HOLD L - <label>". Returns 4 (Right / no side:
+// Sky Blue HOLD header) or 5 (Left: amber HOLD header), 0 when it is not a hold. The prefix is removed, the label stays.
+static inline uint8_t hudHoldSide(char *next) {
+  if (strncmp(next, "HOLD", 4) != 0) return 0;
+  const char *q = next + 4;
+  uint8_t sw = 4;
+  if ((q[0] == ' ' && (q[1] == 'R' || q[1] == 'L') && strncmp(q + 2, " - ", 3) == 0)) { sw = q[1] == 'L' ? 5 : 4; q += 5; }
+  else if (strncmp(q, " - ", 3) == 0) q += 3;
+  else return 0;
+  memmove(next, q, strlen(q) + 1);
+  return sw;
+}
+
 static inline uint8_t hudSwitchSide(char *next) {
+  if (strncmp(next, "HOLD", 4) == 0) { uint8_t h = hudHoldSide(next); if (h) return h; }
   if (strncmp(next, "GET READY", 9) == 0 && (next[9] == 0 || strncmp(next + 9, " - ", 3) == 0)) {
     const char *q = next + (next[9] ? 12 : 9);
     memmove(next, q, strlen(q) + 1);
@@ -137,11 +162,15 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
     out->sw = nx ? hudSwitchSide(raw) : 0;
     if (strlen(raw) > HUD_NEXT_MAX) {
       size_t rl = strlen(raw);
-      if (out->sw == 3 && rl >= 4 && raw[rl - 4] == ' ' && raw[rl - 3] == '-' && raw[rl - 2] == ' ' && (raw[rl - 1] == 'R' || raw[rl - 1] == 'L')) {
-        // per-side lead-in: the " - R"/" - L" suffix always shows: name cut to 19 + ".", then the suffix (24 chars)
-        raw[HUD_NEXT_MAX - 5] = '.';
-        memmove(raw + HUD_NEXT_MAX - 4, raw + rl - 4, 5);
-      } else { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+      int sided = rl >= 4 && raw[rl - 4] == ' ' && raw[rl - 3] == '-' && raw[rl - 2] == ' ' && (raw[rl - 1] == 'R' || raw[rl - 1] == 'L');
+      if ((out->sw == 3 || out->sw == 0 || out->sw >= 4) && sided) {
+        // a " - R"/" - L" suffix always shows: the name is cut at a word boundary first, then the suffix
+        char suf[5];
+        memcpy(suf, raw + rl - 4, 5);
+        raw[rl - 4] = 0;
+        hudWordCut(raw, HUD_NEXT_MAX - 4);
+        strcat(raw, suf);
+      } else hudWordCut(raw, HUD_NEXT_MAX);   // names longer than 24: cut at a word boundary, no trailing "."
     }
     memcpy(out->next, raw, strlen(raw) + 1);   // per-side pages: the 10 s switch step reuses rest_start
   } else {

@@ -280,6 +280,7 @@ static void printHeap(const char *tag) {
 #define C_GOLD  0xFEAB   // #FFD65C (spec table lists 0xFEB7, which decodes to a pink #FFD6BD)
 #define C_MIST  0x8CB4
 #define C_TRACK 0x2187
+#define C_SKY   0x55FE   // Sky Blue #56BDF0: RIGHT side (same as the phone's Right colour)
 
 enum { HUD_IDLE, HUD_REST, HUD_GO, HUD_NUDGE };
 static int hudScreen = HUD_IDLE;            // full-screen HUD currently on the LCD (IDLE = eyes)
@@ -289,7 +290,7 @@ static uint32_t restEnd = 0, restTotal = 0, goUntil = 0;
 static char restNext[HUD_NEXT_MAX + 1] = "";
 static int restDrawnN = 0, restDrawnDig[3] = {-1, -1, -1}, restDrawnBar = -1;
 static bool restDrawnAmber = false;
-static uint8_t restSwitch = 0;             // switch-sides step: 1 = to LEFT, 2 = to RIGHT (header "SWITCH TO LEFT", amber digits and bar); 3 = "GET READY" lead-in (same amber look)
+static uint8_t restSwitch = 0;             // switch-sides step: 1 = to LEFT, 2 = to RIGHT (header "SWITCH TO LEFT", amber digits and bar); 3 = "GET READY" lead-in (same amber look); 4/5 = per-rep hold run: static "HOLD" header, 4 = Right / no side (Sky Blue), 5 = Left (amber)
 // cheers
 static int cheerKind = 0;                    // 0 none, 1 set done, 2 PR
 static uint32_t cheerT0 = 0;
@@ -353,7 +354,7 @@ static void hudNextLine(int cy, bool go) {
   char nm[HUD_NEXT_MAX + 10];
   if (restSwitch == 1 || restSwitch == 2) snprintf(nm, sizeof(nm), "%s - %s", restNext, go ? (restSwitch == 2 ? "RIGHT" : "LEFT") : (restSwitch == 2 ? "R" : "L"));
   else snprintf(nm, sizeof(nm), "%s", restNext);
-  bool pfx = !(go && restSwitch) && restSwitch != 3;   // "Next: " prefix, except on the switch GO! frame and the lead-in (just the exercise name)
+  bool pfx = !(go && restSwitch) && restSwitch != 3 && restSwitch < 4;   // "Next: " prefix, except on the switch GO! frame and the lead-in (just the exercise name)
   int ell = 0, k;
   if (pfx) k = hudFitNext(nm, HUD_NEXT_MAX_PX, &ell);
   else { k = (int)strlen(nm); const int avail = (HUD_NEXT_MAX_PX + 2) / 12;   // no "Next: " prefix: all 26 cells are free
@@ -373,19 +374,22 @@ static void hudRestDraw(uint32_t now, bool full) {
   uint32_t secs = hudRestSecondsLeft(now, restEnd);
   int32_t leftMs = (int32_t)(restEnd - now);
   int bar = hudRestBarW(leftMs > 0 ? (uint32_t)leftMs : 0, restTotal);
-  bool amber = secs <= 3 || restSwitch;
-  uint16_t col = amber ? C_AMBER : C_CREAM;
+  bool hold = restSwitch >= 4;                          // per-rep hold run: static HOLD screen (no countdown, no bar)
+  bool amber = !hold && (secs <= 3 || restSwitch);
+  uint16_t col = hold ? (restSwitch == 5 ? C_AMBER : C_SKY) : amber ? C_AMBER : C_CREAM;
   int xs[3], dig[3];
   int n = hudDigitCells(secs, xs, dig);
   if (amber != restDrawnAmber || n != restDrawnN) full = true;   // colour/width change: redraw once
   if (full) {
     tft.fillScreen(C_BG);
-    hudText(!restSwitch ? "REST" : restSwitch == 3 ? "GET READY" : restSwitch == 2 ? "SWITCH TO RIGHT" : "SWITCH TO LEFT", 160, 17, 2, amber ? C_AMBER : C_MIST);
+    hudText(hold ? "HOLD" : !restSwitch ? "REST" : restSwitch == 3 ? "GET READY" : restSwitch == 2 ? "SWITCH TO RIGHT" : "SWITCH TO LEFT", 160, 17, 2, hold ? col : amber ? C_AMBER : C_MIST);
     hudNextLine(220, false);
-    for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
-    hudRestBar(bar, amber ? C_AMBER : C_TEAL);
+    if (!hold) {   // HOLD: digits left blank (the phone counts the holds); the footer names the item, e.g. "WGS x5 - R"
+      for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
+      hudRestBar(bar, amber ? C_AMBER : C_TEAL);
+    }
     hudScreen = HUD_REST;
-  } else {
+  } else if (!hold) {
     for (int i = 0; i < n; i++) if (dig[i] != restDrawnDig[i]) hudSegDigit(xs[i], dig[i], restDrawnDig[i], col);
     if (bar != restDrawnBar) {
       if (bar < restDrawnBar) tft.fillRect(24 + bar, 190, restDrawnBar - bar, 10, C_TRACK);
@@ -602,7 +606,7 @@ static bool hudUpdate(uint32_t now) {
     return false;
   }
   if (restActive && !hudRestOverlayDeferred(restActive, restGo, cheerKind)) {
-    if (!restGo && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }
+    if (!restGo && restSwitch < 4 && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }   // a HOLD screen stays until the phone's rest_end or the next countdown
     if (restGo) {
       if ((int32_t)(now - goUntil) >= 0) { restActive = false; restGo = false; hudLeaveScreen(); }
       else { if (hudScreen != HUD_GO) hudGoDraw(); return true; }

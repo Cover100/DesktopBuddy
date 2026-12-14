@@ -111,7 +111,7 @@ for (const day of ['mon', 'tue']) { S.day = day; A.start(); await idle();
 // Today: name, cue and dose of every item (Mon upper)
 S.day = 'mon'; A.tab('today'); T.render(); await wait(100);
 const today = txt();
-for (const [id, dose] of [['wu_arm_circles_passthru', '60 s'], ['wu_wgs', '5 / side'], ['wu_leg_swings', '10 + 10 / side'], ['wu_primer_upper_a', '2 × 8'], ['wu_primer_upper_b', '2 × 8'], ['cd_deadhang', '30 s'], ['cd_hip_flexor', '40 s / side'], ['cd_hamstring', '40 s / side'], ['cd_figure4', '40 s / side'], ['cd_calf', '30 s / side']])
+for (const [id, dose] of [['wu_arm_circles_passthru', '60 s'], ['wu_wgs', '5 per\u00a0side'], ['wu_leg_swings', '10 + 10 per\u00a0side'], ['wu_primer_upper_a', '2 × 8'], ['wu_primer_upper_b', '2 × 8'], ['cd_deadhang', '30 s'], ['cd_hip_flexor', '40 s each side'], ['cd_hamstring', '40 s each side'], ['cd_figure4', '40 s each side'], ['cd_calf', '30 s each side']])
   if (!today.includes(EXP[id].cue) || !today.includes(dose)) return 'today-missing ' + id + ' ' + dose;
 // History: the new log shows each item's name + cue; the old one with a retired id still renders (its id shown as it is)
 A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
@@ -134,26 +134,32 @@ if (!q('[data-a=gready]') || !txt().includes('5 per side')) return 'ready-page '
 q('[data-a=gready]').click(); if (!S.wo.ld || S.wo.swTot !== 5) return 'lead-in ' + g();
 const n0 = sent.length; A.swgo(); await idle();
 if (S.wo.gph !== 'run' || !q('#hringp') || !q('[data-a=gdone]') || noSkip()) return 'run ' + g();
-const lab = () => q('#hpos').textContent + ' | ' + q('#hrep').textContent;
+const lab = () => q('#hpos').textContent + ' | ' + q('#hsub').textContent + ' | ' + q('#hrep').textContent;
+const ringCol = () => q('#hringp').getAttribute('stroke');
 const want = (t, pos, rep, n) => { if (!lab().includes(pos) || !lab().includes('Rep ' + rep + ' of 5') || soft() !== n || big()) return 'at-' + t + 's: ' + lab() + ' soft=' + soft() + ' big=' + big(); return ''; };
 let e;
-if ((e = want(0, 'Elbow drop · position 1 of 2 · hold 3 s', 1, 0))) return e;
+if ((e = want(0, 'Elbow drop | Position 1 of 2 · 3 s', 1, 0))) return e;
 if (q('#hn').textContent !== '3') return 'ring-number-0 ' + q('#hn').textContent;
+if (q('#gcue')) return 'cue-footer-on-hold-page';   // designer review: the cue stays on the item page only
+if (ringCol() !== '#56BDF0') return 'ring-not-sky-on-right ' + ringCol();
+if (q('#hpos').getClientRects()[0].height > 40) return 'position-name-wrapped';
 tick(1000); if (q('#hn').textContent !== '2' || soft() !== 0) return 'ring-number-1 ' + q('#hn').textContent;
-tick(2000); if ((e = want(3, 'Rotation · position 2 of 2', 1, 1))) return e;
-tick(3000); if ((e = want(6, 'Elbow drop · position 1 of 2', 2, 2))) return e;
+tick(2000); if ((e = want(3, 'Rotation | Position 2 of 2 · 3 s', 1, 1))) return e;
+tick(3000); if ((e = want(6, 'Elbow drop | Position 1 of 2 · 3 s', 2, 2))) return e;
 for (let t = 7; t <= 30; t++) tick(1000);       // second by second: a beep at the end of each of the 10 holds
 if (soft() !== 10 || big()) return 'ten-soft-beeps ' + soft() + '/' + big();
 if (!/All 5 reps done/.test(txt()) || !q('#hrep').textContent.includes('5 of 5') || S.screen !== 'flex' || S.wo.gph !== 'run') return 'after-last-hold ' + txt().slice(0, 120);
 if (!q('[data-a=gdone]') || noSkip()) return 'check-after-last-hold';
 tick(5000); T.tick(); if (soft() !== 10 || S.wo.gi !== stepIx('warmup', 'wu_wgs', 'R')) return 'moved-by-itself ' + soft() + g();    // waits for the check
-if (sent.slice(n0).filter(x => x.event === 'rest_start').length !== 1 || sent.slice(n0).filter(x => x.event === 'rest_start')[0].next !== 'WGS x5 - R') return 'lcd-one-label ' + JSON.stringify(sent.slice(n0));
+if (sent.slice(n0).filter(x => x.event === 'rest_start').length !== 1 || sent.slice(n0).filter(x => x.event === 'rest_start')[0].next !== 'HOLD R - WGS x5 - R') return 'lcd-one-label ' + JSON.stringify(sent.slice(n0));   // one event, HOLD treatment
 q('[data-a=gdone]').click(); await idle();
 if (S.screen !== 'switch' || S.wo.swTot !== 5 || S.wo.ld) return 'switch-5s ' + g();
-if (sent[sent.length - 1].event !== 'rest_start' || !/^Switch to L - World/.test(sent[sent.length - 1].next)) return 'switch-lcd ' + JSON.stringify(sent[sent.length - 1]);
+if (sent[sent.length - 1].event !== 'rest_start' || sent[sent.length - 1].next !== 'Switch to L - WGS') return 'switch-lcd ' + JSON.stringify(sent[sent.length - 1]);
 // Left side starts by itself after the switch; mid-hold early check: the check ends the side at once (3 holds in = 3 beeps), no skip anywhere
 clock = S.wo.swEnd; T.tick(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'run' || !q('.sb.l')) return 'left-auto ' + g();
+if (ringCol() !== '#F5B43C') return 'ring-not-amber-on-left ' + ringCol();
+if (sent[sent.length - 1].next !== 'HOLD L - WGS x5 - L') return 'left-hold-lcd ' + JSON.stringify(sent[sent.length - 1]);
 const b0 = soft(); tick(1000); tick(3000); tick(1000);   // t=5: one hold finished, in the 2nd
 if (soft() !== b0 + 1) return 'left-first-beep ' + (soft() - b0);
 q('[data-a=gdone]').click(); await idle();
@@ -174,7 +180,7 @@ const primer = async (day, id, lcd, pos) => {
   S.day = day; A.start(); await idle(); goto('warmup', stepIx('warmup', id, null, 0));
   q('[data-a=gready]').click(); if (!S.wo.ld || S.wo.swTot !== 5) return id + '-lead-in ' + g();
   A.swgo(); await idle(); const b0 = soft(), g0 = big();
-  if (!txt().includes('Rep 1 of 8') || !txt().includes(pos) || !txt().includes('hold 1 s') || !q('[data-a=gdone]')) return id + '-run-page ' + txt().slice(0, 100);
+  if (!txt().includes('Rep 1 of 8') || !txt().includes(pos) || q('#hsub').textContent !== 'Hold 1 s' || !q('[data-a=gdone]')) return id + '-run-page ' + txt().slice(0, 100);
   for (let i = 0; i < 8; i++) tick(1000);
   if (soft() - b0 !== 8 || big() !== g0 || !txt().includes('All 8 reps done') || !q('[data-a=gdone]')) return id + '-set1-beeps ' + (soft() - b0);
   q('[data-a=gdone]').click(); await idle();
@@ -236,21 +242,87 @@ return 'ok';
 
 
 def test_arm_circles_cue_changes_at_30s(built_spa: Path, tmp_path: Path):
-    """Arm circles: a 60 s timer in two halves; the cue stays "Circles 30 s, then pass-throughs 30 s" and its bold half moves at 30 s (visual only: no beep)."""
+    """Arm circles: a 60 s timer in two halves; the cue stays "Circles 30 s, then pass-throughs 30 s" and its bold half moves at 30 s, marked by exactly one soft beep (the per-hold beep, not the big alert; delivery lead Q6); the big completion alert sounds only at 60 s."""
     flow = r'''
 S.day = 'mon'; A.start(); await idle();
 A.gready('0'); A.swgo(); await idle();
 const c = () => q('#gcue'), b = () => c().querySelector('b').textContent;
 if (S.wo.gEnd !== clock + 60000 || c().dataset.ph !== '0' || b() !== 'Circles 30 s') return 'start ' + c().innerHTML;
 const full = c().textContent; if (full !== 'Circles 30 s, then pass-throughs 30 s') return 'cue-text ' + full;
-const n = buzz.length;
+const n = soft(), nb = big();
 for (let t = 1; t <= 29; t++) tick(1000);
 if (c().dataset.ph !== '0' || b() !== 'Circles 30 s') return 'at-29 ' + c().innerHTML;
+if (soft() !== n || big() !== nb) return 'beep-before-30 soft=' + (soft() - n) + ' big=' + (big() - nb);
 tick(1000);
 if (c().dataset.ph !== '1' || b() !== 'pass-throughs 30 s' || c().textContent !== full) return 'at-30 ' + c().innerHTML;
-if (buzz.length !== n) return 'beep-at-cue-change ' + (buzz.length - n);
-tick(29000); if (S.wo.gi !== 0 || S.wo.gph !== 'run') return 'before-60 ' + g();
-tick(1000); await idle(); if (S.wo.gi !== 1 || big() !== 1) return 'at-60 ' + g() + ' big=' + big();
+if (soft() !== n + 1 || big() !== nb || buzz[buzz.length - 1] !== 40) return 'soft-beeps-at-cue-change soft=' + (soft() - n) + ' big=' + (big() - nb) + ' last=' + JSON.stringify(buzz[buzz.length - 1]);   // exactly one soft beep (vibrate(40))
+for (let t = 31; t <= 59; t++) tick(1000);
+if (soft() !== n + 1 || big() !== nb) return 'extra-beep-31-59 soft=' + (soft() - n) + ' big=' + (big() - nb);
+if (S.wo.gi !== 0 || S.wo.gph !== 'run') return 'before-60 ' + g();
+tick(1000); await idle(); if (S.wo.gi !== 1 || big() !== nb + 1 || soft() !== n + 1) return 'at-60 ' + g() + ' big=' + (big() - nb) + ' soft=' + (soft() - n);   // the completion alert, once, at 60 s; no extra soft beep
+tick(3000); if (big() !== nb + 1 || soft() !== n + 1) return 'beep-after-60';
+return 'ok';
+'''
+    run_flow(built_spa, tmp_path, flow)
+
+
+def test_designer_review_labels_beeps_and_lcd_names(built_spa: Path, tmp_path: Path):
+    """Designer review of 9e5f14b: hold page label (big position name + small "Position n of m" line, no cue footer), a soft beep + vibrate at every
+    position / rep change, "5 per side" / "40 s each side" with a non-breaking space (phone, Today), short lcd_name on every LCD payload,
+    no trailing ".", the main-set switch still "Switch to L - One-arm DB row", the side letter always present, one HOLD event per per-rep hold item."""
+    flow = r'''
+let e;
+const nb = '\u00a0';
+S.day = 'mon'; A.tab('today'); T.render(); await wait(100);
+const today = txt();
+if (!today.includes('5 per' + nb + 'side') || !today.includes('40 s each' + nb + 'side') || !today.includes('30 s each' + nb + 'side') || /\d \/ side/.test(today)) return 'today-dose-labels ' + JSON.stringify(today.slice(today.indexOf('Warm-up'), today.indexOf('Warm-up') + 400));
+S.day = 'mon'; A.start(); await idle();
+goto('warmup', stepIx('warmup', 'wu_wgs', 'R'));
+if (!q('#gcue')) return 'cue-missing-on-item-page';
+q('[data-a=gready]').click();
+if (!txt().includes('5 per' + nb + 'side') || /\d \/ side/.test(txt())) return 'lead-in-dose ' + txt().slice(0, 200);
+A.swgo(); await idle();
+if (q('#hpos').textContent !== 'Elbow drop' || q('#hsub').textContent !== 'Position 1 of 2 · 3 s') return 'hold-label ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
+if (q('#gcue') || txt().includes('Hold 3 s each position')) return 'cue-footer-on-hold-page';
+if (q('#hringp').getAttribute('stroke') !== '#56BDF0') return 'ring-right';
+const b0 = soft(), v0 = buzz.length;
+tick(3000);
+if (soft() !== b0 + 1 || buzz.length !== v0 + 1 || buzz[buzz.length - 1] !== 40) return 'position-change-beep ' + (soft() - b0) + '/' + (buzz.length - v0);
+if (q('#hpos').textContent !== 'Rotation' || q('#hsub').textContent !== 'Position 2 of 2 · 3 s') return 'hold-label-2 ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
+tick(3000);
+if (soft() !== b0 + 2 || buzz.length !== v0 + 2 || buzz[buzz.length - 1] !== 40) return 'rep-change-beep ' + (soft() - b0);
+if (q('#hpos').textContent !== 'Elbow drop' || !q('#hrep').textContent.includes('Rep 2 of 5')) return 'rep2-label';
+for (let t = 0; t < 24; t++) tick(1000);
+if (soft() !== b0 + 10 || buzz.length !== v0 + 10 || big()) return 'ten-beeps-and-vibrates ' + (soft() - b0) + '/' + (buzz.length - v0) + '/' + big();
+if (q('#hpos').textContent !== 'All 5 reps done' || q('#hsub').textContent !== '') return 'done-label ' + q('#hpos').textContent;
+A.mdiscard(); await idle();
+S.day = 'tue'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_primer_lower_b', null, 0));
+q('[data-a=gready]').click(); A.swgo(); await idle();
+if (q('#hpos').textContent !== 'Pause at bottom' || q('#hsub').textContent !== 'Hold 1 s' || q('#gcue')) return 'hinge-label ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
+const h0 = soft(); for (let i = 0; i < 8; i++) tick(1000);
+if (soft() !== h0 + 8) return 'hinge-beeps ' + (soft() - h0);
+A.mdiscard(); await idle();
+S.day = 'mon'; A.start(); await idle(); goto('cooldown', stepIx('cooldown', 'cd_hip_flexor', 'R'));
+if (!/40\s*s each\s+side/.test(txt())) return 'cooldown-ready-dose ' + txt().slice(0, 200);   // Ready page: big "40" + "s each side"
+q('[data-a=gready]').click();
+if (!txt().includes('40 s each' + nb + 'side') || /\d \/ side/.test(txt())) return 'cooldown-transition-dose ' + txt().slice(0, 200);
+A.swgo(); await idle(); clock = S.wo.gEnd; T.tick(); await idle();
+if (S.screen !== 'switch' || !txt().includes('40 s each' + nb + 'side') || /\d \/ side/.test(txt())) return 'stretch-switch-dose ' + txt().slice(0, 200);
+A.mdiscard(); await idle(); sent.length = 0;
+S.day = 'mon'; A.start(); await idle();
+const wu = await walk(() => S.screen === 'active'); if (!Array.isArray(wu)) return wu;
+for (let n = 0; n < 60 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+const cd = await walk(() => S.screen === 'result'); if (!Array.isArray(cd)) return cd;
+const nx = sent.filter(x => typeof x.next === 'string').map(x => x.next);
+if (!nx.includes('Switch to L - One-arm DB row')) return 'main-switch-regression ' + JSON.stringify(nx);
+if (!nx.includes('Switch to L - Hip flexor')) return 'stretch-switch-name ' + JSON.stringify(nx);
+for (const n of nx) {
+  if (/[.]$/.test(n) || /\.\s-\s[RL]$/.test(n)) return 'trailing-period ' + n;
+  if (/Kneeling|World|pass-throughs|greatest|band/.test(n)) return 'long-name-on-lcd ' + n;
+}
+for (const n of nx.filter(n => /^GET READY - (Hip flexor|Hamstring|Figure-four|Calf stretch|WGS|Leg swings)/.test(n))) if (!/ - [RL]$/.test(n)) return 'lead-in-without-side ' + n;
+for (const n of nx.filter(n => /^HOLD/.test(n))) if (!/^HOLD( [RL] - .+ - [RL]| - .+ x\d)$/.test(n)) return 'hold-label-shape ' + n;
+if (nx.filter(n => /^HOLD/.test(n)).length !== 4) return 'hold-events ' + JSON.stringify(nx.filter(n => /^HOLD/.test(n)));
 return 'ok';
 '''
     run_flow(built_spa, tmp_path, flow)
