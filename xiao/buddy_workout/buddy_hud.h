@@ -22,7 +22,7 @@ enum {
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
-typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to ")
+typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to "), 3 = get-into-position lead-in (next starts with "GET READY")
 
 // N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
 // slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
@@ -62,7 +62,13 @@ static inline const char *hudFindValue(const char *body, const char *key) {
 // Switch-sides payload in "next": "Switch to L" or "Switch to R", optionally followed by " - <exercise>".
 // Returns 1 (to LEFT) or 2 (to RIGHT), 0 when it is not a switch. The "Switch to " prefix and side are removed,
 // so next keeps only the exercise name. Legacy "Switch to LEFT"/"Switch to RIGHT" (no exercise) give an empty name.
+// The 5 s "Get into position" lead-in reuses the same hook: "GET READY" or "GET READY - <exercise>" returns 3.
 static inline uint8_t hudSwitchSide(char *next) {
+  if (strncmp(next, "GET READY", 9) == 0 && (next[9] == 0 || strncmp(next + 9, " - ", 3) == 0)) {
+    const char *q = next + (next[9] ? 12 : 9);
+    memmove(next, q, strlen(q) + 1);
+    return 3;
+  }
   if (strncmp(next, "Switch to ", 10) != 0) return 0;
   const char *p = next + 10;
   uint8_t sw;

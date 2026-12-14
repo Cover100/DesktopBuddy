@@ -49,6 +49,13 @@ int main(void) {
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to LEFT\"}", &ev) && ev.sw == 1 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to RIGHT\"}", &ev) && ev.sw == 2 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to the bench\"}", &ev) && ev.sw == 0);
+  /* Get-into-position lead-in: "GET READY - <exercise>" is sw 3 (same amber treatment), next keeps only the exercise; bare "GET READY" gives an empty name;
+     a name that merely starts with those words, or a normal rest footer, is not a lead-in. */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY - Plank\"}", &ev) && ev.seconds == 5 && ev.sw == 3 && strcmp(ev.next, "Plank") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":7,\"next\":\"GET READY - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 3 && strlen(ev.next) == 24 && ev.next[23] == '.');
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READY\"}", &ev) && ev.sw == 3 && ev.next[0] == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":5,\"next\":\"GET READYING\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "GET READYING") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Plank\"}", &ev) && ev.sw == 0);
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row - R\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "One-arm DB row - R") == 0);   /* rest after Left */
   /* ASCII-only LCD font: a non-ASCII character (e.g. the old middle dot, raw UTF-8 or \u00b7) is drawn as '?' */
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row \\u00b7 R\"}", &ev) && strcmp(ev.next, "One-arm DB row ? R") == 0);
