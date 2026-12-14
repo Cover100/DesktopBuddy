@@ -182,7 +182,7 @@ function allPRs(){
   const map=new Map();
   sess().forEach(s=>{
     (s.ex||[]).forEach(e=>{
-      if(!e||!e.ex||dis(e.ex))return;
+      if(!e||!e.ex)return;
       const t=CAT[e.ex]?CAT[e.ex][1]:'bw';
       (e.sets||[]).forEach(st=>{
         if(!st||st.completed===false)return;
@@ -247,7 +247,7 @@ function vCharts(){
 
   // 4.2 Per-Exercise Progression
   const loggedEx=[];
-  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&!dis(e.ex)&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
+  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
   const exList=loggedEx.length?loggedEx:['pullup'];
   const ex=(R.ex&&exList.indexOf(R.ex)>=0)?R.ex:exList[0];
   const mDefs=exMetricDefs(ex),m=R.exm[ex]||mDefs[0][0];
@@ -342,7 +342,6 @@ function vCharts(){
     if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
     return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
   }).join('')+'</div>';
-  h+=abCard(true);   // Slice 5 ladder card, level list always expanded (Wren §1.3)
   return h;
 }
 
@@ -480,17 +479,6 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
 function bdCard(){const b=S.bd,on=!!(b&&S.online),row=(k,t,d)=>'<button class="tg" data-a="bdtg" data-v="'+k+'" role="switch" aria-checked="'+!!(b&&b[k])+'"'+(on?'':' disabled')+'><span class="sp"><b>'+t+'</b><small class="mut">'+d+'</small></span><span class="sw"><i></i></span></button>';
  return '<div class="card sec" id="bdcard"><h2>Buddy screen</h2>'+(on?'':'<p class="mut sm" style="margin:2px 0 4px">Connect to Buddy to change</p>')+row('rest','Rest countdown on Buddy','Show rest timer on the Buddy screen')+row('cheer','Cheer animations','Happy eyes after a set, stars on a PR')+row('nudge','Workout reminder 4–7 pm','Gentle nudge if nothing is logged yet')+
  (b&&b.nudge?'<button class="btn sec sm2" data-a="bdtg" data-v="quiet_today" aria-pressed="'+!!b.quiet_today+'"'+(on?'':' disabled')+' style="margin-top:6px">'+(b.quiet_today?'Skipping today · undo':'Skip today')+'</button>':'')+'</div>'}
-// Slice 5 ab roller ladder card (Wren §1.4). full = Reports (level list always open).
-const abDose=L=>(L.items||[]).map(it=>{const c=CAT[it.ex]||['?','bw'],r=Array.isArray(it.reps)?it.reps[0]:it.reps;return (L.items.length>1?c[0]+' ':'')+it.sets+' × '+r+(c[1]==='hold'?' s':'')}).join(' + ');
-function abCard(full){const st=abState();if(!st)return'';const lv=st.D.levels;
- if(!st.started)return '<div class="card sec ab" id="abcard"><div class="row">'+tile('ex-walkout')+'<div class="sp"><h2>Ab roller path</h2><small class="mut">'+lv.length+' levels · start with plank + kneeling walkouts</small></div></div><button class="btn sec" data-a="abstart" style="margin-top:12px">Start L0</button></div>';
- const L=st.L,open=full||S.abOpen,ls=abLines();
- let h='<div class="card sec ab'+(st.passed?' ok':'')+'" id="abcard">'+(full?'<div class="abh">':'<button class="abh" data-a="abtg" aria-expanded="'+!!open+'">')+tile(L.n===0?'ex-walkout':'ex-ab-roller')+
-  '<span class="sp"><b>'+(st.goal?ic('i-star',16)+' Goal reached · '+esc(L.name):st.passed?ic('i-star',16)+' Level passed · move up to L'+(L.n+1):'Ab roller path')+'</b><small class="mut">Level '+L.n+' of '+st.max+' · '+esc(L.name)+' · '+esc(abDose(L))+'</small></span>'+(full?'</div>':ic('i-chev',20)+'</button>');
- h+='<div class="abd" aria-hidden="true">'+lv.map(x=>'<i class="'+(x.n<L.n||(x.n===L.n&&st.passed)?'d':x.n===L.n?'c':'')+'"></i>').join('')+'</div><div class="mut sm">Passed sessions: '+Math.min(st.k,st.need)+'/'+st.need+'</div>';
- if(st.passed&&!st.goal)h+='<button class="btn" data-a="abup" style="margin-top:10px">Move up</button>';
- if(open)h+='<div class="abl">'+lv.map(x=>{const r=ls.filter(l=>l.level===x.n).pop();return '<div class="row"><b>L'+x.n+'</b><span class="sp">'+esc(x.name)+'</span><small class="mut">'+(r?'Reached '+sd(r.date):esc(abDose(x)))+'</small></div>'}).join('')+'</div>';
- return h+'</div>'}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';
  if(m==='week'){const wk=planFor(dstr(monN(dnum(iso(nowDate())))+7*S.wkn)),ks=['mon','tue','wed','thu','fri','sat','sun'],same=ks.every(k=>!wk.diff[k].length);   // Wren §3.3 read-only preview
   return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+

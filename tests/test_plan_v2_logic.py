@@ -20,7 +20,7 @@ const STUB = [
   "const CM = { zone2_walk: 'Zone 2 walk', intervals: 'Intervals', easy_walk: 'Easy walk' };",
   "const kind = t => { const m = new Map(); DB.logs.forEach(l => { if (l.t === t) m.set(l.id, l) }); return [...m.values()].filter(x => !x.deleted && x.date).sort((a, b) => a.date < b.date ? -1 : 1) };",
   "const sess = () => kind('session').filter(s => s.ex);",
-  "this.T = { DB, PLAN, planFor, validatePlan, abState, abPass, setVol, wkTxt, dis, clone, snm };"
+  "this.T = { DB, PLAN, planFor, validatePlan, setVol, wkTxt, clone, snm };"
 ].join('\n');
 vm.runInContext(fs.readFileSync(D + 'data.js', 'utf8') + fs.readFileSync(D + 'plan.js', 'utf8') + '\n' + STUB, ctx);
 const T = ctx.T, P = T.planFor;
@@ -133,37 +133,19 @@ const VW = w => { const p = base(); p.weeks = [Object.assign({ start: '2026-12-1
   ok(!P('2026-12-14').days.mon.exercises.some(e => e.ex === 'ghost'), 'base unknown id dropped');
   ok(Array.isArray(P('2026-12-15').days.tue.exercises) && P('2026-12-15').days.tue.exercises.length === 4, 'non-object base day -> built-in'); }
 setPlan(base());
-// --- ab roller ladder ---
-ok(T.dis('ab_roller') && !P('2026-12-15').days.tue.exercises.some(e => e.lad), 'not started: Tue/Sat unchanged, ab roller disabled');
-ok(T.abState().started === false, 'not started state');
+// --- ab roller milestones removed (hardware item 5): no ladder, no slot swap ---
+ok(['abState', 'abPass', 'dis'].every(k => T[k] === undefined), 'ladder helpers removed');
+ok(T.PLAN.milestones === undefined, 'built-in plan has no milestones block');
 T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20261215-L0', date: '2026-12-15', ts: '2026-12-15T17:00:00+10:00', ex: 'ab_roller', level: 0, src: 'start' });
-{ const tue = P('2026-12-15').days.tue.exercises, sat = P('2026-12-15').days.sat.exercises;
-  ok(!tue.some(e => e.ex === 'deadbug_hold') && tue.slice(-2).map(e => e.ex).join() === 'plank,kneeling_walkout' && tue.slice(-2).every(e => e.rest_s === 75 && e.lad && e.level === 0), 'L0 injected on Tue');
-  ok(sat.filter(e => e.ex === 'plank').length === 1 && sat[sat.length - 1].ex === 'kneeling_walkout', 'Sat replaces plank with L0 items');
-  ok(!P('2026-12-15').diff.tue.length && !P('2026-12-15').diff.sat.length, 'ladder rows not tagged Changed');
-  ok(P(dl).days.tue.exercises.find(e => e.ex === 'kneeling_walkout').sets === 2, 'deload applies to ladder too'); }
 T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20261216-L1', date: '2026-12-16', ts: '2026-12-16T17:00:00+10:00', ex: 'ab_roller', level: 1, from: 0, src: 'pass' });
-ok(!T.dis('ab_roller') && ex('2026-12-15', 'tue', 'ab_roller').var === 'k_partial_wall', 'current level = latest line');
-const ls = (id, date, sets, extra) => Object.assign({ t: 'session', id, date, session: 'lower_a', ex: [{ ex: 'ab_roller', sets }] }, extra || {});
-const good = () => [1, 2, 3].map(() => ({ reps: 8, completed: true, level: 1, clean: true }));
-T.DB.logs.push(ls('s1', '2026-12-19', good()));
-ok(T.abState().k === 1 && !T.abState().passed && T.abPass() === '', '1 of 2');
-T.DB.logs.push({ t: 'session', id: 's2', date: '2026-12-21', session: 'upper_a', ex: [{ ex: 'pullup', sets: [{ reps: 6 }] }] });
-ok(T.abState().k === 1, 'skipped (non-ladder) session neither passes nor resets');
-const broke = good(); broke[2].clean = false;
-T.DB.logs.push(ls('s3', '2026-12-22', broke));
-ok(T.abState().k === 0, 'clean:false set fails the session and resets the streak');
-T.DB.logs.push(ls('s4', '2026-12-26', good()));
-T.DB.logs.push(ls('s5', '2027-01-05', [{ reps: 3, level: 1 }], { deload: true }));
-ok(T.abState().k === 1, 'deload session ignored (pauses streak)');
-T.DB.logs.push(ls('s6', '2027-01-12', good()));
-ok(T.abState().passed && T.abPass() === 'Level passed · move up to L2', 'passes across a deload week');
-ok(T.abState(ls('s7', '2027-01-13', [{ reps: 8, level: 1 }])).k === 0, 'extra (Result) session considered');
-T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20270113-L5', date: '2027-01-13', ts: 'x', ex: 'ab_roller', level: 5, from: 1, src: 'manual' });
-T.DB.logs.push(ls('s8', '2027-01-14', [1, 2, 3].map(() => ({ reps: 5, level: 5 }))), ls('s9', '2027-01-16', [1, 2, 3].map(() => ({ reps: 5, level: 5 }))));
-ok(T.abState().goal && T.abPass() === 'Goal reached', 'L5 passed = goal reached');
-T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20270113-L5', date: '2027-01-13', ex: 'ab_roller', level: 5, deleted: true });
-ok(T.abState().n === 1, 'tombstone undoes a milestone line');
+{ const p = base(); p.milestones = { ab_roller: { v: 1, slots: { tue: 'deadbug_hold', sat: 'plank' }, levels: [{ n: 0, items: [{ ex: 'kneeling_walkout', sets: 3, reps: [6, 6] }] }] } }; setPlan(p);
+  for (const ds of ['2026-12-15', dl]) {
+    const tue = P(ds).days.tue.exercises, sat = P(ds).days.sat.exercises;
+    ok(tue[tue.length - 1].ex === 'deadbug_hold' && !tue.some(e => e.lad || e.ex === 'kneeling_walkout'), 'Tue keeps the dead bug hold ' + ds);
+    ok(sat[sat.length - 1].ex === 'plank' && !sat.some(e => e.lad || e.ex === 'kneeling_walkout'), 'Sat keeps the plank ' + ds);
+  }
+  ok(T.validatePlan(p).err === undefined, 'plan with a milestones block still validates');
+  setPlan(base()); }
 // --- L/R volume (§B) ---
 ok(T.setVol('db_bulgarian_split_squat', { reps: 9, reps_l: 10, reps_r: 9, weight_kg: 10 }) === 380, 'split squat (10+9)x10x2');
 ok(T.setVol('db_row_1arm', { reps: 9, reps_l: 10, reps_r: 9, weight_kg: 20 }) === 380, 'one-arm row (10+9)x20x1');

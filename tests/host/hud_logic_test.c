@@ -40,6 +40,21 @@ int main(void) {
   CHECK(!hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"unterminated}", &ev));
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Chest-supported DB row long name\"}", &ev) && strlen(ev.next) == 24 && ev.next[23] == '.');
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Caf\\u00e9 \\\"x\\\"\"}", &ev) && strcmp(ev.next, "Caf? \"x\"") == 0);
+  /* Side pages: "Switch to L|R - <exercise>" marks the switch step; sw 1 = to LEFT, 2 = to RIGHT, and next keeps only the exercise.
+     Legacy "Switch to LEFT"/"Switch to RIGHT" still mark a switch (empty name). A normal exercise name is not a switch. */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - One-arm DB row\"}", &ev) && ev.seconds == 10 && ev.sw == 1 && strcmp(ev.next, "One-arm DB row") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":15,\"next\":\"Switch to R - One-arm DB row\"}", &ev) && ev.sw == 2 && strcmp(ev.next, "One-arm DB row") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - Bulgarian split squat\"}", &ev) && ev.sw == 1 && strcmp(ev.next, "Bulgarian split squat") == 0);   /* 21-char name fits after the prefix */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to L - Kneeling hip flexor stretch\"}", &ev) && ev.sw == 1 && strlen(ev.next) == 24 && ev.next[23] == '.');
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to LEFT\"}", &ev) && ev.sw == 1 && ev.next[0] == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to RIGHT\"}", &ev) && ev.sw == 2 && ev.next[0] == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to the bench\"}", &ev) && ev.sw == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row - R\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "One-arm DB row - R") == 0);   /* rest after Left */
+  /* ASCII-only LCD font: a non-ASCII character (e.g. the old middle dot, raw UTF-8 or \u00b7) is drawn as '?' */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"One-arm DB row \\u00b7 R\"}", &ev) && strcmp(ev.next, "One-arm DB row ? R") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"Incline DB press 30\\u00b0\"}", &ev) && strcmp(ev.next, "Incline DB press 30?") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"Pull-up\"}", &ev) && ev.sw == 0 && strcmp(ev.next, "Pull-up") == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90}", &ev) && ev.sw == 0 && ev.next[0] == 0);
   CHECK(hudParseEvent("{\"event\":\"set_done\"}", &ev) && ev.type == HUD_EV_SET_DONE);
   CHECK(hudParseEvent("{\"event\":\"pr\"}", &ev) && ev.type == HUD_EV_PR);
   CHECK(hudParseEvent("{\"event\":\"rest_end\"}", &ev) && ev.type == HUD_EV_REST_END);

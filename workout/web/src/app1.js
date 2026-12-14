@@ -71,6 +71,7 @@ const api={
   hq:[],hb:false,
   buddy(ev){
     if(!api.key())return;
+    if(typeof ev.next==='string')ev=Object.assign({},ev,{next:hudAscii(ev.next)});   // LCD choke point: payloads that reach the Buddy screen are pure ASCII
     if(api.hq.length>=4)api.hq.shift();
     api.hq.push(ev);api.hpump();
   },
@@ -130,7 +131,7 @@ const api={
   }
 };
 // Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
-const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return String(d&&d.session?(SN[d.session]||d.session):'').slice(0,16)});
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudAscii(String(d&&d.session?(SN[d.session]||d.session):'')).slice(0,16)});
 const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
@@ -170,7 +171,7 @@ const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
 const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=wOf(ex,x);if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
 const pbTxt=ex=>{if(!CAT[ex])return'—';const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:ex==='ab_roller'?'L'+b.w+' · '+b.v+'x':b.v+'x')};
 const lastTxt=ex=>{if(!CAT[ex])return'—';const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>esc(t==='hold'?s.duration_sec:s.reps)).join('·'),w=Number(l.sets[0].weight_kg);return(t==='rw'&&Number.isFinite(w)&&w?esc(fk(w))+' kg · ':'')+v};
-const bump=pe=>{if(!CAT[pe.ex]||pe.lad||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
+const bump=pe=>{if(!CAT[pe.ex]||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
  if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
 const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.sets[0].weight_kg:wlo(pe.weight_kg)};
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
@@ -185,22 +186,55 @@ function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLA
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
  const nd=nowDate();
  S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},lr:{},rt:{},deload:wk.deload,ws:wk.weekStart,blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
- exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save();api.buddy({event:'workout_start'})}
+ exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});sideReset(S.wo);enterBlock('warmup');save();api.buddy({event:'workout_start'})}
 const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
 // New best vs logged history (first PR per exercise per workout only; no PR without history)
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
 // rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
+// The Buddy LCD font is ASCII-only: map typographic characters to ASCII, anything else to '?'. Used for every HUD event payload.
+const hudAscii=t=>String(t).replace(/\s*[\u00B7\u2022]\s*/g,' - ').replace(/[\u2013\u2014\u2012\u2015]/g,'-').replace(/\u00D7/g,'x').replace(/\u00B0/g,' deg').replace(/[\u2018\u2019\u201A\u2032]/g,"'").replace(/[\u201C\u201D\u201E\u2033]/g,'"').replace(/\u2026/g,'...').replace(/[^\x20-\x7E]/g,'?');
+// N5: the LCD keeps counting while the quit dialog pauses the phone's timers. On Keep going, re-send the active countdown
+// with the seconds left (queued rest_start, same payload as the countdown itself), so the LCD matches the phone again.
+function hudResync(){const w=S.wo;if(!w)return;let l,next;
+ if(S.screen==='rest'&&w.si<w.steps.length-1){l=Math.ceil((w.restEnd-clk())/1000);next=restNext()}
+ else if(S.screen==='switch'){l=Math.ceil((w.swEnd-clk())/1000);next=switchNext()}
+ else if(gRunning()){l=Math.ceil((w.gEnd-clk())/1000);next=gNextName()}
+ else return;
+ if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next})}
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
-const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
-function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
+const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=CAT[w.exs[nx.e].ex][0];
+ // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
+ return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
+function doneStep(){const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
- if(pe.lad){r.level=pe.level;r.clean=true}                                   // ladder sets (Sage §A3)
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
- w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
- if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
-function nextStep(){const w=S.wo;hudRestEnd();beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+ finishSet(r)}
+// Single guarded advance out of the rest screen, shared by the NEXT SET / SKIP REST tap and the 0 s auto-advance
+// (reps are written to w.log by the picker on change, so both paths save them identically). The screen guard makes it
+// one-shot per rest period: whichever of tap/countdown comes second finds S.screen !== 'rest' and does nothing.
+// auto=true sends no rest_end: the firmware shows GO! itself at 0 and a rest_end would be a stray extra event.
+function advanceRest(auto){const w=S.wo;if(!w||S.screen!=='rest')return;if(!auto)hudRestEnd();beepOff();w.pend=[];w.beeped=0;if(w.si>=w.steps.length-1)afterFinalSet();else{w.si++;sideReset(w);S.screen='active'}save();render()}
+const nextStep=()=>advanceRest(false);
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
-const blockItems=(w,b)=>b==='warmup'?PL().blocks.warmup.concat(primer(w.type)):PL().blocks.cooldown;
+// Guided warm-up / cool-down engine. w.gi = current step, w.gph = 'ready' | 'run'. Every move is keyed by the
+// step index it starts from, so a stale tap or a second trigger for the same step does nothing.
+function enterBlock(b){const w=S.wo;w.blk=b;w.gi=0;w.gph='ready';S.screen='flex';if(!gSteps(w,b).length)leaveBlock()}
+function leaveBlock(){const w=S.wo;if(w.blk==='warmup')S.screen='active';else{w.end=clk();S.screen='result'}}
+// Option (b): the final set of the final exercise has no rest; its check goes straight to cool-down step 1
+// (or to the finish when the cool-down is empty). Isolated so the transition is easy to change.
+function afterFinalSet(){enterBlock('cooldown')}
+const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?gName(w,nx):w.blk==='warmup'?'First set':'Finish'};
+function gStart(w){const st=gSteps(w,w.blk)[w.gi],sec=gSecs(w,st.id);w.gph='run';w.gEnd=clk()+sec*1000;api.buddy({event:'rest_start',s:Math.min(900,sec),next:gNextName()})}
+// Finish step k of the current block and move on. cont = came from a running countdown at 0.
+function gAdvance(k,cont){const w=S.wo;if(!w||S.screen!=='flex'||w.gi!==k)return;const steps=gSteps(w,w.blk),st=steps[k];if(!st)return;
+ const nx=steps[k+1];if(!nx||nx.id!==st.id)w[w.blk][st.id]=true;          // item done once its last side is done
+ if(!nx){leaveBlock();save();render();return}
+ w.gi=k+1;w.gph='ready';
+ if(cont&&st.side&&nx.side&&nx.id===st.id){w.gi=k;w.gsw=1;w.gph='switch';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;S.screen='switch';   // per-side: switch step, then the other side
+  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
+ save();render()}
+const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
+const blockItems=(w,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(w.type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers)
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
  return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
@@ -212,3 +246,45 @@ function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S
 let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
 function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
 const beepOff=()=>{};
+
+// ---------- per-side pages (approved side-pages design, Cody 14 Dec 2026) ----------
+const SWITCH_S=10;
+const sideKey=sd=>sd==='L'?'reps_l':'reps_r';
+const otherSide=sd=>SIDE_ORDER[SIDE_ORDER[0]===sd?1:0];
+// Side pages only for per-side rep exercises with L/R logging on; otherwise the single-page flow as before
+const sideMode=(w,pe)=>isLR(pe.ex)&&CAT[pe.ex][1]!=='hold'&&(w.lr||{})[pe.ex]!==false;
+const sideCur=w=>w.sph==null?SIDE_ORDER[0]:w.sph;          // SIDE_ORDER[0] | 'sw' | SIDE_ORDER[1]
+const sideRec=(w,st)=>w.log[st.e][st.s];
+// Start of a set: first side, stepper at the target
+function sideReset(w){const{st,pe}=cur();w.sph=SIDE_ORDER[0];w.sv=target(pe,st.s);w.s1=null;w.swEdit=0;w.rEdit=0}
+const sideActive=()=>{const w=S.wo;if(!w||S.screen!=='active')return false;const{pe}=cur();return sideMode(w,pe)};
+// The set stepper/record is written only when the second side is confirmed (Right data is held in the draft)
+function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
+ const sd=sideCur(w),first=sd===SIDE_ORDER[0];
+ if(first){w.s1=w.sv;w.sph='sw';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;w.swBeeped=0;S.screen='switch';
+  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
+ const r={completed:true};r[sideKey(sd)]=w.sv;r[sideKey(otherSide(sd))]=w.s1;r.reps=Math.min(r.reps_l,r.reps_r);
+ if(CAT[pe.ex][1]==='rw')r.weight_kg=w.wt[st.e];
+ finishSet(r)}
+// Common tail of a completed set (single-page or second side): record it, then rest / next step / cool-down
+function finishSet(r){const{w,st,pe}=cur();
+ w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
+ if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});afterFinalSet()}   // option (b): no rest after the final set
+ else if(st.rest===0){w.si++;sideReset(w);api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
+// Single guarded advance out of the switch countdown (auto at 0, or Go now): second side follows
+function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
+ if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself
+ if(!auto)api.buddy({event:'rest_end'});
+ w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
+// LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
+// "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
+const switchNext=()=>{const w=S.wo;let sd,nm;
+ if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
+ else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
+ return 'Switch to '+sd+' - '+nm};
+// Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
+function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
+ const onSwitch=S.screen==='switch'&&!w.gsw,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
+ if(!onSwitch&&!onLeft)return;const st=w.steps[w.si],r={completed:false};
+ // the second side was not confirmed, so it counts 0 (an unconfirmed set is never logged); the missing side is written as 0 so volume counts one side, not 2 x reps
+ r[sideKey(SIDE_ORDER[0])]=w.s1;r[sideKey(SIDE_ORDER[1])]=0;r.reps=0;if(CAT[w.exs[st.e].ex][1]==='rw')r.weight_kg=w.wt[st.e];w.log[st.e][st.s]=r}

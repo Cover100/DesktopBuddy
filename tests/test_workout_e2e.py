@@ -690,10 +690,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.toast && /listening|Offline/.test(S.toast.m)) return 'hud-failure-toasted';
       if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
-      // Hale S2: the final set never sends rest_start (phone shows "Last set done", LCD must not show GO!)
-      S.wo.si = S.wo.steps.length - 1; S.screen = 'active';
-      A.done(); await idle();
-      if (S.screen !== 'rest') return 'last-set-screen-' + S.screen;
+      // Hale S2 / option (b): the final set has no rest; its check goes straight to cool-down step 1 (no rest_start)
+      S.wo.si = S.wo.steps.length - 1; S.screen = 'active'; S.wo.sph = T.SIDE_ORDER[0];
+      var sideDone0 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone0(); await idle();
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'last-set-screen-' + S.screen + '-' + S.wo.blk;
       A.mdiscard(); await idle();
       // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
       await T.api.putBuddy({ day_names: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] });
@@ -769,11 +769,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"]
+        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "rest_start", "rest_end", "set_done"]   # final per-side set: switch countdown (rest_start), Go now (rest_end), Left done
         if deload:
             expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
         assert [e["event"] for e in ev] == expected, ev
-        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
+        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start after Left
+        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to L - One-arm DB row"}   # switch step drives the LCD countdown
         assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
@@ -826,20 +827,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
       "if (chip.getBoundingClientRect().height < 44) return 'chip-lt-44';" +
-      "if (!$('#abcard [data-a=abstart]') || !/Ab roller path/.test($('#abcard').textContent)) return 'no-start-l0';" +
-      "if ($$('.scr .card').findIndex(c => c.id === 'abcard') !== $$('.scr .card').findIndex(c => /This week/.test(c.textContent)) + 1) return 'card-not-below-this-week';" +
+      "if ($('#abcard') || /Ab roller path|Start L0/.test($('.scr').textContent)) return 'milestone-ui-left';" +
+      "if (!/Dead bug/.test($$('.ex b').map(b => b.textContent).join('|'))) return 'tue-dead-bug-missing';" +
       // M1: a plan PUT to the device changes the Today list (was read from the built-in PLAN)
       "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.tue.exercises[0].sets = 2; await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100);" +
       "if (!/2 × 10 · 25 kg total/.test($$('.ex')[0].textContent)) return 'm1-today-not-device-plan: ' + $$('.ex')[0].textContent;" +
       "return over() ? 'overflow' : 'ok';");
     await shot('spa-today-week-chip-ladder-start-360x800');
-    await step('ladder-start', "$('#abcard [data-a=abstart]').click(); await drain(); await wait(50);" +
-      "const ml = T.DB.logs.filter(l => l.t === 'milestone'); if (ml.length !== 1 || ml[0].level !== 0 || ml[0].src !== 'start' || ml[0].id !== 'ab_roller-20261215-L0') return 'milestone ' + JSON.stringify(ml);" +
-      "const names = $$('.ex b').map(b => b.textContent).join('|'); if (/Dead bug/.test(names) || !/Plank[|]Kneeling walkout/.test(names)) return 'tue-not-injected ' + names;" +
-      "if (!/Level 0 of 5 · Plank [+] kneeling walkouts/.test($('#abcard').textContent) || !/Passed sessions: 0.2/.test($('#abcard').textContent)) return 'card-state ' + $('#abcard').textContent;" +
-      "$('#abcard .abh').click(); if ($$('#abcard .abl .row').length !== 6 || !/Reached 15 Dec/.test($('#abcard .abl').textContent)) return 'level-list';" +
-      "if ($('#abcard .abh').getBoundingClientRect().height < 48) return 'card-target-lt-48'; $('#abcard').scrollIntoView({ block: 'center' }); return over() ? 'overflow' : 'ok';");
-    await shot('spa-ladder-card-l0-expanded-360x800');
+    // milestones removed: old milestone lines in the log change nothing on Tue
     await step('week-sheet', "window.scrollTo(0, 0); $('[data-a=wkopen]').click(); if ($$('.wkd').length !== 7) return 'days-' + $$('.wkd').length;" +
       "if ($('#wkt').textContent !== 'Week 1 of 4 · Build' || !/Same as base/.test($('.md').textContent)) return 'this-week ' + $('#wkt').textContent;" +
       "const tabs = $$('[role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
@@ -848,7 +843,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await shot('spa-week-preview-next-deload-360x800');
     await step('lr', "A.mkeep(); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; A.start(); A.fnext();" +
       "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; for (let i = 0; i < 40 && cx().ex !== 'db_bulgarian_split_squat'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
-      "A.done(); if (S.screen !== 'rest') return 'no-rest'; if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
+      "A.done(); if (S.screen !== 'switch') return 'no-switch'; A.swgo(); A.done(); if (S.screen !== 'rest') return 'no-rest'; if (!/Set 1 logged/.test($('.sheet').textContent)) return 'no-rl-summary'; $('[data-a=redit]').click(); if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
       "if ($('[data-a=lrtg]').getAttribute('aria-pressed') !== 'true') return 'chip-not-pressed';" +
       "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-sd=l][data-v=\"9\"]').click(); if (r().reps_l !== 9 || r().reps_r !== 9 || r().reps !== 9) return 'r-follow ' + JSON.stringify(r());" +
       "$('[data-sd=r][data-v=\"7\"]').click(); $('[data-sd=l][data-v=\"10\"]').click(); if (r().reps_l !== 10 || r().reps_r !== 7 || r().reps !== 7) return 'r-independent ' + JSON.stringify(r());" +
@@ -857,14 +852,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('lr-collapse', "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-a=lrtg]').click(); if ($$('.lrr').length || 'reps_l' in r() || r().reps !== 7) return 'collapse ' + JSON.stringify(r());" +
       "const d = JSON.parse(localStorage.getItem('bd_draft')); if (d.wo.lr.db_bulgarian_split_squat !== false) return 'lr-not-in-draft';" +
       "$('[data-a=lrtg]').click(); if ($$('.lrr').length !== 2 || r().reps_l !== 7 || r().reps_r !== 7) return 'expand ' + JSON.stringify(r()); return 'ok';");
-    await step('clean', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && !cx().lad; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
-      "if (cx().ex !== 'plank' || cx().rest_s !== 75) return 'ladder-step ' + JSON.stringify(cx()); if ($('.seg.cl')) return 'clean-on-active';" +
-      "A.done(); const st = S.wo.steps[S.wo.si], r = S.wo.log[st.e][st.s]; if (r.level !== 0 || r.clean !== true) return 'ladder-set ' + JSON.stringify(r);" +
-      "const radios = $$('.seg.cl [role=radio]'); if (radios.length !== 2 || radios[0].getAttribute('aria-checked') !== 'true') return 'toggle-default';" +
-      "radios[1].click(); if (S.wo.log[st.e][st.s].clean !== false || !/Doesn’t count toward passing/.test($('.sheet').textContent)) return 'form-broke';" +
-      "if ($('.seg.cl button').getBoundingClientRect().height < 48) return 'toggle-lt-48'; return over() ? 'overflow' : 'ok';");
-    await shot('spa-rest-ladder-clean-toggle-360x800');
-    await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent) || !/form broke/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
+    await step('no-ladder', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && cx().ex !== 'deadbug_hold'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); }" +
+      "if (cx().ex !== 'deadbug_hold' || S.wo.exs.some(e => e.lad)) return 'tue-ladder ' + JSON.stringify(S.wo.exs.map(e => e.ex));" +
+      "A.done(); if ($('.seg.cl')) return 'clean-toggle-left'; return over() ? 'overflow' : 'ok';");
+    await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
     // M2 (Hale PR #5): Reports/History volume goes through volume(); legacy per-side set = 2 x reps, L/R set = L + R
     await step('m2-volume', "const V = T.volume; if (typeof V !== 'function') return 'no-volume-seam';" +
       "const a = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 10, weight_kg: 10 }] }] }); if (a !== 400) return 'legacy-split-' + a;" +
@@ -957,8 +948,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert ses and ses[-1]["week_start"] == "2026-12-14" and "deload" not in ses[-1]
         ss = next(e for e in ses[-1]["ex"] if e["ex"] == "db_bulgarian_split_squat")["sets"]
         assert ss[0]["reps_l"] == 7 and ss[0]["reps_r"] == 7 and ss[0]["reps"] == 7
-        pl = next(e for e in ses[-1]["ex"] if e["ex"] == "plank")["sets"]
-        assert pl[0]["level"] == 0 and pl[0]["clean"] is False
+        assert ses and not any(e["ex"] in ("plank", "kneeling_walkout") for e in ses[-1]["ex"])   # no ladder: Tue ends with the dead bug hold
         plan = json.loads(store.read_file(store.plan_path)[0])
         assert plan["weeks"][0]["label"] == "Hotel week" and plan["cycle"]["start"] == "2026-12-14"
     finally:
@@ -1055,6 +1045,885 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert "SLICE6_E2E_OK" in res.stdout
         assert done.exists()
         assert month_gets.count("2026-11.ndjson") >= 3   # initial load, refetch after compaction, refetch after the empty read
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+
+def test_rest_countdown_auto_advances_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware bug fix: when the rest countdown hits 0 the SPA moves on by itself (next set / next exercise),
+    keeps the 0 s alert, saves the rest-screen rep pickers (incl. L/R) like NEXT SET, never double-advances,
+    and sends the Buddy LCD no extra event (the firmware shows GO! on its own, so no rest_end at 0)."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
+      // Controllable clock (starts at the pin) and a vibrate spy: beep() always calls navigator.vibrate first
+      let clock = ${PIN_MS}; T.now = () => clock;
+      let vib = 0; navigator.vibrate = () => { vib++; return true; };
+      // Monday = pull-up x2 (30 s rest) then Bulgarian split squat x2 (45 s rest, per side), so the steps are:
+      // 0 pullup s1 -> 1 pullup s2 -> 2 bulgarian s1 -> 3 bulgarian s2 (final)
+      const plan = JSON.parse(JSON.stringify(T.DB.plan));
+      const ex = plan.days.mon.exercises;
+      ex.length = 2;
+      Object.assign(ex[0], { sets: 2, rest_s: 30, reps: [6, 8] });
+      Object.assign(ex[1], { ex: 'db_bulgarian_split_squat', sets: 2, rest_s: 45, reps: [8, 10], weight_kg: 10, per_side: true });
+      T.DB.plan = plan;
+      S.day = 'mon';
+      const at = (si, scr, why) => (S.screen !== scr || S.wo.si !== si) ? why + ': expected si=' + si + '/' + scr + ' got si=' + S.wo.si + '/' + S.screen : '';
+      // jump the clock to the end of the current rest (+ optional offset ms) and run one tick
+      const toEnd = (ms = 0) => { clock = S.wo.restEnd + ms; T.tick(); };
+      A.start(); await idle(); A.fnext();
+
+      // 1. Mid-exercise: pull-up set 1 -> rest -> (reps picked) -> 0 s -> pull-up set 2 Active, no tap
+      A.done(); await idle();
+      let e = at(0, 'rest', 'rest1'); if (e) return e;
+      document.querySelector('[data-a=pick][data-v="7"]').click();   // rep picker on the rest screen
+      clock = S.wo.restEnd - 1000; T.tick();
+      if (S.screen !== 'rest') return 'advanced-before-zero';
+      if (vib) return 'vibrated-before-zero';
+      toEnd(); await idle();
+      if ((e = at(1, 'active', 'auto-mid'))) return e;
+      if (vib !== 1) return 'alert-not-kept-vib-' + vib;
+      if (S.wo.log[0][0].reps !== 7) return 'reps-not-saved-' + JSON.stringify(S.wo.log[0][0]);
+      if (S.wo.pend.length) return 'pend-not-cleared';
+      T.tick(); T.tick(); if ((e = at(1, 'active', 'stray-tick'))) return e;
+
+      // 2. Last set of an exercise: pull-up set 2 -> 0 s -> next exercise (Bulgarian set 1)
+      A.done(); await idle();
+      document.querySelector('[data-a=pick][data-v="8"]').click();
+      toEnd(); await idle();
+      if ((e = at(2, 'active', 'auto-next-exercise'))) return e;
+      if (S.wo.steps[2].e !== 1 || S.wo.log[0][1].reps !== 8) return 'next-exercise-or-reps ' + JSON.stringify(S.wo.log[0]);
+      if (vib !== 2) return 'alert-vib-' + vib;
+
+      // 3. Per-side set: Right page, switch, Left page, then rest; L=9, R=7 edited through the summary's Edit
+      sideDone1 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone1(); await idle();
+      if (S.screen !== 'rest') return 'no-rest-after-left';
+      if (!/Set 1 logged/.test(document.body.innerText)) return 'no-rl-summary';
+      document.querySelector('[data-a=redit]').click();
+      if (document.querySelectorAll('.lrr').length !== 2) return 'no-lr-rows';
+      document.querySelector('[data-sd=l][data-v="9"]').click();
+      document.querySelector('[data-sd=r][data-v="7"]').click();
+      toEnd(); await idle();
+      if ((e = at(3, 'active', 'auto-after-lr'))) return e;
+      const lr = S.wo.log[1][0];
+      if (lr.reps_l !== 9 || lr.reps_r !== 7) return 'lr-not-saved-' + JSON.stringify(lr);
+
+      // 4. Final set of the final exercise (option b): no rest at all; the check goes straight to cool-down step 1,
+      //    Right, switch, Left; the side steppers' values are logged
+      sideDone2 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone2(); await idle();
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-to-cooldown: got ' + S.screen + '/' + S.wo.blk;
+      const fin = S.wo.log[1][1];
+      if (fin.reps_l == null || fin.reps_r == null) return 'final-lr-not-saved-' + JSON.stringify(fin);
+      A.next(); T.tick();
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'stale-next-moved-' + S.screen;
+      A.mdiscard(); await idle();
+
+      // 5. No double advance. NEXT SET tapped at 0 s, then the countdown tick: one advance only
+      S.day = 'mon'; A.start(); await idle(); A.fnext(); A.done(); await idle();
+      clock = S.wo.restEnd;                    // countdown has just hit 0, tick has not run yet
+      A.next(); T.tick(); T.tick(); await idle();
+      if ((e = at(1, 'active', 'tap-then-tick'))) return e;
+      // ... and the other way round: tick first, then the late tap (button now stale): still one advance
+      const v0 = vib; A.done(); await idle(); toEnd();
+      if (vib !== v0 + 1) return 'second-rest-no-alert';   // a fresh rest after an auto-advance still beeps
+      A.next(); await idle();
+      if ((e = at(2, 'active', 'tick-then-tap'))) return e;
+      // SKIP REST with time left, then the old deadline passing: one advance only
+      sideDone3 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone3(); await idle();
+      const oldEnd = S.wo.restEnd;
+      A.next(); await idle();
+      if ((e = at(3, 'active', 'skip'))) return e;
+      clock = oldEnd + 5000; T.tick(); T.tick();
+      if ((e = at(3, 'active', 'skip-then-deadline'))) return e;
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Auto-advance flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('REST_AUTO_ADVANCE_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms)], capture_output=True, text=True, timeout=45, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "REST_AUTO_ADVANCE_OK" in res.stdout
+        # LCD events (cheer events pr/set_done aside): the three auto-advances send only their rest_start, no rest_end
+        # (the firmware shows GO! itself); rest_end appears only for the manual NEXT SET at 0 s and the SKIP REST tap, and
+        # the late tap after an auto-advance and the tick after a SKIP send nothing.
+        ev = [e["event"] for e in srv.buddy_events if e["event"] not in ("pr", "set_done")]
+        # per-side sets add the switch countdown (rest_start 10 s) and, when the test taps Go now, its rest_end
+        assert ev == ["workout_start", "rest_start", "rest_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end",
+                      "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end", "rest_start", "rest_end"], ev
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_guided_warmup_cooldown_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware item 3: guided one-item-at-a-time warm-up and cool-down with no skipping; timed items auto-advance at 0,
+    rep items advance on the check, per-side items follow SIDE_ORDER, the last warm-up item goes to set 1 and the last
+    cool-down item to the finish; the final working set goes straight to cool-down step 1 (option b)."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
+    store = BuddyStore(tmp_path / "data")
+    # Old logs written by the checklist era: skipped and partial warm-up / cool-down must still render
+    for n, (wu, cd) in enumerate([("skipped", "partial"), ("partial", "skipped")]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 1}-upper_a", "date": f"2026-12-0{n + 1}", "day": "mon", "session": "upper_a",
+            "duration_min": 30, "warmup": {"status": wu, "items": []}, "cooldown": {"status": cd, "items": ["cd_deadhang"]},
+            "ex": [{"ex": "pullup", "sets": [{"reps": 6, "completed": True}]}],
+        }).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
+      let clock = 1797386400000; T.now = () => clock;
+      let vib = 0; navigator.vibrate = () => { vib++; return true; };
+      const q = s => document.querySelector(s);
+      const txt = () => document.body.innerText;
+      const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph : '-');
+      const where = (scr, blk, gi, ph, why) => (S.screen !== scr || S.wo.blk !== blk || S.wo.gi !== gi || S.wo.gph !== ph) ? why + ': got ' + g() : '';
+      const toEnd = () => { clock = S.wo.gEnd; T.tick(); };
+      const skips = () => [...document.querySelectorAll('button,[role=button],[role=checkbox]')].filter(b => /skip|mark all/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') || '')) || ['fskip', 'fnext', 'all', 'fchk'].includes(b.dataset.a)).length;
+      let e;
+      S.day = 'mon'; A.start(); await idle();
+      // Monday warm-up: arm circles (60 s timed), WGS, leg swings, scap pull-ups, incline push-ups (rep items)
+      if ((e = where('flex', 'warmup', 0, 'ready', 'wu-start'))) return e;
+      if (!q('[data-a=gready]') || !txt().includes('Arm circles')) return 'wu-ready-missing';
+      if (q('.sheet .meta') || [...q('.sheet').querySelectorAll('span')].some(x => x.textContent.trim() === '60 s')) return 'wu-ready-small-dose-line-still-shown';   // only the big "60 s"
+      if (skips()) return 'skip-control-on-warmup-ready';
+      if (!q('[data-a=quit]')) return 'x-missing';
+
+      // 1. Timed item: Ready starts the countdown; at 0 it beeps and moves to the next item by itself
+      const ready = q('[data-a=gready]'); ready.click();
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-run'))) return e;
+      ready.click();                                   // stale second Ready tap: ignored
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-ready-twice'))) return e;
+      if (!q('#grest') || skips()) return 'wu-countdown-or-skip';
+      // Designer review: header "Warm-up 1 of 5", the stage keeps the current item's figure, "Next:" is the small hint line
+      if (q('.setc').textContent !== 'Warm-up 1 of 5') return 'wu-header-' + q('.setc').textContent;
+      { const u = q('.stage svg use'); if (!u || u.getAttribute('href') !== '#fx-armcircle') return 'wu-run-figure-' + (u && u.getAttribute('href')); }
+      if (!q('.hint') || !/^Next: World's greatest stretch/.test(q('.hint').textContent.trim()) || q('.nx')) return 'wu-run-next-line';
+      // Designer review: toasts sit at the top, under the header, not over the countdown
+      S.toast = { m: 'Paired · key saved on this phone', c: '' }; T.render();
+      { const t = q('.toast'), hd = q('.top'); if (!t || t.getBoundingClientRect().top < hd.getBoundingClientRect().bottom - 1 || t.getBoundingClientRect().top > 140) return 'toast-not-under-header-' + (t && Math.round(t.getBoundingClientRect().top));
+        const cd = q('#grest').getBoundingClientRect(); if (t.getBoundingClientRect().bottom > cd.top) return 'toast-covers-countdown'; }
+      S.toast = null; T.render();
+      clock = S.wo.gEnd - 1000; T.tick();
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-early'))) return e;
+      const v0 = vib; toEnd(); await idle();
+      if ((e = where('flex', 'warmup', 1, 'ready', 'wu-timed-auto'))) return e;
+      if (vib !== v0 + 1) return 'wu-no-alert-at-0';
+      T.tick(); T.tick(); if ((e = where('flex', 'warmup', 1, 'ready', 'wu-stray-tick'))) return e;
+
+      // 2. Rep items: show the target and a check; the check moves to the next item; a double tap moves one item only
+      if (!q('[data-a=gdone]') || !txt().includes("World's greatest stretch") || !txt().includes('5 / side')) return 'wu-rep-item ' + txt().slice(0, 100);
+      if (skips()) return 'skip-control-on-rep-item';
+      const chk = q('[data-a=gdone]'); chk.click(); chk.click();
+      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-rep-next'))) return e;
+      A.gdone('1');                                    // stale check for the previous item
+      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-stale-check'))) return e;
+      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 3, 'ready', 'wu-rep-3'))) return e;
+      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 4, 'ready', 'wu-rep-4'))) return e;
+      // 3. After the last warm-up item: straight into working set 1
+      q('[data-a=gdone]').click(); await idle();
+      if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
+
+      // 4. Work through the sets; the final set's check goes straight to cool-down step 1 (option b)
+      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+      if ((e = where('flex', 'cooldown', 0, 'ready', 'final-to-cooldown'))) return e;
+      if (skips()) return 'skip-control-on-cooldown';
+      if (!txt().includes('Dead hang')) return 'cd-first-' + txt().slice(0, 80);
+      q('[data-a=gready]').click(); toEnd(); await idle();
+      if ((e = where('flex', 'cooldown', 1, 'ready', 'cd-after-deadhang'))) return e;
+
+      // 5. Per-side stretch follows SIDE_ORDER (Left then Right at this stage)
+      const sides = () => T.gSteps(S.wo, 'cooldown').filter(s => s.id === 'cd_hip_flexor').map(s => s.side).join('');
+      if (sides() !== T.SIDE_ORDER.join('')) return 'side-order-' + sides();
+      if (!txt().includes('Right')) return 'cd-side-label-' + txt().slice(0, 120);
+      q('[data-a=gready]').click(); toEnd(); await idle();     // first side ends -> switch step
+      if (S.screen !== 'switch') return 'cd-switch-step: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();              // switch ends -> second side starts by itself
+      if ((e = where('flex', 'cooldown', 2, 'run', 'cd-second-side-auto'))) return e;
+      if (!txt().includes('Left')) return 'cd-second-side-label';
+      toEnd(); await idle();
+      if ((e = where('flex', 'cooldown', 3, 'ready', 'cd-after-sides'))) return e;
+      for (let n = 0; n < 24 && (S.screen === 'flex' || S.screen === 'switch'); n++) { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else if (S.screen === 'switch') { clock = S.wo.swEnd; T.tick(); } else toEnd(); await idle(); }
+      // 6. After the last cool-down item: the normal finish (result screen)
+      if (S.screen !== 'result') return 'cd-to-finish: ' + g();
+      const ln = T.sessionLine();
+      if (ln.warmup.status !== 'done' || ln.cooldown.status !== 'done') return 'status-' + ln.warmup.status + '-' + ln.cooldown.status;
+      A.mdiscard(); await idle();
+
+      // 7. Flip SIDE_ORDER: the per-side run order reverses (single source of truth)
+      const flip = T.SIDE_ORDER[0] === 'L' ? ['R', 'L'] : ['L', 'R'];
+      T.SIDE_ORDER.splice(0, 2, ...flip);
+      S.day = 'mon'; A.start(); A.fnext();
+      S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+      if (sides() !== flip.join('')) return 'side-order-flip-' + sides();
+      if (!txt().includes(flip[0] === 'R' ? 'Right' : 'Left')) return 'flip-first-side-label';
+      q('[data-a=gready]').click(); toEnd(); await idle();
+      if (S.screen !== 'switch') return 'flip-switch-step: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();
+      if ((e = where('flex', 'cooldown', 2, 'run', 'flip-second-side'))) return e;
+      if (!txt().includes(flip[1] === 'R' ? 'Right' : 'Left')) return 'flip-second-side-label';
+      T.SIDE_ORDER.splice(0, 2, ...flip.slice().reverse());
+      A.mdiscard(); await idle();
+
+      // 8. Early End workout records what it records today: items done so far -> partial, none -> skipped
+      S.day = 'mon'; A.start(); A.mend();
+      let ln2 = T.sessionLine();
+      if (ln2.warmup.status !== 'skipped') return 'early-end-none-' + ln2.warmup.status;
+      A.mdiscard(); await idle();
+      S.day = 'mon'; A.start(); q('[data-a=gready]').click(); toEnd(); A.mend();
+      ln2 = T.sessionLine();
+      if (ln2.warmup.status !== 'partial') return 'early-end-partial-' + ln2.warmup.status;
+      A.mdiscard(); await idle();
+
+      // 9. Old logs with skipped / partial warm-up and cool-down still render in Reports > History
+      T.DB.logs.push({ t: 'session', id: '20261201-upper_a', date: '2026-12-01', day: 'mon', session: 'upper_a', duration_min: 30, warmup: { status: 'skipped', items: [] }, cooldown: { status: 'partial', items: ['cd_deadhang'] }, ex: [{ ex: 'pullup', sets: [{ reps: 6, completed: true }] }] }, { t: 'session', id: '20261202-upper_a', date: '2026-12-02', day: 'mon', session: 'upper_a', duration_min: 30, warmup: { status: 'partial', items: ['wu_wgs'] }, cooldown: { status: 'skipped', items: [] }, ex: [{ ex: 'pullup', sets: [{ reps: 6, completed: true }] }] });
+      A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
+      ['session:20261201-upper_a', 'session:20261202-upper_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+      const h = txt();
+      for (const re of [/Warm-up: skipped/, /Cool-down: partial/, /Warm-up: partial/, /Cool-down: skipped/]) if (!re.test(h)) return 'history-missing ' + re + ' ' + h.slice(0, 300) + ' ids=' + T.DB.logs.map(l => l.t + ':' + l.id + ':' + l.date).join(',') + ' exp=' + [...document.querySelectorAll('[data-a=rphopen]')].map(b => b.dataset.v + '=' + b.getAttribute('aria-expanded')).join(',') + ' open=' + JSON.stringify(S.rp.open) + ' rows=' + document.querySelectorAll('[data-a=rphopen]').length + ' logs=' + T.DB.logs.length;
+      A.tab('today');
+
+      // 10. Empty warm-up goes straight to set 1; empty cool-down: the final set's check goes straight to the finish
+      const plan = JSON.parse(JSON.stringify(T.DB.plan)); plan.blocks = { warmup: [], cooldown: [] };
+      T.DB.plan = plan;
+      S.day = 'mon'; A.start(); await idle();
+      if (S.screen !== 'active' || S.wo.si !== 0) return 'empty-warmup: ' + S.screen + '/' + S.wo.si;
+      S.wo.si = S.wo.steps.length - 1; S.wo.sph = T.SIDE_ORDER[0]; sideDone4 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone4(); await idle();
+      if (S.screen !== 'result') return 'empty-cooldown: ' + S.screen + '/' + S.wo.blk;
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Guided flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('GUIDED_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms)], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "GUIDED_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+
+def test_milestones_removed_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware item 5: the ab roller milestones feature is gone. No milestone UI on Today / Reports, Tue keeps the dead
+    bug hold and Sat the plank even with old milestone lines and a plan that still has a milestones block; old ladder
+    logs still render in History; a backup with a milestones block and milestone lines still restores."""
+    import os
+    import threading
+    src = "".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "workout" / "web" / "src").glob("*.js")))
+    html = built_spa.read_text(encoding="utf-8")
+    for bad in ("abcard", "abstart", "abup(", "abLine", "abState", "abCard", "Ab roller path", "Move up to", "cleanSeg"):
+        assert bad not in src and bad not in html, f"milestone remnant in source/bundle: {bad}"
+    # HUD events the SPA can send: the list has no milestone cheer
+    sent = set(re.findall(r"event:\s*'([a-z_]+)'", src))
+    assert sent <= {"workout_start", "set_done", "pr", "rest_start", "rest_end", "nudge_dismiss", "workout_done"}, sent
+    store = BuddyStore(tmp_path / "data")
+    # the mock's default plan has empty days (the SPA then uses its built-in PLAN), so seed the built-in plan itself
+    plan = json.loads(subprocess.run(["node", "-e", "const fs=require('fs'),vm=require('vm');const c={};vm.createContext(c);"
+                                     "vm.runInContext(fs.readFileSync(process.argv[1],'utf8')+';this.P=PLAN',c);console.log(JSON.stringify(c.P))",
+                                     str(REPO_ROOT / "workout" / "web" / "src" / "data.js")], capture_output=True, text=True, check=True).stdout)
+    plan["milestones"] = {"ab_roller": {"v": 1, "slots": {"tue": "deadbug_hold", "sat": "plank"}, "rest_s": 75,
+                                        "pass": {"sessions": 2},
+                                        "levels": [{"n": 0, "name": "Kneeling walkout", "items": [{"ex": "kneeling_walkout", "sets": 3, "reps": [6, 6]}]}]}}
+    store.write_whole(store.plan_path, json.dumps(plan).encode())
+    for ln in [
+        {"t": "milestone", "id": "ab_roller-20261124-L0", "date": "2026-11-24", "ex": "ab_roller", "level": 0, "src": "start"},
+        {"t": "milestone", "id": "ab_roller-20261125-L2", "date": "2026-11-25", "ex": "ab_roller", "level": 2, "from": 1, "src": "pass"},
+        {"t": "session", "id": "20261124-lower_a", "date": "2026-11-24", "day": "tue", "session": "lower_a", "duration_min": 30,
+         "ex": [{"ex": "ab_roller", "sets": [{"reps": 8, "level": 1, "clean": False, "completed": True}]},
+                {"ex": "kneeling_walkout", "sets": [{"reps": 6, "level": 0, "clean": True, "completed": True}]}]},
+    ]:
+        store.append_log_line("2026-11", json.dumps(ln).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      const txt = () => document.body.innerText;
+      const mil = () => document.querySelector('#abcard,[data-a=abstart],[data-a=abup],[data-a=abtg],[data-a=clean],.seg.cl') || /Ab roller path|Move up to L|Start L0|Clean reps/.test(txt());
+      const names = () => [...document.querySelectorAll('.ex b')].map(b => b.textContent).join('|');
+      if (T.DB.plan.milestones === undefined) return 'device-plan-missing-milestones-block';
+      for (const [day, ms, want] of [['tue', Date.UTC(2026, 11, 15, 7), /Dead bug/], ['sat', Date.UTC(2026, 11, 19, 7), /Plank/]]) {
+        T.now = () => ms; S.day = day; S.cd = null; S.screen = 'today'; T.render();
+        if (mil()) return day + '-milestone-ui';
+        if (!want.test(names())) return day + '-exercise-missing ' + names();
+        if (/Kneeling walkout|Ab roller/.test(names())) return day + '-ladder-exercise ' + names();
+      }
+      A.tab('progress'); await idle(); await wait(200);
+      if (mil()) return 'reports-milestone-ui';
+      A.rpv('history'); await idle(); await wait(300);
+      ['session:20261124-lower_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+      let h = txt();
+      if (!/Ab roller/.test(h) || !/Kneeling walkout/.test(h)) return 'history-old-ladder-missing ' + h.slice(0, 400);
+      if (!/form broke/.test(h)) return 'history-form-broke-missing';
+      A.tab('backup'); await wait(50);
+      const p = JSON.parse(JSON.stringify(T.DB.plan));
+      p.milestones = { ab_roller: { v: 1, slots: { tue: 'deadbug_hold', sat: 'plank' }, rest_s: 75, pass: { sessions: 2 }, levels: [{ n: 0, name: 'Kneeling walkout', items: [{ ex: 'kneeling_walkout', sets: 3, reps: [6, 6] }] }] } };
+      const logs = [
+        { t: 'milestone', id: 'ab_roller-20261124-L1', date: '2026-11-24', ex: 'ab_roller', level: 1, from: 0, src: 'pass' },
+        { t: 'session', id: '20261126-lower_a', date: '2026-11-26', day: 'tue', session: 'lower_a', duration_min: 25, ex: [{ ex: 'kneeling_walkout', sets: [{ reps: 6, level: 0, clean: true, completed: true }] }] },
+      ].map(o => JSON.stringify(o)).join(String.fromCharCode(10));
+      const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ schema: 1, plan: p, logs: { '2026-11': logs } })], 'backup.json'));
+      const inp = document.querySelector('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(250);
+      if (!S.imp) return 'backup-rejected ' + (S.toast && S.toast.m);
+      S.imp.mode = 'merge'; A.impgo();   // restore = import (merge)
+      for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25);
+      if (S.imp) return 'restore-failed ' + (S.toast && S.toast.m);
+      await idle(); await wait(200);
+      if (!T.DB.logs.some(l => l.t === 'milestone' && l.level === 1)) return 'milestone-line-not-restored';
+      T.now = () => Date.UTC(2026, 11, 15, 7); S.day = 'tue'; S.cd = null; A.tab('today'); await idle();
+      if (mil()) return 'after-restore-milestone-ui';
+      if (!/Dead bug/.test(names())) return 'after-restore-tue ' + names();
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Milestone removal failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('MILESTONES_GONE_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, "1797386400000"], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "MILESTONES_GONE_OK" in res.stdout
+        plan = json.loads(store.read_file(store.plan_path)[0])
+        assert "milestones" in plan   # the restored plan kept the block; the app just ignores it
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_side_pages_e2e(built_spa: Path, tmp_path: Path):
+    """Side pages: Right page, 10 s switch (Go now / +5 s), Left page pre-filled from Right, one shared weight, rest only
+    after Left with the R/L summary, per-side stretches (one Ready, Right then Left by itself), SIDE_ORDER default R,L and
+    flip, old per-side logs still render."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10
+    store = BuddyStore(tmp_path / "data")
+    for n, st in enumerate([[{"reps": 9, "reps_l": 10, "reps_r": 9, "weight_kg": 20, "completed": True}], [{"reps": 10, "weight_kg": 20, "completed": True}]]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 2}-upper_a", "date": f"2026-12-0{n + 2}", "day": "mon", "session": "upper_a", "duration_min": 30,
+            "warmup": {"status": "done", "items": []}, "cooldown": {"status": "done", "items": []},
+            "ex": [{"ex": "db_row_1arm", "sets": st}]}).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const txt = () => document.body.innerText;
+let clock = 1797386400000; T.now = () => clock;
+let vib = 0; navigator.vibrate = () => { vib++; return true; };
+const g = () => S.screen + '/' + (S.wo ? S.wo.sph + '/' + S.wo.si : '-');
+const toRow = () => { S.day = 'mon'; A.start(); A.fnext(); const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e].ex; for (let i = 0; i < 40 && cx() !== 'db_row_1arm'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); } return cx() === 'db_row_1arm'; };
+let e;
+if (T.SIDE_ORDER.join('') !== 'RL') return 'default-order-not-RL-' + T.SIDE_ORDER.join('');
+
+// 1. RIGHT SIDE page first
+if (!toRow()) return 'no-row';
+const st0 = S.wo.steps[S.wo.si], rec = () => S.wo.log[st0.e][st0.s];
+if (S.screen !== 'active' || !/Set 1 of 3 · Right/.test(txt())) return 'right-header ' + g() + ' ' + txt().slice(0, 80);
+if (!q('.sb.r') || !/RIGHT SIDE/.test(q('.sb.r').textContent) || q('.sb.r').getBoundingClientRect().height < 55) return 'right-banner';
+if (!q('.stage.r') || q('.stage.r svg.mir')) return 'right-stage';
+if (/Each side/.test(txt())) return 'old-each-side-badge';
+if (!q('[data-a=wt]')) return 'right-weight-pills-missing';
+if (q('.wro')) return 'right-has-readonly-weight';
+if (q('#sv').textContent !== '10') return 'right-stepper-start-' + q('#sv').textContent;
+
+// 2. one shared weight: set on Right; Left shows it read-only
+q('[data-a=wt][data-v="15"]').click();
+q('[data-a=srep][data-v="-1"]').click(); q('[data-a=srep][data-v="-1"]').click();
+if (q('#sv').textContent !== '8') return 'stepper-minus-' + q('#sv').textContent;
+q('[data-a=done]').click(); await idle();
+// 3. 10 s switch with Go now and +5 s, no rest yet
+if (S.screen !== 'switch') return 'no-switch ' + g();
+if (rec()) return 'set-recorded-before-left';
+if (!/Switch to LEFT/.test(txt()) || !q('[data-a=swgo]') || !q('[data-a=sw5]')) return 'switch-controls';
+if (q('#swn').textContent !== '10') return 'switch-not-10s-' + q('#swn').textContent;
+if (/SECONDS REST|SKIP REST/.test(txt())) return 'rest-during-switch';
+q('[data-a=sw5]').click();
+if (q('#swn').textContent !== '15') return 'plus5-' + q('#swn').textContent;
+clock = S.wo.swEnd - 1000; T.tick();
+if (S.screen !== 'switch') return 'switch-advanced-early ' + g();
+const v0 = vib;
+q('[data-a=swgo]').click(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'go-now-no-left ' + g();
+A.swgo(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L') return 'stale-go-now-moved ' + g();
+// 4. LEFT SIDE page: pre-filled from Right, weight read-only
+if (!/Set 1 of 3 · Left/.test(txt()) || !q('.sb.l') || !/LEFT SIDE/.test(q('.sb.l').textContent)) return 'left-banner';
+if (!q('.stage.l svg.mir')) return 'left-stage-not-mirrored';
+if (q('#sv').textContent !== '8' || !/Matched to right: 8/.test(txt())) return 'left-not-prefilled-' + q('#sv').textContent;
+if (q('[data-a=wt]') || !q('.wro') || !/15 kg · same as right/.test(q('.wro').textContent)) return 'left-weight-not-shared';
+q('[data-a=srep][data-v="1"]').click();
+q('[data-a=done]').click(); await idle();
+// 5. rest only after Left, with the R/L summary and no post-set picker
+if (S.screen !== 'rest') return 'no-rest-after-left ' + g();
+const r1 = rec();
+if (!r1 || r1.reps_r !== 8 || r1.reps_l !== 9 || r1.reps !== 8 || r1.weight_kg !== 15 || r1.completed !== true) return 'log-' + JSON.stringify(r1);
+const sh = q('.sheet').textContent;
+if (!/Set 1 logged/.test(sh) || !/R 8/.test(sh) || !/L 9/.test(sh)) return 'summary-' + sh.slice(0, 120);
+if (q('.picker') || qa('.lrr').length) return 'picker-still-shown';
+if (q('[data-a=wt]')) return 'rest-weight-pills-still-shown';
+if (!/Right first/.test(txt()) || !/Set 2 of 3/.test(txt())) return 'next-line-' + txt().slice(0, 200);
+q('[data-a=redit]').click();
+if (qa('.lrr').length !== 2) return 'edit-not-lr-picker';
+// 6. rest ends by itself -> set 2 starts on Right; the weight carries over
+clock = S.wo.restEnd; T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'R' || !/Set 2 of 3 · Right/.test(txt())) return 'set2-right-page ' + g();
+if (q('[data-a=wt][aria-pressed=true]').dataset.v !== '15') return 'weight-not-carried';
+// 7. switch at 0: auto to Left, one advance only (Go now tapped after the tick does nothing more)
+q('[data-a=done]').click(); await idle();
+clock = S.wo.swEnd; T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'auto-switch ' + g();
+if (vib <= v0) return 'switch-no-alert';
+A.swgo(); T.tick(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L' || S.wo.si !== 10) return 'double-advance ' + g();
+if (S.screen === 'active' && !/Matched to right: 10/.test(txt())) return 'set2-left-prefill';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'rest') return 'set2-no-rest';
+// 8. Go now tapped at the same tick as the countdown hits 0: still one advance
+clock = S.wo.restEnd; A.next(); T.tick(); await idle();
+q('[data-a=done]').click(); await idle();
+clock = S.wo.swEnd; A.swgo(); T.tick(); T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'go-now-at-0 ' + g();
+// 9. Final set: Left done goes straight to cool-down, no rest
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-not-cooldown ' + g();
+A.mdiscard(); await idle();
+
+// 10. Quitting at the switch keeps Right as a partial set (no schema change)
+if (!toRow()) return 'no-row-2';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'quit-no-switch';
+A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0 || row.sets[0].reps !== 0 || row.sets[0].completed !== false) return 'partial-' + JSON.stringify(row); if (T.setVol(row.ex, row.sets[0]) !== 200) return 'partial-volume-' + T.setVol(row.ex, row.sets[0]); }   // S1: Right 10 x 20 kg = 200, not 2 x 10 x 20
+A.mdiscard(); await idle();
+
+// 10b. S2: quitting on the LEFT page keeps the Right reps as a partial set, and the exercise gets a Result row
+if (!toRow()) return 'no-row-2b';
+q('[data-a=wt][data-v="20"]').click();
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'quit-left-no-switch';
+A.swgo(); await idle();
+if (S.screen !== 'active' || !q('.sb.l')) return 'quit-left-not-left ' + g();
+q('[data-a=srep][data-v="1"]').click();   // Left stepper changed but not confirmed: unconfirmed reps are not logged
+A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0 || row.sets[0].completed !== false) return 'quit-left-partial-' + JSON.stringify(row); if (T.setVol(row.ex, row.sets[0]) !== 200) return 'quit-left-volume-' + T.setVol(row.ex, row.sets[0]); if (S.screen !== 'result' || !/One-arm DB row/.test(txt())) return 'quit-left-no-result-row'; }
+A.mdiscard(); await idle();
+
+// 10c. S2: the switch countdown expiring while the quit dialog is open does not advance or lose reps; Keep going resumes with the time left
+if (!toRow()) return 'no-row-2c';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'pause-no-switch';
+clock += 4000; T.tick();
+A.quit(); if (S.modal !== 'quit') return 'pause-no-dialog';
+clock += 12000; T.tick(); T.tick();
+if (S.screen !== 'switch' || S.modal !== 'quit') return 'pause-advanced-behind-dialog ' + g() + '/' + S.modal;
+if (q('#swn').textContent !== '6') return 'pause-countdown-moved-' + q('#swn').textContent;
+{ const ob = T.api.buddy.bind(T.api); window.__sent = []; T.api.buddy = ev => { window.__sent.push(JSON.parse(JSON.stringify(ev))); return ob(ev); };
+  A.mkeep(); T.api.buddy = ob; await idle();
+  const rs = window.__sent.filter(e => e.event === 'rest_start');
+  if (rs.length !== 1 || window.__sent.length !== 1) return 'n5-resync-count-' + JSON.stringify(window.__sent);
+  if (rs[0].s !== 6 || rs[0].next !== 'Switch to L - One-arm DB row') return 'n5-resync-payload-' + JSON.stringify(rs[0]); }
+if (S.modal) return 'pause-keep-modal';
+clock += 5000; T.tick(); if (S.screen !== 'switch') return 'pause-resumed-too-early ' + g();
+clock += 1500; T.tick(); await idle();
+if (S.screen !== 'active' || !q('.sb.l')) return 'pause-not-resumed ' + g();
+A.quit(); A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0) return 'pause-end-lost-right-' + JSON.stringify(row); }
+A.mdiscard(); await idle();
+
+// 10d. N1: resuming a draft left on the Switch screen re-sends the LCD switch countdown (queued rest_start)
+if (!toRow()) return 'no-row-2d';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'resume-no-switch';
+clock += 3000; T.tick();
+{ const d = JSON.parse(localStorage.getItem('bd_draft')); if (!d || d.screen !== 'switch') return 'resume-draft-not-switch';
+  S.wo = null; S.screen = 'today'; S.draft = d; T.resumeMark = 1; A.resume(); await idle(); }
+if (S.screen !== 'switch') return 'resume-not-switch ' + g();
+A.mdiscard(); await idle();
+A.mdiscard(); await idle();
+
+// 11. Flipping SIDE_ORDER to L,R reverses the pages (single source of truth)
+T.SIDE_ORDER.splice(0, 2, 'L', 'R');
+if (!toRow()) return 'no-row-3';
+if (!/Set 1 of 3 · Left/.test(txt()) || !q('.sb.l')) return 'flip-first-not-left';
+q('[data-a=done]').click(); await idle();
+if (!/Switch to RIGHT/.test(txt())) return 'flip-switch-label';
+A.swgo(); if (!/Set 1 of 3 · Right/.test(txt()) || !q('.sb.r')) return 'flip-second-not-right';
+T.SIDE_ORDER.splice(0, 2, 'R', 'L'); A.mdiscard(); await idle();
+
+// 12. Per-side stretch: one Ready tap, Right then Left by itself, switch step between, no skip
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
+if (q('.chip') || q('[data-a=fs]')) return 'stretch-ready-empty-chip';
+q('[data-a=gready]').click();
+if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
+if (q('.stage svg').classList.contains('mir') || getComputedStyle(q('.stage svg')).transform !== 'none') return 'stretch-right-mirrored';
+if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
+clock = S.wo.gEnd; T.tick(); await idle();
+if (S.screen !== 'switch' || !/Switch to LEFT/.test(txt()) || !/starts by itself/.test(txt())) return 'stretch-switch ' + g();
+q('[data-a=sw5]').click(); if (q('#swn').textContent !== '15') return 'stretch-plus5';
+q('[data-a=swgo]').click(); await idle();
+if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || !q('.sb.l') || qa('[data-a=gready]').length) return 'stretch-left-not-auto ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
+if (!/Cool-down 2 of 5 · Left/.test(txt())) return 'stretch-left-header';
+if (!q('.stage.l svg.mir') || getComputedStyle(q('.stage svg')).transform !== 'matrix(-1, 0, 0, 1, 0, 0)') return 'stretch-left-not-mirrored';
+A.swgo(); A.swgo(); T.tick(); if (S.wo.gi !== 2 || S.wo.gph !== 'run') return 'stretch-stale-go-now-advanced ' + S.wo.gi + '/' + S.wo.gph;
+clock = S.wo.gEnd; T.tick(); await idle();
+if (S.screen !== 'flex' || S.wo.gi !== 3 || S.wo.gph !== 'ready' || !S.wo.cooldown.cd_hip_flexor) return 'stretch-after-left ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
+A.mdiscard(); await idle();
+
+// 13. Old per-side logs (and legacy single-number ones) still render in History and Reports
+A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
+['session:20261202-upper_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+if (!/L 10 · R 9/.test(txt())) return 'history-old-lr-missing ' + txt().slice(0, 200);
+if (T.volume({ ex: [{ ex: 'db_row_1arm', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 20 }, { reps: 10, weight_kg: 20 }] }] }) !== 380 + 400) return 'old-volume';
+A.rpv('overview'); await idle(); if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'reports-overflow';
+return 'ok';
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
+    if (flow !== 'ok') throw new Error('Side pages failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('SIDE_PAGES_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "SIDE_PAGES_OK" in res.stdout
+        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to L - <exercise>"; Go now sends rest_end
+        sw = [e for e in srv.buddy_events if str(e.get("next", "")).startswith("Switch to L - ")]
+        assert sw and sw[0]["event"] == "rest_start" and sw[0]["s"] == 10, srv.buddy_events
+        assert any(e["s"] == 15 for e in sw), sw
+        assert any(str(e.get("next", "")).startswith("Switch to R - ") for e in srv.buddy_events)
+        # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
+        nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
+        assert "Switch to L - One-arm DB row" in nxt, nxt
+        assert any(n and n.startswith("Switch to L - Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
+        assert "Switch to R - One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
+        assert "One-arm DB row - R" in nxt, nxt                           # rest after Left -> next set starts on Right
+        assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
+        rs = [e for e in srv.buddy_events if e["event"] == "rest_start" and str(e.get("next", "")).startswith("Switch to L - ")]
+        assert any(e["s"] == 7 for e in rs), rs   # N1: resumed with 7 s left of the 10 s switch
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_lcd_payloads_ascii_e2e(built_spa: Path, tmp_path: Path):
+    """LCD payloads are pure ASCII: the SPA sanitises every HUD event at api.buddy (°, ·, –, ×, curly quotes), and the guided Ready page shows only the big number."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10
+    store = BuddyStore(tmp_path / "data")
+    for n, st in enumerate([[{"reps": 9, "reps_l": 10, "reps_r": 9, "weight_kg": 20, "completed": True}], [{"reps": 10, "weight_kg": 20, "completed": True}]]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 2}-upper_a", "date": f"2026-12-0{n + 2}", "day": "mon", "session": "upper_a", "duration_min": 30,
+            "warmup": {"status": "done", "items": []}, "cooldown": {"status": "done", "items": []},
+            "ex": [{"ex": "db_row_1arm", "sets": st}]}).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const q = s => document.querySelector(s);
+let clock = 1797386400000; T.now = () => clock;
+// unit checks of the LCD sanitiser
+const cases = [['Incline DB press 30°', 'Incline DB press 30 deg'], ['One-arm DB row · R', 'One-arm DB row - R'], ['30–45 s', '30-45 s'], ['a — b', 'a - b'], ['2 × 8', '2 x 8'], ['World\u2019s \u201cgreatest\u201d', 'World\'s "greatest"'], ['Wait…', 'Wait...'], ['caf\u00e9', 'caf?'], ["World's greatest stretch", "World's greatest stretch"]];
+for (const [i, o] of cases) { const r = T.hudAscii(i); if (r !== o) return 'ascii-map-' + JSON.stringify(i) + '-' + JSON.stringify(r); }
+// walk a whole Monday: warm-up, working sets (incline press is followed by the one-arm row), switch steps, cool-down
+S.day = 'mon'; A.start(); await idle();
+if (q('.tgt') && q('.sheet .meta')) return 'wu-ready-small-dose-line-still-shown';
+for (let i = 0; i < 200 && S.screen !== 'result'; i++) {
+  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else { clock = S.wo.gEnd; T.tick(); } }
+  else if (S.screen === 'switch') { clock += 1000; A.swgo(); }
+  else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }
+  else if (S.screen === 'active') A.done();
+  else return 'unexpected-' + S.screen;
+  await idle();
+}
+if (S.screen !== 'result') return 'not-finished-' + S.screen;
+A.finish(); await idle(); await wait(300);
+return 'ok';
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
+    if (flow !== 'ok') throw new Error('LCD ASCII flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('LCD_ASCII_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "LCD_ASCII_OK" in res.stdout
+        # Every string the SPA sent to the Buddy LCD is pure printable ASCII
+        nxt = [e.get("next") for e in srv.buddy_events if "next" in e]
+        assert len(nxt) >= 8, srv.buddy_events
+        bad = [n for n in nxt if not isinstance(n, str) or any(not 32 <= ord(c) <= 126 for c in n)]
+        assert not bad, bad
+        assert all(all(32 <= ord(c) <= 126 for c in str(v)) for ev in srv.buddy_events for v in ev.values() if isinstance(v, str)), srv.buddy_events
+        assert "Incline DB press 30 deg" in nxt, nxt          # "°" mapped to " deg"
+        assert "One-arm DB row - R" in nxt, nxt               # rest after Left
+        assert "Switch to L - One-arm DB row" in nxt, nxt
+        assert any(n.startswith("World's greatest stretch") for n in nxt), nxt   # straight apostrophe stays
     finally:
         srv.shutdown()
         srv.server_close()

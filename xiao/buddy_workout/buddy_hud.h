@@ -22,7 +22,7 @@ enum {
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
-typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; } HudEvent;
+typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to ")
 
 // N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
 // slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
@@ -59,6 +59,21 @@ static inline const char *hudFindValue(const char *body, const char *key) {
   return hudSkipWs(p + 1);
 }
 
+// Switch-sides payload in "next": "Switch to L" or "Switch to R", optionally followed by " - <exercise>".
+// Returns 1 (to LEFT) or 2 (to RIGHT), 0 when it is not a switch. The "Switch to " prefix and side are removed,
+// so next keeps only the exercise name. Legacy "Switch to LEFT"/"Switch to RIGHT" (no exercise) give an empty name.
+static inline uint8_t hudSwitchSide(char *next) {
+  if (strncmp(next, "Switch to ", 10) != 0) return 0;
+  const char *p = next + 10;
+  uint8_t sw;
+  if ((p[0] == 'L' || p[0] == 'R') && (p[1] == 0 || (p[1] == ' ' && p[2] == '-' && p[3] == ' '))) { sw = p[0] == 'R' ? 2 : 1; p += p[1] ? 4 : 1; }
+  else if (strncmp(p, "LEFT", 4) == 0 && p[4] == 0) { sw = 1; p += 4; }
+  else if (strncmp(p, "RIGHT", 5) == 0 && p[5] == 0) { sw = 2; p += 5; }
+  else return 0;
+  memmove(next, p, strlen(p) + 1);
+  return sw;
+}
+
 // Copy a JSON string value (p points at the opening quote) as printable ASCII for the 6x8 GFX font.
 // Escapes are reduced to their character, non-ASCII bytes become '?'. Names longer than max are
 // cut to max-1 chars + "." (spec §2). Returns 0 if the string is not terminated.
@@ -70,7 +85,7 @@ static inline int hudCopyText(const char *p, char *out, size_t max) {
   while (*p && *p != '"') {
     char c = *p++;
     if (c == '\\') { if (!*p) return 0; c = *p++; if (c == 'u') { for (int i = 0; i < 4 && *p; i++) p++; c = '?'; } }
-    if ((unsigned char)c < 32 || (unsigned char)c > 126) c = '?';
+    if ((unsigned char)c < 32 || (unsigned char)c > 126) c = '?';   // ASCII-only font: anything else is drawn as '?'
     if (n < max) out[n++] = c; else cut = 1;
   }
   if (*p != '"') return 0;
@@ -110,7 +125,12 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
     out->type = HUD_EV_REST_START;
     out->seconds = (uint16_t)s;
     const char *nx = hudFindValue(body, "\"next\"");
-    if (nx && !hudCopyText(nx, out->next, HUD_NEXT_MAX)) return 0;
+    char raw[HUD_NEXT_MAX + 15];
+    raw[0] = 0;   // room for the "Switch to L · " prefix (14 chars) in front of a full name
+    if (nx && !hudCopyText(nx, raw, sizeof(raw) - 1)) return 0;
+    out->sw = nx ? hudSwitchSide(raw) : 0;
+    if (strlen(raw) > HUD_NEXT_MAX) { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+    memcpy(out->next, raw, strlen(raw) + 1);   // per-side pages: the 10 s switch step reuses rest_start
   } else {
     return 0;
   }
