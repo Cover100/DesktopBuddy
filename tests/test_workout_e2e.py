@@ -826,20 +826,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
       "if (chip.getBoundingClientRect().height < 44) return 'chip-lt-44';" +
-      "if (!$('#abcard [data-a=abstart]') || !/Ab roller path/.test($('#abcard').textContent)) return 'no-start-l0';" +
-      "if ($$('.scr .card').findIndex(c => c.id === 'abcard') !== $$('.scr .card').findIndex(c => /This week/.test(c.textContent)) + 1) return 'card-not-below-this-week';" +
+      "if ($('#abcard') || /Ab roller path|Start L0/.test($('.scr').textContent)) return 'milestone-ui-left';" +
+      "if (!/Dead bug/.test($$('.ex b').map(b => b.textContent).join('|'))) return 'tue-dead-bug-missing';" +
       // M1: a plan PUT to the device changes the Today list (was read from the built-in PLAN)
       "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.tue.exercises[0].sets = 2; await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100);" +
       "if (!/2 × 10 · 25 kg total/.test($$('.ex')[0].textContent)) return 'm1-today-not-device-plan: ' + $$('.ex')[0].textContent;" +
       "return over() ? 'overflow' : 'ok';");
     await shot('spa-today-week-chip-ladder-start-360x800');
-    await step('ladder-start', "$('#abcard [data-a=abstart]').click(); await drain(); await wait(50);" +
-      "const ml = T.DB.logs.filter(l => l.t === 'milestone'); if (ml.length !== 1 || ml[0].level !== 0 || ml[0].src !== 'start' || ml[0].id !== 'ab_roller-20261215-L0') return 'milestone ' + JSON.stringify(ml);" +
-      "const names = $$('.ex b').map(b => b.textContent).join('|'); if (/Dead bug/.test(names) || !/Plank[|]Kneeling walkout/.test(names)) return 'tue-not-injected ' + names;" +
-      "if (!/Level 0 of 5 · Plank [+] kneeling walkouts/.test($('#abcard').textContent) || !/Passed sessions: 0.2/.test($('#abcard').textContent)) return 'card-state ' + $('#abcard').textContent;" +
-      "$('#abcard .abh').click(); if ($$('#abcard .abl .row').length !== 6 || !/Reached 15 Dec/.test($('#abcard .abl').textContent)) return 'level-list';" +
-      "if ($('#abcard .abh').getBoundingClientRect().height < 48) return 'card-target-lt-48'; $('#abcard').scrollIntoView({ block: 'center' }); return over() ? 'overflow' : 'ok';");
-    await shot('spa-ladder-card-l0-expanded-360x800');
+    // milestones removed: old milestone lines in the log change nothing on Tue
     await step('week-sheet', "window.scrollTo(0, 0); $('[data-a=wkopen]').click(); if ($$('.wkd').length !== 7) return 'days-' + $$('.wkd').length;" +
       "if ($('#wkt').textContent !== 'Week 1 of 4 · Build' || !/Same as base/.test($('.md').textContent)) return 'this-week ' + $('#wkt').textContent;" +
       "const tabs = $$('[role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
@@ -857,14 +851,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('lr-collapse', "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-a=lrtg]').click(); if ($$('.lrr').length || 'reps_l' in r() || r().reps !== 7) return 'collapse ' + JSON.stringify(r());" +
       "const d = JSON.parse(localStorage.getItem('bd_draft')); if (d.wo.lr.db_bulgarian_split_squat !== false) return 'lr-not-in-draft';" +
       "$('[data-a=lrtg]').click(); if ($$('.lrr').length !== 2 || r().reps_l !== 7 || r().reps_r !== 7) return 'expand ' + JSON.stringify(r()); return 'ok';");
-    await step('clean', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && !cx().lad; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
-      "if (cx().ex !== 'plank' || cx().rest_s !== 75) return 'ladder-step ' + JSON.stringify(cx()); if ($('.seg.cl')) return 'clean-on-active';" +
-      "A.done(); const st = S.wo.steps[S.wo.si], r = S.wo.log[st.e][st.s]; if (r.level !== 0 || r.clean !== true) return 'ladder-set ' + JSON.stringify(r);" +
-      "const radios = $$('.seg.cl [role=radio]'); if (radios.length !== 2 || radios[0].getAttribute('aria-checked') !== 'true') return 'toggle-default';" +
-      "radios[1].click(); if (S.wo.log[st.e][st.s].clean !== false || !/Doesn’t count toward passing/.test($('.sheet').textContent)) return 'form-broke';" +
-      "if ($('.seg.cl button').getBoundingClientRect().height < 48) return 'toggle-lt-48'; return over() ? 'overflow' : 'ok';");
-    await shot('spa-rest-ladder-clean-toggle-360x800');
-    await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent) || !/form broke/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
+    await step('no-ladder', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && cx().ex !== 'deadbug_hold'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
+      "if (cx().ex !== 'deadbug_hold' || S.wo.exs.some(e => e.lad)) return 'tue-ladder ' + JSON.stringify(S.wo.exs.map(e => e.ex));" +
+      "A.done(); if ($('.seg.cl')) return 'clean-toggle-left'; return over() ? 'overflow' : 'ok';");
+    await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
     // M2 (Hale PR #5): Reports/History volume goes through volume(); legacy per-side set = 2 x reps, L/R set = L + R
     await step('m2-volume', "const V = T.volume; if (typeof V !== 'function') return 'no-volume-seam';" +
       "const a = V({ ex: [{ ex: 'db_bulgarian_split_squat', sets: [{ reps: 10, weight_kg: 10 }] }] }); if (a !== 400) return 'legacy-split-' + a;" +
@@ -957,8 +947,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert ses and ses[-1]["week_start"] == "2026-12-14" and "deload" not in ses[-1]
         ss = next(e for e in ses[-1]["ex"] if e["ex"] == "db_bulgarian_split_squat")["sets"]
         assert ss[0]["reps_l"] == 7 and ss[0]["reps_r"] == 7 and ss[0]["reps"] == 7
-        pl = next(e for e in ses[-1]["ex"] if e["ex"] == "plank")["sets"]
-        assert pl[0]["level"] == 0 and pl[0]["clean"] is False
+        assert ses and not any(e["ex"] in ("plank", "kneeling_walkout") for e in ses[-1]["ex"])   # no ladder: Tue ends with the dead bug hold
         plan = json.loads(store.read_file(store.plan_path)[0])
         assert plan["weeks"][0]["label"] == "Hotel week" and plan["cycle"]["start"] == "2026-12-14"
     finally:
@@ -1405,6 +1394,144 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms)], capture_output=True, text=True, timeout=60, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "GUIDED_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+
+def test_milestones_removed_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware item 5: the ab roller milestones feature is gone. No milestone UI on Today / Reports, Tue keeps the dead
+    bug hold and Sat the plank even with old milestone lines and a plan that still has a milestones block; old ladder
+    logs still render in History; a backup with a milestones block and milestone lines still restores."""
+    import os
+    import threading
+    src = "".join(p.read_text(encoding="utf-8") for p in sorted((REPO_ROOT / "workout" / "web" / "src").glob("*.js")))
+    html = built_spa.read_text(encoding="utf-8")
+    for bad in ("abcard", "abstart", "abup(", "abLine", "abState", "abCard", "Ab roller path", "Move up to", "cleanSeg"):
+        assert bad not in src and bad not in html, f"milestone remnant in source/bundle: {bad}"
+    # HUD events the SPA can send: the list has no milestone cheer
+    sent = set(re.findall(r"event:\s*'([a-z_]+)'", src))
+    assert sent <= {"workout_start", "set_done", "pr", "rest_start", "rest_end", "nudge_dismiss", "workout_done"}, sent
+    store = BuddyStore(tmp_path / "data")
+    # the mock's default plan has empty days (the SPA then uses its built-in PLAN), so seed the built-in plan itself
+    plan = json.loads(subprocess.run(["node", "-e", "const fs=require('fs'),vm=require('vm');const c={};vm.createContext(c);"
+                                     "vm.runInContext(fs.readFileSync(process.argv[1],'utf8')+';this.P=PLAN',c);console.log(JSON.stringify(c.P))",
+                                     str(REPO_ROOT / "workout" / "web" / "src" / "data.js")], capture_output=True, text=True, check=True).stdout)
+    plan["milestones"] = {"ab_roller": {"v": 1, "slots": {"tue": "deadbug_hold", "sat": "plank"}, "rest_s": 75,
+                                        "pass": {"sessions": 2},
+                                        "levels": [{"n": 0, "name": "Kneeling walkout", "items": [{"ex": "kneeling_walkout", "sets": 3, "reps": [6, 6]}]}]}}
+    store.write_whole(store.plan_path, json.dumps(plan).encode())
+    for ln in [
+        {"t": "milestone", "id": "ab_roller-20261124-L0", "date": "2026-11-24", "ex": "ab_roller", "level": 0, "src": "start"},
+        {"t": "milestone", "id": "ab_roller-20261125-L2", "date": "2026-11-25", "ex": "ab_roller", "level": 2, "from": 1, "src": "pass"},
+        {"t": "session", "id": "20261124-lower_a", "date": "2026-11-24", "day": "tue", "session": "lower_a", "duration_min": 30,
+         "ex": [{"ex": "ab_roller", "sets": [{"reps": 8, "level": 1, "clean": False, "completed": True}]},
+                {"ex": "kneeling_walkout", "sets": [{"reps": 6, "level": 0, "clean": True, "completed": True}]}]},
+    ]:
+        store.append_log_line("2026-11", json.dumps(ln).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      const txt = () => document.body.innerText;
+      const mil = () => document.querySelector('#abcard,[data-a=abstart],[data-a=abup],[data-a=abtg],[data-a=clean],.seg.cl') || /Ab roller path|Move up to L|Start L0|Clean reps/.test(txt());
+      const names = () => [...document.querySelectorAll('.ex b')].map(b => b.textContent).join('|');
+      if (T.DB.plan.milestones === undefined) return 'device-plan-missing-milestones-block';
+      for (const [day, ms, want] of [['tue', Date.UTC(2026, 11, 15, 7), /Dead bug/], ['sat', Date.UTC(2026, 11, 19, 7), /Plank/]]) {
+        T.now = () => ms; S.day = day; S.cd = null; S.screen = 'today'; T.render();
+        if (mil()) return day + '-milestone-ui';
+        if (!want.test(names())) return day + '-exercise-missing ' + names();
+        if (/Kneeling walkout|Ab roller/.test(names())) return day + '-ladder-exercise ' + names();
+      }
+      A.tab('progress'); await idle(); await wait(200);
+      if (mil()) return 'reports-milestone-ui';
+      A.rpv('history'); await idle(); await wait(300);
+      ['session:20261124-lower_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+      let h = txt();
+      if (!/Ab roller/.test(h) || !/Kneeling walkout/.test(h)) return 'history-old-ladder-missing ' + h.slice(0, 400);
+      if (!/form broke/.test(h)) return 'history-form-broke-missing';
+      A.tab('backup'); await wait(50);
+      const p = JSON.parse(JSON.stringify(T.DB.plan));
+      p.milestones = { ab_roller: { v: 1, slots: { tue: 'deadbug_hold', sat: 'plank' }, rest_s: 75, pass: { sessions: 2 }, levels: [{ n: 0, name: 'Kneeling walkout', items: [{ ex: 'kneeling_walkout', sets: 3, reps: [6, 6] }] }] } };
+      const logs = [
+        { t: 'milestone', id: 'ab_roller-20261124-L1', date: '2026-11-24', ex: 'ab_roller', level: 1, from: 0, src: 'pass' },
+        { t: 'session', id: '20261126-lower_a', date: '2026-11-26', day: 'tue', session: 'lower_a', duration_min: 25, ex: [{ ex: 'kneeling_walkout', sets: [{ reps: 6, level: 0, clean: true, completed: true }] }] },
+      ].map(o => JSON.stringify(o)).join(String.fromCharCode(10));
+      const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ schema: 1, plan: p, logs: { '2026-11': logs } })], 'backup.json'));
+      const inp = document.querySelector('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(250);
+      if (!S.imp) return 'backup-rejected ' + (S.toast && S.toast.m);
+      S.imp.mode = 'merge'; A.impgo();   // restore = import (merge)
+      for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25);
+      if (S.imp) return 'restore-failed ' + (S.toast && S.toast.m);
+      await idle(); await wait(200);
+      if (!T.DB.logs.some(l => l.t === 'milestone' && l.level === 1)) return 'milestone-line-not-restored';
+      T.now = () => Date.UTC(2026, 11, 15, 7); S.day = 'tue'; S.cd = null; A.tab('today'); await idle();
+      if (mil()) return 'after-restore-milestone-ui';
+      if (!/Dead bug/.test(names())) return 'after-restore-tue ' + names();
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Milestone removal failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('MILESTONES_GONE_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, "1797386400000"], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "MILESTONES_GONE_OK" in res.stdout
+        plan = json.loads(store.read_file(store.plan_path)[0])
+        assert "milestones" in plan   # the restored plan kept the block; the app just ignores it
     finally:
         srv.shutdown()
         srv.server_close()

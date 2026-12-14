@@ -10,28 +10,10 @@ const isMon=s=>{const n=dnum(s);return Number.isFinite(n)&&monN(n)===n&&dstr(n)=
 const isLR=ex=>!!(CAT[ex]&&CAT[ex][3]===1);
 const exN=x=>CAT[x]?CAT[x][0]:String(x);
 const rng=v=>v==null?'—':Array.isArray(v)?(v[0]===v[1]?''+v[0]:v.join('–')):''+v;
-// Built-in cycle/milestones/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
+// Built-in cycle/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
 let _pr,_pn;
-const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','milestones','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
-// ---- ab roller ladder: definition in plan.milestones, progress = t:"milestone" log lines (§A1) ----
-const abDef=()=>{const m=PL().milestones,a=m&&m.ab_roller;return a&&Array.isArray(a.levels)&&a.levels.length?a:null};
-const abLines=()=>kind('milestone').filter(l=>l.ex==='ab_roller'&&Number.isInteger(l.level)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.ts||'')<String(b.ts||'')?-1:String(a.ts||'')>String(b.ts||'')?1:0);   // N6: consistent (0) when both lack ts
-const abCur=()=>abLines().pop()||null;
-const dis=ex=>ex==='ab_roller'&&!abCur();   // replaces the hard-coded DISABLED (Sage M3)
+const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
 const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.sets=3;if(!Array.isArray(n.reps))n.reps=Number.isFinite(n.reps)?[n.reps,n.reps]:[8,8];if(!Number.isFinite(n.rest_s))n.rest_s=60;return n};
-function abInject(days){const D=abDef(),c=abCur();if(!D||!c)return;const L=D.levels.find(x=>x.n===c.level);if(!L)return;
- Object.keys(D.slots||{}).forEach(k=>{const d=days[k];if(!d||!Array.isArray(d.exercises))return;const i=d.exercises.findIndex(e=>e.ex===D.slots[k]);if(i>=0)d.exercises.splice(i,1);
-  (L.items||[]).forEach(it=>{if(CAT[it.ex])d.exercises.push(Object.assign(normItem(clone(it)),{rest_s:D.rest_s||75,lad:1,level:L.n}))})})}
-// Ladder pass rule (§A3): last pass.sessions ladder sessions at the level all pass; deload sessions ignored.
-function abState(extra){const D=abDef();if(!D)return null;const c=abCur();if(!c)return{started:false,D};
- const L=D.levels.find(x=>x.n===c.level)||D.levels[0],need=(D.pass&&D.pass.sessions)||2,max=D.levels[D.levels.length-1].n,res=[];
- sess().concat(extra?[extra]:[]).filter(s=>s.date>=c.date&&!s.deload).forEach(s=>{let any=false,ok=true;
-  (L.items||[]).forEach(it=>{const e=(s.ex||[]).find(x=>x.ex===it.ex),sets=e?(e.sets||[]).filter(x=>x&&x.level===L.n):[],hold=CAT[it.ex]&&CAT[it.ex][1]==='hold',lo=Array.isArray(it.reps)?it.reps[0]:it.reps;
-   if(sets.length)any=true;if(sets.filter(x=>x.completed!==false&&x.clean!==false&&Number(hold?x.duration_sec:x.reps)>=lo).length<it.sets)ok=false});
-  if(any)res.push(ok)});
- let k=0;for(let i=res.length-1;i>=0&&res[i]&&k<need;i--)k++;
- return{started:true,D,L,n:L.n,max,need,k,passed:k>=need,goal:k>=need&&L.n>=max,line:c}}
-const abPass=st=>{st=st===undefined?abState():st;return st&&st.passed?(st.goal?'Goal reached':'Level passed · move up to L'+(st.n+1)):''};
 // ---- per-side volume (§B): (reps_l+reps_r) × kg × mul; legacy per-side = 2 × reps; holds/BW add 0 ----
 const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.weight_kg),r=Number(s&&s.reps);if(!s||!(Number.isFinite(w)&&w>0))return 0;
  if(isLR(ex)){const l=s.reps_l!=null?Number(s.reps_l):NaN,rr=s.reps_r!=null?Number(s.reps_r):NaN,n=Number.isFinite(l)&&Number.isFinite(rr)?l+rr:(Number.isFinite(r)&&r>0?2*r:0);return n>0?n*w*mul:0}
@@ -39,7 +21,7 @@ const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.wei
 const lrTxt=s=>s&&s.reps_l!=null&&s.reps_r!=null?'L '+s.reps_l+' · R '+s.reps_r:'';
 // ---- multi-week: weeks[] patches + repeating cycle (§C) ----
 const OPS={set:1,replace:1,add:1,remove:1,cardio:1};
-const okIt=it=>it&&typeof it==='object'&&CAT[it.ex]&&!dis(it.ex)&&CAT[it.ex][1]!=='cardio';
+const okIt=it=>it&&typeof it==='object'&&CAT[it.ex]&&CAT[it.ex][1]!=='cardio';
 function applyOp(days,o){const d=o&&days[o.day];if(!d||typeof d!=='object')return false;const xs=Array.isArray(d.exercises)?d.exercises:null,ix=xs?xs.findIndex(e=>e&&e.ex===o.ex):-1;
  if(o.op==='set'){if(ix<0)return false;['sets','reps','weight_kg','rest_s','per_side','load'].forEach(k=>{if(o[k]!==undefined)xs[ix][k]=o[k]});return true}
  if(o.op==='replace'){if(ix<0||!okIt(o.with))return false;const n=normItem(o.with);if(xs[ix].ss&&n.ss===undefined)n.ss=xs[ix].ss;xs[ix]=n;return true}
@@ -78,7 +60,7 @@ function dayDiff(b,r){const o=[];if(!b&&!r)return o;if(!b||!r)return[{ex:'',t:'D
  if(b.session!==r.session)o.push({ex:'',t:(SN[b.session]||b.session||'Rest')+' → '+(SN[r.session]||r.session||'Rest')});
  if(b.cardio||r.cardio){const x=b.cardio||{},y=r.cardio||{};if(x.mode!==y.mode)o.push({ex:'',t:(CM[x.mode]||x.mode||'—')+' → '+(CM[y.mode]||y.mode||'—')});
   [['duration_min',' min'],['speed_kmh',' km/h'],['incline_pct',' %']].forEach(([k,u])=>{if(JSON.stringify(x[k])!==JSON.stringify(y[k]))o.push({ex:'',t:rng(x[k])+' → '+rng(y[k])+u})})}
- const A=(b.exercises||[]).filter(e=>!e.lad),B=(r.exercises||[]).filter(e=>!e.lad),used={},extra=[];
+ const A=(b.exercises||[]),B=(r.exercises||[]),used={},extra=[];
  B.forEach(e=>{const j=A.findIndex((a,jj)=>!used[jj]&&a.ex===e.ex);if(j<0){extra.push(e);return}used[j]=1;const a=A[j],f=[];
   if(a.sets!==e.sets)f.push(a.sets+' → '+e.sets+' sets');if(JSON.stringify(a.reps)!==JSON.stringify(e.reps))f.push(rng(a.reps)+' → '+rng(e.reps));
   if(JSON.stringify(a.weight_kg)!==JSON.stringify(e.weight_kg))f.push(rng(a.weight_kg)+' → '+rng(e.weight_kg)+' kg');if(a.rest_s!==e.rest_s)f.push('rest '+a.rest_s+' → '+e.rest_s+' s');
@@ -92,13 +74,11 @@ let _pf={};
 function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs.length)_pf={p:P,l:DB.logs,n:DB.logs.length,m:{}};if(_pf.m[ds])return _pf.m[ds];
  const ws=monN(dnum(ds)),W=wkEntries(P),cov=W.filter(w=>{const s=dnum(w.start);return s<=ws&&ws<s+w.span*7}),ref=clone(P.days),days=clone(P.days);let warn=0;
  DOW.forEach(k=>{if(!isObj(ref[k]))ref[k]=clone(PLAN.days[k]);cleanDay(ref[k],k)});
- abInject(ref);
  DOW.forEach(k=>{if(!isObj(days[k]))days[k]=clone(PLAN.days[k]);cleanDay(days[k],k)});   // a base day already on the device may be malformed too
  cov.forEach(w=>{if(isObj(w.days))Object.keys(w.days).forEach(k=>{if(DOW.indexOf(k)>=0&&isObj(w.days[k])){days[k]=clone(w.days[k]);warn+=cleanDay(days[k],k)}});
   (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++});
   DOW.forEach(k=>{const d=days[k];if(isObj(d)&&d.cardio!==undefined)d.cardio=normCardio(d.cardio,(PLAN.days[k]||{}).cardio);   // cardio ops copy fields unchecked
    if(isObj(d)&&Array.isArray(d.exercises))d.exercises=d.exercises.filter(isObj).map(fixItem)})});
- abInject(days);
  const C=P.cycle;let wk=0,of=0,phase='',deload=false,label='';
  if(C&&isMon(C.start)&&ws>=dnum(C.start)){let an=dnum(C.start);W.forEach(w=>{const s=dnum(w.start);if(w.new_block&&s<=ws&&s>an)an=s});
   const pat=patOk(C.pattern)?C.pattern:['prog','prog','prog','deload'],n=Math.round((ws-an)/7)%pat.length;wk=n+1;of=pat.length;deload=pat[n]==='deload';phase='build'}

@@ -8,7 +8,7 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
 const act={noop(){},
-tab(v){S.screen=v;S.modal=null;S.abOpen=false;if(v==='backup')api.loadBuddy();render()},
+tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
  if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
@@ -27,11 +27,6 @@ pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.
  else r.reps=+v;save();render()},
 lrtg(v,el){const w=S.wo,ex=w.exs[w.steps[+el.dataset.i].e].ex;w.lr=w.lr||{};const on=w.lr[ex]!==false;w.lr[ex]=!on;
  w.pend.forEach(j=>{const s=w.steps[j];if(w.exs[s.e].ex!==ex)return;const r=w.log[s.e][s.s];if(on){delete r.reps_l;delete r.reps_r}else{r.reps_l=r.reps;r.reps_r=r.reps;if(w.rt)delete w.rt[j]}});save();render()},
-clean(v,el){const w=S.wo,st=w.steps[+el.dataset.i];w.log[st.e][st.s].clean=v==='1';save();render()},
-abstart(){abLine(0,null,'start');toast('Ab roller path started · L0')},
-abup(v){const st=v==='r'&&S.wo?abState(sessionLine()):abState();if(!st||!st.passed||st.goal)return;abLine(st.n+1,st.n,'pass');try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}
- api.buddy({event:'pr'});const L=st.D.levels.find(x=>x.n===st.n+1);toast('Moved up to L'+(st.n+1)+(L?' · '+L.name:''))},
-abtg(){S.abOpen=!S.abOpen;render()},
 wkopen(){S.wkn=0;S.modal='week';render()},wkn(v){S.wkn=+v;render()},
 wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
@@ -111,9 +106,6 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
  }
  const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
  S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge',warn:pv.warn,nov:pv.n,cyc:pv.cyc};render()}
-// Append-only ladder progress line, idempotent id per day + level (Sage §A1)
-function abLine(level,from,src){const nd=nowDate(),ln={t:'milestone',id:'ab_roller-'+iso(nd).replace(/-/g,'')+'-L'+level,date:iso(nd),ts:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00',ex:'ab_roller',level,src};if(from!=null)ln.from=from;
- api.post(ln).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});render()}
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
  if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
  const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
@@ -134,7 +126,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

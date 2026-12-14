@@ -186,7 +186,7 @@ db_hammer_curl:['DB hammer curl','rw','hand',0,'ex-db-hammer'],db_goblet_squat:[
 db_rdl:['DB Romanian deadlift','rw','hand',0,'ex-rdl'],db_reverse_lunge:['DB reverse lunge','rw','hand',1,'ex-lunge'],hip_thrust_bench:['Bench hip thrust','rw','total',0,'ex-hipthrust'],
 hanging_knee_raise:['Hanging knee raise','bw','bw',0,'ex-knee-raise'],deadbug_hold:['Dead bug / hollow hold','hold','bw',0,'ex-deadbug'],plank:['Plank','hold','bw',0,'ex-plank'],
 ab_roller:['Ab roller','bw','bw',0,'ex-ab-roller'],kneeling_walkout:['Kneeling walkout','bw','bw',0,'ex-walkout'],tm_incline_walk:['Treadmill incline walk','cardio','',0,'ex-treadmill'],tm_intervals:['Treadmill jog/walk intervals','cardio','',0,'ex-treadmill-run']};
-// Ab roller variant labels (display only, Sage §A2). DISABLED is now dynamic: see dis() in plan.js.
+// Ab roller variant labels (display only, Sage §A2). Kept so old ladder logs still render.
 const ABVAR={k_partial_wall:'kneeling partial, wall stop',k_partial:'kneeling partial',k_full:'kneeling full',s_wall:'standing, wall stop',s_full:'standing full'};
 // id:[name,dose,timerSec,svg,perSide]  (section 6)
 const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 / side',0,'fx-wgs',0],wu_leg_swings:['Leg swings front / side','10 / side',0,'fx-legswing',0],
@@ -207,13 +207,6 @@ fri:{session:'upper_pull',type:'upper',exercises:[E('chinup',4,[5,7],90,{load:'b
 sat:{session:'lower_b',type:'lower',exercises:[E('db_rdl',4,[8,10],90,{weight_kg:[20,25]}),E('db_reverse_lunge',3,[10,10],90,{weight_kg:15,per_side:true}),E('hip_thrust_bench',3,[12,12],90,{weight_kg:[20,25]}),E('plank',3,[40,40],60)]},
 sun:{session:'cardio_b',type:'cardio',cardio:{mode:'intervals',duration_min:30,speed_kmh:[8,8],incline_pct:[1,1]}}},
 cycle:{start:'2026-12-14',pattern:['prog','prog','prog','deload'],deload:{set_factor:.5,min_sets:1,rir:'2-3',cardio_easy:{mode:'easy_walk',speed_kmh:[5,6],incline_pct:[6,10]}}},
-milestones:{ab_roller:{v:1,slots:{tue:'deadbug_hold',sat:'plank'},rest_s:75,pass:{sessions:2},levels:[
- {n:0,name:'Plank + kneeling walkouts',items:[{ex:'plank',sets:3,reps:[40,40]},{ex:'kneeling_walkout',sets:3,reps:[6,6]}]},
- {n:1,name:'Kneeling partial, wall stop',items:[{ex:'ab_roller',var:'k_partial_wall',sets:3,reps:[8,8]}]},
- {n:2,name:'Kneeling partial, no wall',items:[{ex:'ab_roller',var:'k_partial',sets:3,reps:[8,8]}]},
- {n:3,name:'Kneeling full',items:[{ex:'ab_roller',var:'k_full',sets:3,reps:[10,10]}]},
- {n:4,name:'Standing, wall stop / incline',items:[{ex:'ab_roller',var:'s_wall',sets:3,reps:[5,5]}]},
- {n:5,name:'Standing full (long-term goal)',items:[{ex:'ab_roller',var:'s_full',sets:3,reps:[5,5]}]}]}},
 blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']},
 baselines:{'2026-12-13':{pullup:[7,6,6],dip_parallel:[10,8,7],pushup_deficit:[10,8,8],body_row:[5,5,5]}}};
 const primer=t=>t==='upper'?['wu_primer_upper_a','wu_primer_upper_b']:['wu_primer_lower_a','wu_primer_lower_b'];
@@ -237,28 +230,10 @@ const isMon=s=>{const n=dnum(s);return Number.isFinite(n)&&monN(n)===n&&dstr(n)=
 const isLR=ex=>!!(CAT[ex]&&CAT[ex][3]===1);
 const exN=x=>CAT[x]?CAT[x][0]:String(x);
 const rng=v=>v==null?'—':Array.isArray(v)?(v[0]===v[1]?''+v[0]:v.join('–')):''+v;
-// Built-in cycle/milestones/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
+// Built-in cycle/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
 let _pr,_pn;
-const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','milestones','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
-// ---- ab roller ladder: definition in plan.milestones, progress = t:"milestone" log lines (§A1) ----
-const abDef=()=>{const m=PL().milestones,a=m&&m.ab_roller;return a&&Array.isArray(a.levels)&&a.levels.length?a:null};
-const abLines=()=>kind('milestone').filter(l=>l.ex==='ab_roller'&&Number.isInteger(l.level)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.ts||'')<String(b.ts||'')?-1:String(a.ts||'')>String(b.ts||'')?1:0);   // N6: consistent (0) when both lack ts
-const abCur=()=>abLines().pop()||null;
-const dis=ex=>ex==='ab_roller'&&!abCur();   // replaces the hard-coded DISABLED (Sage M3)
+const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
 const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.sets=3;if(!Array.isArray(n.reps))n.reps=Number.isFinite(n.reps)?[n.reps,n.reps]:[8,8];if(!Number.isFinite(n.rest_s))n.rest_s=60;return n};
-function abInject(days){const D=abDef(),c=abCur();if(!D||!c)return;const L=D.levels.find(x=>x.n===c.level);if(!L)return;
- Object.keys(D.slots||{}).forEach(k=>{const d=days[k];if(!d||!Array.isArray(d.exercises))return;const i=d.exercises.findIndex(e=>e.ex===D.slots[k]);if(i>=0)d.exercises.splice(i,1);
-  (L.items||[]).forEach(it=>{if(CAT[it.ex])d.exercises.push(Object.assign(normItem(clone(it)),{rest_s:D.rest_s||75,lad:1,level:L.n}))})})}
-// Ladder pass rule (§A3): last pass.sessions ladder sessions at the level all pass; deload sessions ignored.
-function abState(extra){const D=abDef();if(!D)return null;const c=abCur();if(!c)return{started:false,D};
- const L=D.levels.find(x=>x.n===c.level)||D.levels[0],need=(D.pass&&D.pass.sessions)||2,max=D.levels[D.levels.length-1].n,res=[];
- sess().concat(extra?[extra]:[]).filter(s=>s.date>=c.date&&!s.deload).forEach(s=>{let any=false,ok=true;
-  (L.items||[]).forEach(it=>{const e=(s.ex||[]).find(x=>x.ex===it.ex),sets=e?(e.sets||[]).filter(x=>x&&x.level===L.n):[],hold=CAT[it.ex]&&CAT[it.ex][1]==='hold',lo=Array.isArray(it.reps)?it.reps[0]:it.reps;
-   if(sets.length)any=true;if(sets.filter(x=>x.completed!==false&&x.clean!==false&&Number(hold?x.duration_sec:x.reps)>=lo).length<it.sets)ok=false});
-  if(any)res.push(ok)});
- let k=0;for(let i=res.length-1;i>=0&&res[i]&&k<need;i--)k++;
- return{started:true,D,L,n:L.n,max,need,k,passed:k>=need,goal:k>=need&&L.n>=max,line:c}}
-const abPass=st=>{st=st===undefined?abState():st;return st&&st.passed?(st.goal?'Goal reached':'Level passed · move up to L'+(st.n+1)):''};
 // ---- per-side volume (§B): (reps_l+reps_r) × kg × mul; legacy per-side = 2 × reps; holds/BW add 0 ----
 const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.weight_kg),r=Number(s&&s.reps);if(!s||!(Number.isFinite(w)&&w>0))return 0;
  if(isLR(ex)){const l=s.reps_l!=null?Number(s.reps_l):NaN,rr=s.reps_r!=null?Number(s.reps_r):NaN,n=Number.isFinite(l)&&Number.isFinite(rr)?l+rr:(Number.isFinite(r)&&r>0?2*r:0);return n>0?n*w*mul:0}
@@ -266,7 +241,7 @@ const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.wei
 const lrTxt=s=>s&&s.reps_l!=null&&s.reps_r!=null?'L '+s.reps_l+' · R '+s.reps_r:'';
 // ---- multi-week: weeks[] patches + repeating cycle (§C) ----
 const OPS={set:1,replace:1,add:1,remove:1,cardio:1};
-const okIt=it=>it&&typeof it==='object'&&CAT[it.ex]&&!dis(it.ex)&&CAT[it.ex][1]!=='cardio';
+const okIt=it=>it&&typeof it==='object'&&CAT[it.ex]&&CAT[it.ex][1]!=='cardio';
 function applyOp(days,o){const d=o&&days[o.day];if(!d||typeof d!=='object')return false;const xs=Array.isArray(d.exercises)?d.exercises:null,ix=xs?xs.findIndex(e=>e&&e.ex===o.ex):-1;
  if(o.op==='set'){if(ix<0)return false;['sets','reps','weight_kg','rest_s','per_side','load'].forEach(k=>{if(o[k]!==undefined)xs[ix][k]=o[k]});return true}
  if(o.op==='replace'){if(ix<0||!okIt(o.with))return false;const n=normItem(o.with);if(xs[ix].ss&&n.ss===undefined)n.ss=xs[ix].ss;xs[ix]=n;return true}
@@ -305,7 +280,7 @@ function dayDiff(b,r){const o=[];if(!b&&!r)return o;if(!b||!r)return[{ex:'',t:'D
  if(b.session!==r.session)o.push({ex:'',t:(SN[b.session]||b.session||'Rest')+' → '+(SN[r.session]||r.session||'Rest')});
  if(b.cardio||r.cardio){const x=b.cardio||{},y=r.cardio||{};if(x.mode!==y.mode)o.push({ex:'',t:(CM[x.mode]||x.mode||'—')+' → '+(CM[y.mode]||y.mode||'—')});
   [['duration_min',' min'],['speed_kmh',' km/h'],['incline_pct',' %']].forEach(([k,u])=>{if(JSON.stringify(x[k])!==JSON.stringify(y[k]))o.push({ex:'',t:rng(x[k])+' → '+rng(y[k])+u})})}
- const A=(b.exercises||[]).filter(e=>!e.lad),B=(r.exercises||[]).filter(e=>!e.lad),used={},extra=[];
+ const A=(b.exercises||[]),B=(r.exercises||[]),used={},extra=[];
  B.forEach(e=>{const j=A.findIndex((a,jj)=>!used[jj]&&a.ex===e.ex);if(j<0){extra.push(e);return}used[j]=1;const a=A[j],f=[];
   if(a.sets!==e.sets)f.push(a.sets+' → '+e.sets+' sets');if(JSON.stringify(a.reps)!==JSON.stringify(e.reps))f.push(rng(a.reps)+' → '+rng(e.reps));
   if(JSON.stringify(a.weight_kg)!==JSON.stringify(e.weight_kg))f.push(rng(a.weight_kg)+' → '+rng(e.weight_kg)+' kg');if(a.rest_s!==e.rest_s)f.push('rest '+a.rest_s+' → '+e.rest_s+' s');
@@ -319,13 +294,11 @@ let _pf={};
 function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs.length)_pf={p:P,l:DB.logs,n:DB.logs.length,m:{}};if(_pf.m[ds])return _pf.m[ds];
  const ws=monN(dnum(ds)),W=wkEntries(P),cov=W.filter(w=>{const s=dnum(w.start);return s<=ws&&ws<s+w.span*7}),ref=clone(P.days),days=clone(P.days);let warn=0;
  DOW.forEach(k=>{if(!isObj(ref[k]))ref[k]=clone(PLAN.days[k]);cleanDay(ref[k],k)});
- abInject(ref);
  DOW.forEach(k=>{if(!isObj(days[k]))days[k]=clone(PLAN.days[k]);cleanDay(days[k],k)});   // a base day already on the device may be malformed too
  cov.forEach(w=>{if(isObj(w.days))Object.keys(w.days).forEach(k=>{if(DOW.indexOf(k)>=0&&isObj(w.days[k])){days[k]=clone(w.days[k]);warn+=cleanDay(days[k],k)}});
   (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++});
   DOW.forEach(k=>{const d=days[k];if(isObj(d)&&d.cardio!==undefined)d.cardio=normCardio(d.cardio,(PLAN.days[k]||{}).cardio);   // cardio ops copy fields unchecked
    if(isObj(d)&&Array.isArray(d.exercises))d.exercises=d.exercises.filter(isObj).map(fixItem)})});
- abInject(days);
  const C=P.cycle;let wk=0,of=0,phase='',deload=false,label='';
  if(C&&isMon(C.start)&&ws>=dnum(C.start)){let an=dnum(C.start);W.forEach(w=>{const s=dnum(w.start);if(w.new_block&&s<=ws&&s>an)an=s});
   const pat=patOk(C.pattern)?C.pattern:['prog','prog','prog','deload'],n=Math.round((ws-an)/7)%pat.length;wk=n+1;of=pat.length;deload=pat[n]==='deload';phase='build'}
@@ -548,7 +521,7 @@ const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
 const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=wOf(ex,x);if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
 const pbTxt=ex=>{if(!CAT[ex])return'—';const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:ex==='ab_roller'?'L'+b.w+' · '+b.v+'x':b.v+'x')};
 const lastTxt=ex=>{if(!CAT[ex])return'—';const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>esc(t==='hold'?s.duration_sec:s.reps)).join('·'),w=Number(l.sets[0].weight_kg);return(t==='rw'&&Number.isFinite(w)&&w?esc(fk(w))+' kg · ':'')+v};
-const bump=pe=>{if(!CAT[pe.ex]||pe.lad||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
+const bump=pe=>{if(!CAT[pe.ex]||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
  if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
 const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.sets[0].weight_kg:wlo(pe.weight_kg)};
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
@@ -572,7 +545,6 @@ const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
 function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
- if(pe.lad){r.level=pe.level;r.clean=true}                                   // ladder sets (Sage §A3)
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
  if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});afterFinalSet()}   // option (b): no rest after the final set
@@ -626,7 +598,7 @@ function weekCells(){const m=nowDate();m.setDate(m.getDate()-((m.getDay()+6)%7))
  return{ds,l:DN[d.getDay()][0],st,today,fl:x&&x.warmup&&x.warmup.status==='done'}})}
 function streak(){let n=0;const d=nowDate();if(dayDone(iso(d)))n++;for(d.setDate(d.getDate()-1);;d.setDate(d.getDate()-1)){if(iso(d)<'2026-12-14')break;if(dayDone(iso(d)))n++;else break}return n}
 const weekHtml=()=>'<div class="week" role="list" aria-label="This week">'+weekCells().map(c=>'<div class="wd '+c.st+(c.today?' today':'')+'" role="listitem" aria-label="'+c.ds+' '+(c.st||'none')+'"><span>'+c.l+'</span><i>'+(c.st==='done'?ic('i-check',20):'')+'</i>'+(c.fl?'<b></b>':'')+'</div>').join('')+'</div>';
-function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),abs=abState(),abt=abPass(abs),dr=S.draft,exs=day.exercises||[],last=sess().filter(s=>s.session!=='baseline').pop();
+function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],last=sess().filter(s=>s.session!=='baseline').pop();
  let h='<div class="scr">'+hdr('Today',fd(iso(nowDate())),conn());
  if(wk.weekNo)h+='<button class="chip wk" data-a="wkopen" aria-haspopup="dialog">'+esc(wkTxt(wk))+ic('i-chev',16)+'</button>';
  const rir=wk.deload?'<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>':'';
@@ -634,8 +606,8 @@ function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.
  if(isC){const c=day.cardio;h+='<div class="dark hero"><div class="cap">'+esc(snm(day.session))+' · cardio</div><h2>'+(c.mode==='intervals'?'Jog / walk intervals':c.mode==='easy_walk'?'Easy walk':'Incline walk')+'</h2><div class="mut sm" style="color:#9CA3AF">'+c.duration_min+' min · '+c.speed_kmh.join('–')+' km/h · '+c.incline_pct.join('–')+' % incline</div><div class="tiles">'+tile(c.mode==='intervals'?'ex-treadmill-run':'ex-treadmill',56)+'</div><button class="btn" data-a="tab" data-v="cardio">Log cardio</button></div>'}
  else{const est=Math.round(exs.reduce((a,e)=>a+e.sets*(e.rest_s+40)/60,0)/5)*5,bs=exs.map(e=>[e,bump(e)]).filter(x=>x[1]);
   h+='<div class="dark hero"><div class="cap">'+esc(snm(day.session))+' · '+DN[DOW.indexOf(k)]+'</div><h2>'+exs.length+' exercises</h2><div class="sm" style="color:#9CA3AF">~'+est+' min + 10 min flexibility</div>'+rir+'<div class="tiles">'+exs.map(e=>tile(CAT[e.ex][4],48)).join('')+'</div>'+(bs.length?'<div style="margin:-4px 0 14px;display:flex;gap:6px;flex-wrap:wrap">'+bs.map(x=>'<span class="badge">'+ic('i-bolt',14)+CAT[x[0].ex][0].split(' ').slice(-2).join(' ')+' · '+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span>').join('')+'</div>':'')+'<button class="btn" data-a="start">Start Workout</button></div>'}
- h+='<div class="card sec"><div class="row"><h2 class="sp">This week</h2><span class="pill">Streak '+streak()+'</span></div>'+weekHtml()+'<div style="height:14px"></div></div>'+abCard(false);
- if(!isC)h+='<div class="card sec"><h2>Plan</h2>'+exs.map(e=>'<div class="ex">'+tile(CAT[e.ex][4])+'<div class="sp"><b>'+exLabel(e)+(dis(e.ex)?' (disabled)':'')+'</b><small>'+planStr(e)+(e.ss?' · superset':'')+(chg.has(e.ex)&&!e.lad?' · <span class="tag">Changed</span>':'')+'</small>'+(e.lad&&abt?'<span class="badge" style="height:22px;font-size:12px;margin-top:4px">'+abt+'</span>':'')+(bump(e)?'<span class="badge" style="height:22px;font-size:12px;margin-top:4px">'+bump(e)+'</span>':'')+'</div><small style="text-align:right;white-space:nowrap">↻ '+lastTxt(e.ex)+'</small></div>').join('')+'</div>';
+ h+='<div class="card sec"><div class="row"><h2 class="sp">This week</h2><span class="pill">Streak '+streak()+'</span></div>'+weekHtml()+'<div style="height:14px"></div></div>';
+ if(!isC)h+='<div class="card sec"><h2>Plan</h2>'+exs.map(e=>'<div class="ex">'+tile(CAT[e.ex][4])+'<div class="sp"><b>'+exLabel(e)+'</b><small>'+planStr(e)+(e.ss?' · superset':'')+(chg.has(e.ex)?' · <span class="tag">Changed</span>':'')+'</small>'+(bump(e)?'<span class="badge" style="height:22px;font-size:12px;margin-top:4px">'+bump(e)+'</span>':'')+'</div><small style="text-align:right;white-space:nowrap">↻ '+lastTxt(e.ex)+'</small></div>').join('')+'</div>';
  if(last)h+='<div class="card sec"><div class="cap">Last session</div><div class="row" style="margin-top:6px"><h2 class="sp">'+esc(SN[last.session]||last.session||'')+'</h2><span class="mut sm">'+esc(fd(last.date))+'</span></div><div class="mut sm" style="margin-top:4px">'+last.ex.length+' exercises · '+nf(volume(last))+' kg · '+esc(last.duration_min)+' min · RPE '+esc(last.effort_rpe||'–')+'</div></div>';
  if(!isC)h+='<button class="btn out sec" style="margin-top:16px" data-a="tab" data-v="cardio">Log cardio instead</button>';
  return h+'</div>'+tabs()}
@@ -662,9 +634,6 @@ const lrRows=i=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],r=w.log[st.e][st.s],[
  const row=(sd,l,v)=>{const vals=[];for(let x=Math.max(0,lo-3);x<=hi+3;x++)vals.push(x);if(vals.indexOf(v)<0){vals.push(v);vals.sort((a,b)=>a-b)}
   return '<div class="lrr"><span>'+l+'</span><div class="picker lp" role="group" aria-label="'+l+' reps'+(sd==='r'&&fol?', Right follows Left':'')+'">'+vals.map(x=>'<button data-a="pick" data-sd="'+sd+'" data-v="'+x+'" data-i="'+i+'" aria-pressed="'+(x===v)+'">'+x+'</button>').join('')+'</div></div>'};
  return chip+row('l','Left',r.reps_l)+row('r','Right',r.reps_r)};
-// Ladder sets only: Clean reps / Form broke (Wren §1.6)
-const cleanSeg=i=>{const w=S.wo,st=w.steps[i],ok=w.log[st.e][st.s].clean!==false,b=(v,on,t,c)=>'<button role="radio" data-a="clean" data-v="'+v+'" data-i="'+i+'" aria-checked="'+on+'" aria-pressed="'+on+'"'+(c?' class="'+c+'"':'')+'>'+t+'</button>';
- return '<div class="seg cl" role="radiogroup" aria-label="Form">'+b(1,ok,'✓ Clean reps')+b(0,!ok,'✗ Form broke','brk')+'</div>'+(ok?'':'<div class="mut sm" style="margin-top:6px">Doesn’t count toward passing the level.</div>')};
 const setTxt=(t,s)=>(t==='hold'?s.duration_sec+'s':lrTxt(s)||s.reps+'x')+(s.clean===false?' <i class="mut">form broke</i>':'');
 function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si+1],npe=nx&&w.exs[nx.e],nex=npe&&npe.ex,pend=w.pend;
  let nxt;if(fin)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+PL().blocks.cooldown.length+' stretches · 5–10 min</div></div></div>';
@@ -673,7 +642,7 @@ function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si
  return '<div class="full">'+topBar()+'<div class="nx">'+nxt+'</div><div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
  (fin?'<div class="cd" style="font-size:44px;margin:6px 0 14px">Last set done<small>NICE WORK</small></div><button class="skip go" data-a="next">COOL-DOWN</button>':
  '<div class="cd" id="rest" style="margin-top:0">'+Math.max(0,Math.ceil((w.restEnd-clk())/1000))+'<small>SECONDS REST</small></div><button class="skip'+(w.restEnd<=clk()?' go':'')+'" id="skip" data-a="next">'+(w.restEnd<=clk()?'NEXT SET':'SKIP REST')+'</button>')+
- '<div class="pr">'+esc(prompt)+'</div>'+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(e2.lad?cleanSeg(i):'')+(CAT[e2.ex][1]==='rw'?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
+ '<div class="pr">'+esc(prompt)+'</div>'+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(CAT[e2.ex][1]==='rw'?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
 // ---------- guided warm-up / cool-down (hardware item 3) ----------
 // One ordered list of steps per block; a per-side timed item becomes one step per side, in SIDE_ORDER.
 const SIDE_ORDER=['L','R'];   // the ONLY place the side order is defined (Left then Right)
@@ -708,9 +677,9 @@ function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
  '</div></div>'}
 function resRows(){const w=S.wo;return w.exs.map((e,i)=>{const L=w.log[i].filter(Boolean);if(!L.length)return'';const c=CAT[e.ex],t=c[1],v=L.map(s=>setTxt(t,s)).join(L.some(lrTxt)?', ':' '),tot=L.reduce((a,s)=>a+(t==='hold'?s.duration_sec:s.reps),0);
  return '<div class="ex">'+tile(c[4])+'<div class="sp"><b>'+exLabel(e)+'</b><span class="sets">'+(t==='rw'&&L[0].weight_kg?fk(L[0].weight_kg)+' kg · ':'')+v+(L.length<e.sets?' <i>('+L.length+' of '+e.sets+')</i>':'')+'</span></div><div class="tot">'+tot+(t==='hold'?'s':'x')+'</div></div>'}).join('')}
-function vResult(){const w=S.wo,ln=sessionLine(),ab0=abState(),ab1=ab0&&ab0.started&&!ab0.passed?abState(ln):null,abB=ab1&&ab1.passed?abPass(ab1):'',done=ln.ex.reduce((a,e)=>a+e.sets.length,0),plan=w.steps.length,pct=Math.round(done/plan*100),rt=(k,v)=>'<div class="rate" role="group" aria-label="'+k+'">'+[1,2,3,4,5].map(n=>'<button data-a="rate" data-k="'+k+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>').join('')+'</div>';
+function vResult(){const w=S.wo,ln=sessionLine(),done=ln.ex.reduce((a,e)=>a+e.sets.length,0),plan=w.steps.length,pct=Math.round(done/plan*100),rt=(k,v)=>'<div class="rate" role="group" aria-label="'+k+'">'+[1,2,3,4,5].map(n=>'<button data-a="rate" data-k="'+k+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>').join('')+'</div>';
  return '<div class="full" style="padding:0"><div class="rhd"><div class="row"><h1 class="sp">Workout Result</h1><button class="xb" data-a="quit" aria-label="Close" style="color:#fff">'+ic('i-x',26)+'</button></div><div style="color:#D1D5DB;margin-top:2px">'+SN[w.session]+' · '+fd(iso(nowDate()))+'</div><div class="st"><div><b>'+nf(volume(ln))+'</b><span>kg volume</span></div><div><b>'+pct+'%</b><span>completed</span></div><div><b>'+mmss(elapsed())+'</b><span>duration</span></div></div></div>'+
- '<div class="rb">'+(abB?'<div class="banner ok" role="status">'+ic('i-star',24)+'<div class="sp"><b>'+abB+'</b></div>'+(ab1.goal?'':'<button data-a="abup" data-v="r">Move up</button>')+'</div>':'')+'<h2 style="margin-bottom:8px">Workout notes</h2><textarea id="nt" data-i="notes" maxlength="500" placeholder="How did it feel?" aria-label="Workout notes">'+esc(w.notes||'')+'</textarea><div class="ct" id="ntc">'+(w.notes||'').length+'/500</div>'+
+ '<div class="rb">'+'<h2 style="margin-bottom:8px">Workout notes</h2><textarea id="nt" data-i="notes" maxlength="500" placeholder="How did it feel?" aria-label="Workout notes">'+esc(w.notes||'')+'</textarea><div class="ct" id="ntc">'+(w.notes||'').length+'/500</div>'+
  '<div class="sec">'+resRows()+'</div><div class="sec"><div class="cap" style="margin-bottom:8px">Effort (RPE 1–5)</div>'+rt('rpe',w.rpe)+'<div class="cap" style="margin:14px 0 8px">Energy (1–5)</div>'+rt('energy',w.energy)+'</div>'+
  '<div class="sec row" style="flex-wrap:wrap"><span class="pill">Warm-up: '+ln.warmup.status+'</span><span class="pill">Cool-down: '+ln.cooldown.status+'</span></div><details class="sec"><summary class="mut sm" style="min-height:44px;display:flex;align-items:center">Log line (JSON)</summary><pre>'+esc(JSON.stringify(ln))+'</pre></details></div>'+
  '<div class="cta"><button class="btn" data-a="finish">Save &amp; Close</button></div></div>'}
@@ -899,7 +868,7 @@ function allPRs(){
   const map=new Map();
   sess().forEach(s=>{
     (s.ex||[]).forEach(e=>{
-      if(!e||!e.ex||dis(e.ex))return;
+      if(!e||!e.ex)return;
       const t=CAT[e.ex]?CAT[e.ex][1]:'bw';
       (e.sets||[]).forEach(st=>{
         if(!st||st.completed===false)return;
@@ -964,7 +933,7 @@ function vCharts(){
 
   // 4.2 Per-Exercise Progression
   const loggedEx=[];
-  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&!dis(e.ex)&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
+  for(let i=allS.length-1;i>=0;i--)(allS[i].ex||[]).forEach(e=>{if(e&&e.ex&&CAT[e.ex]&&loggedEx.indexOf(e.ex)<0)loggedEx.push(e.ex)});
   const exList=loggedEx.length?loggedEx:['pullup'];
   const ex=(R.ex&&exList.indexOf(R.ex)>=0)?R.ex:exList[0];
   const mDefs=exMetricDefs(ex),m=R.exm[ex]||mDefs[0][0];
@@ -1059,7 +1028,6 @@ function vCharts(){
     if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
     return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
   }).join('')+'</div>';
-  h+=abCard(true);   // Slice 5 ladder card, level list always expanded (Wren §1.3)
   return h;
 }
 
@@ -1197,17 +1165,6 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
 function bdCard(){const b=S.bd,on=!!(b&&S.online),row=(k,t,d)=>'<button class="tg" data-a="bdtg" data-v="'+k+'" role="switch" aria-checked="'+!!(b&&b[k])+'"'+(on?'':' disabled')+'><span class="sp"><b>'+t+'</b><small class="mut">'+d+'</small></span><span class="sw"><i></i></span></button>';
  return '<div class="card sec" id="bdcard"><h2>Buddy screen</h2>'+(on?'':'<p class="mut sm" style="margin:2px 0 4px">Connect to Buddy to change</p>')+row('rest','Rest countdown on Buddy','Show rest timer on the Buddy screen')+row('cheer','Cheer animations','Happy eyes after a set, stars on a PR')+row('nudge','Workout reminder 4–7 pm','Gentle nudge if nothing is logged yet')+
  (b&&b.nudge?'<button class="btn sec sm2" data-a="bdtg" data-v="quiet_today" aria-pressed="'+!!b.quiet_today+'"'+(on?'':' disabled')+' style="margin-top:6px">'+(b.quiet_today?'Skipping today · undo':'Skip today')+'</button>':'')+'</div>'}
-// Slice 5 ab roller ladder card (Wren §1.4). full = Reports (level list always open).
-const abDose=L=>(L.items||[]).map(it=>{const c=CAT[it.ex]||['?','bw'],r=Array.isArray(it.reps)?it.reps[0]:it.reps;return (L.items.length>1?c[0]+' ':'')+it.sets+' × '+r+(c[1]==='hold'?' s':'')}).join(' + ');
-function abCard(full){const st=abState();if(!st)return'';const lv=st.D.levels;
- if(!st.started)return '<div class="card sec ab" id="abcard"><div class="row">'+tile('ex-walkout')+'<div class="sp"><h2>Ab roller path</h2><small class="mut">'+lv.length+' levels · start with plank + kneeling walkouts</small></div></div><button class="btn sec" data-a="abstart" style="margin-top:12px">Start L0</button></div>';
- const L=st.L,open=full||S.abOpen,ls=abLines();
- let h='<div class="card sec ab'+(st.passed?' ok':'')+'" id="abcard">'+(full?'<div class="abh">':'<button class="abh" data-a="abtg" aria-expanded="'+!!open+'">')+tile(L.n===0?'ex-walkout':'ex-ab-roller')+
-  '<span class="sp"><b>'+(st.goal?ic('i-star',16)+' Goal reached · '+esc(L.name):st.passed?ic('i-star',16)+' Level passed · move up to L'+(L.n+1):'Ab roller path')+'</b><small class="mut">Level '+L.n+' of '+st.max+' · '+esc(L.name)+' · '+esc(abDose(L))+'</small></span>'+(full?'</div>':ic('i-chev',20)+'</button>');
- h+='<div class="abd" aria-hidden="true">'+lv.map(x=>'<i class="'+(x.n<L.n||(x.n===L.n&&st.passed)?'d':x.n===L.n?'c':'')+'"></i>').join('')+'</div><div class="mut sm">Passed sessions: '+Math.min(st.k,st.need)+'/'+st.need+'</div>';
- if(st.passed&&!st.goal)h+='<button class="btn" data-a="abup" style="margin-top:10px">Move up</button>';
- if(open)h+='<div class="abl">'+lv.map(x=>{const r=ls.filter(l=>l.level===x.n).pop();return '<div class="row"><b>L'+x.n+'</b><span class="sp">'+esc(x.name)+'</span><small class="mut">'+(r?'Reached '+sd(r.date):esc(abDose(x)))+'</small></div>'}).join('')+'</div>';
- return h+'</div>'}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';
  if(m==='week'){const wk=planFor(dstr(monN(dnum(iso(nowDate())))+7*S.wkn)),ks=['mon','tue','wed','thu','fri','sat','sun'],same=ks.every(k=>!wk.diff[k].length);   // Wren §3.3 read-only preview
   return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
@@ -1297,7 +1254,7 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
 const act={noop(){},
-tab(v){S.screen=v;S.modal=null;S.abOpen=false;if(v==='backup')api.loadBuddy();render()},
+tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
  if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
@@ -1316,11 +1273,6 @@ pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.
  else r.reps=+v;save();render()},
 lrtg(v,el){const w=S.wo,ex=w.exs[w.steps[+el.dataset.i].e].ex;w.lr=w.lr||{};const on=w.lr[ex]!==false;w.lr[ex]=!on;
  w.pend.forEach(j=>{const s=w.steps[j];if(w.exs[s.e].ex!==ex)return;const r=w.log[s.e][s.s];if(on){delete r.reps_l;delete r.reps_r}else{r.reps_l=r.reps;r.reps_r=r.reps;if(w.rt)delete w.rt[j]}});save();render()},
-clean(v,el){const w=S.wo,st=w.steps[+el.dataset.i];w.log[st.e][st.s].clean=v==='1';save();render()},
-abstart(){abLine(0,null,'start');toast('Ab roller path started · L0')},
-abup(v){const st=v==='r'&&S.wo?abState(sessionLine()):abState();if(!st||!st.passed||st.goal)return;abLine(st.n+1,st.n,'pass');try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}
- api.buddy({event:'pr'});const L=st.D.levels.find(x=>x.n===st.n+1);toast('Moved up to L'+(st.n+1)+(L?' · '+L.name:''))},
-abtg(){S.abOpen=!S.abOpen;render()},
 wkopen(){S.wkn=0;S.modal='week';render()},wkn(v){S.wkn=+v;render()},
 wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
@@ -1400,9 +1352,6 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
  }
  const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
  S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge',warn:pv.warn,nov:pv.n,cyc:pv.cyc};render()}
-// Append-only ladder progress line, idempotent id per day + level (Sage §A1)
-function abLine(level,from,src){const nd=nowDate(),ln={t:'milestone',id:'ab_roller-'+iso(nd).replace(/-/g,'')+'-L'+level,date:iso(nd),ts:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00',ex:'ab_roller',level,src};if(from!=null)ln.from=from;
- api.post(ln).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});render()}
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
  if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
  const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
@@ -1423,7 +1372,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
