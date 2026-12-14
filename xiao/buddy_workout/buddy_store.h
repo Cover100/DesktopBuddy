@@ -362,29 +362,23 @@ static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, 
 
 // Delete a workout (Reports update): the session's lines plus the cardio entries attached to it
 // (cmpDropWorkout: cardio whose id equals the session id). Caller holds g_fs_mutex, so both passes see the
-// same files. Pass 1 counts the session's own lines in every month; if there are none nothing is written
-// (unknown id -> 404), so attached cardio never goes without its workout. Pass 2 rewrites, in one filter
-// pass per month, every month that holds the session or its cardio (a session can span a month boundary,
-// and its cardio can be logged in another month). *primary = session lines removed.
+// same files. The pass order lives in cmpDeleteWorkoutRun (host-tested): pass 1 counts the session's lines in
+// every month (none = nothing written = 404); pass 2 rewrites the months WITHOUT a session line first and the
+// months holding the session LAST, so a cut or failure part-way leaves the session in place for a retry (N7).
+// A session can span a month boundary and its cardio can sit in another month. *primary = session lines removed.
+static int storeDeleteMonthOp(int idx, int write, CmpWorkoutDel *k, void *ctx) {
+  (void)ctx;
+  char path[40];
+  snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[idx]);
+  int r = storeFilterMonthChecked(path, cmpDropWorkout, k, write != 0);
+  if (r < 0) Serial.printf("[fs] delete %s failed, original kept
+", path);
+  return r;
+}
 static int storeDeleteWorkout(const char *id, int *primary, int *monthsTouched, bool *err) {
-  CmpWorkoutDel k = { id, 0, 1 };
-  *primary = 0; *monthsTouched = 0; *err = false;
-  int nm = storeListMonthFiles(), removed = 0;
-  for (int pass = 0; pass < 2; pass++) {
-    for (int i = 0; i < nm; i++) {
-      char path[40];
-      snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[i]);
-      int r = storeFilterMonthChecked(path, cmpDropWorkout, &k, pass == 1);
-      if (r < 0) { *err = true; Serial.printf("[fs] delete %s failed, original kept\n", path); }
-      else if (pass == 1 && r > 0) { removed += r; (*monthsTouched)++; }
-    }
-    if (*err) return 0;
-    if (pass == 0) {
-      if (k.primary == 0) return 0;               // unknown session: nothing written
-      k.tally = 0;
-    }
-  }
-  *primary = (int)k.primary;
+  int e = 0;
+  int removed = cmpDeleteWorkoutRun(storeListMonthFiles(), storeDeleteMonthOp, nullptr, id, primary, monthsTouched, &e);
+  *err = e != 0;
   return removed;
 }
 

@@ -345,8 +345,13 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     assert take < h.index("storeDeleteWorkout(id, &primary") < h.index("xSemaphoreGive(g_fs_mutex);")
     assert take < h.index("storeFilterAllMonths(cmpDropKey") < h.index("xSemaphoreGive(g_fs_mutex);")
     dw = _body(store, "static int storeDeleteWorkout(")
-    assert "if (pass == 0) {" in dw and dw.index("if (pass == 0) {") < dw.index("if (k.primary == 0) return 0;")   # count pass first: unknown session -> nothing written
-    assert "cmpDropWorkout" in dw and "storeFilterMonthChecked(path, cmpDropWorkout, &k, pass == 1)" in dw
+    assert "cmpDeleteWorkoutRun(" in dw and "storeDeleteMonthOp" in dw          # the pass order lives in the host-tested core
+    mo = _body(store, "static int storeDeleteMonthOp(")
+    assert "storeFilterMonthChecked(path, cmpDropWorkout, k, write != 0)" in mo
+    run = _body(core, "static inline int cmpDeleteWorkoutRun(")
+    # count pass first: unknown session -> nothing written; N7: months without a session line are rewritten first, the session's months last
+    assert run.index("op(i, 0, &k, ctx)") < run.index("if (k.primary == 0) return 0;") < run.index("op(i, 1, &k, ctx)")
+    assert "hasSession[i] ? 1 : 0) != last" in run
     assert '"404 Not Found"' in h and "g_hud_rescan = true" in h and "g_last_workout_ymd = 0" in h
     routes = _body(web, "static void startHttpServer()")
     assert re.search(r'\{"/api/log",\s*HTTP_DELETE,\s*hLogDelete,', routes)

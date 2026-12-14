@@ -357,6 +357,39 @@ static inline int cmpDropWorkout(const char *s, size_t n, void *ctx) {
   return cmpFieldIs(s, o.tb, o.te, "cardio");
 }
 
+// Orchestration of a workout delete over N month files, pure so the host test drives the exact logic the store runs.
+// op(idx, write, k, ctx): write=0 counts what cmpDropWorkout would drop in month idx (nothing written), write=1 rewrites it.
+// Returns lines dropped, or -1 on error. Pass 1 counts the session's own lines per month; with none, nothing is
+// written (unknown id -> 404, attached cardio never goes without its workout). Pass 2 (N7) rewrites the months that hold
+// NO session line first (e.g. a January cardio) and the months holding the session's lines LAST, and stops at the first
+// error. A power cut or failure part-way therefore leaves the session in place, so a retry still finds it, instead of an
+// orphan cardio whose session is gone (which would answer 404 forever). Returns total lines removed.
+#define CMP_MAX_MONTHS 240
+typedef int (*CmpMonthOp)(int idx, int write, CmpWorkoutDel *k, void *ctx);
+static inline int cmpDeleteWorkoutRun(int nm, CmpMonthOp op, void *ctx, const char *id, int *primary, int *monthsTouched, int *err) {
+  CmpWorkoutDel k = { id, 0, 1 };
+  unsigned char hasSession[CMP_MAX_MONTHS];
+  int removed = 0;
+  *primary = 0; *monthsTouched = 0; *err = 0;
+  if (nm > CMP_MAX_MONTHS) nm = CMP_MAX_MONTHS;
+  for (int i = 0; i < nm; i++) {                  // pass 1: count only
+    uint32_t before = k.primary;
+    if (op(i, 0, &k, ctx) < 0) { *err = 1; return 0; }
+    hasSession[i] = k.primary != before;
+  }
+  if (k.primary == 0) return 0;                   // unknown session: nothing written
+  k.tally = 0;
+  for (int last = 0; last < 2; last++)            // pass 2: months without a session line, then the session's months
+    for (int i = 0; i < nm; i++) {
+      if ((hasSession[i] ? 1 : 0) != last) continue;
+      int r = op(i, 1, &k, ctx);
+      if (r < 0) { *err = 1; return 0; }
+      if (r > 0) { removed += r; (*monthsTouched)++; }
+    }
+  *primary = (int)k.primary;
+  return removed;
+}
+
 // DELETE /api/log arguments: a workout row (strength session or cardio entry) and a plain SPA id.
 static inline int cmpDeleteArgsOk(const char *t, const char *id) {
   if (!t || !id || (strcmp(t, "session") != 0 && strcmp(t, "cardio") != 0)) return 0;
