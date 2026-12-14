@@ -326,3 +326,35 @@ if (nx.filter(n => /^HOLD/.test(n)).length !== 4) return 'hold-events ' + JSON.s
 return 'ok';
 '''
     run_flow(built_spa, tmp_path, flow)
+
+
+def test_late_check_clears_lcd_hold_b1(built_spa: Path, tmp_path: Path):
+    """B1: a late check (after the whole hold window has passed) must still send rest_end, so the LCD leaves its static HOLD screen.
+    WGS Left, and Scap pull-ups set 2 (single-sided, last primer set)."""
+    flow = r'''
+const lcd = [];   // LCD state model: rest_start shows its screen (HOLD when next starts with HOLD), rest_end clears it
+const ob2 = T.api.buddy; T.api.buddy = function (ev) { if (ev.event === 'rest_start') lcd.push(/^HOLD/.test(ev.next || '') ? 'HOLD' : 'other'); else if (ev.event === 'rest_end') lcd.push('clear'); return ob2.apply(this, arguments); };
+const state = () => { let s = 'clear'; for (const x of lcd) s = x === 'clear' ? 'clear' : x; return s; };
+let e;
+// WGS Left
+S.day = 'mon'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_wgs', 'L'));
+q('[data-a=gready]').click(); A.swgo(); await idle();
+for (let t = 0; t < 35; t++) tick(1000);            // past 31 s
+if (state() !== 'HOLD' || !txt().includes('All 5 reps done')) return 'wgs-not-on-hold ' + state();
+let n = sent.length; q('[data-a=gdone]').click(); await idle();
+if (!sent.slice(n).some(x => x.event === 'rest_end')) return 'wgs-late-check-no-rest-end ' + JSON.stringify(sent.slice(n));
+if (state() === 'HOLD') return 'wgs-lcd-stuck-on-hold';
+if (S.wo.gi !== stepIx('warmup', 'wu_leg_swings', 'R')) return 'wgs-late-check-next ' + g();
+A.mdiscard(); await idle();
+// Scap pull-ups set 2
+S.day = 'mon'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_primer_upper_a', null, 1));
+q('[data-a=gready]').click(); if (S.wo.ld) A.swgo(); await idle();
+if (S.wo.gph !== 'run') return 'scap-set2-run ' + g();
+for (let t = 0; t < 12; t++) tick(1000);            // 8 x 1 s holds, then past the end
+if (state() !== 'HOLD') return 'scap-not-on-hold ' + state();
+n = sent.length; q('[data-a=gdone]').click(); await idle();
+if (!sent.slice(n).some(x => x.event === 'rest_end')) return 'scap-late-check-no-rest-end ' + JSON.stringify(sent.slice(n));
+if (state() === 'HOLD') return 'scap-lcd-stuck-on-hold';
+return 'ok';
+'''
+    run_flow(built_spa, tmp_path, flow)

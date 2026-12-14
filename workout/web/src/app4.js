@@ -32,7 +32,7 @@ gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)retu
 // The check: a rep item's finish, and a per-rep hold run's finish (always there, early or late). No skip anywhere.
 gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st)return;
  if(st.ty==='reps'&&w.gph==='ready'){gAdvance(w.gi,false);return}
- if(st.ty==='rephold'&&w.gph==='run'){if(w.gEnd>clk())api.buddy({event:'rest_end'});gAdvance(w.gi,false)}},   // LCD still counting: clear it first (a switch / rest queues its own countdown after)
+ if(st.ty==='rephold'&&w.gph==='run'){api.buddy({event:'rest_end'});gAdvance(w.gi,false)}},   // always clear the LCD's HOLD screen first, also after a late check (the firmware never clears HOLD itself and ignores rest_end when no rest is active); a switch / rest queues its own countdown after
 grskip(){gRestEnd(false)},
 done:doneStep,
 // per-side pages
