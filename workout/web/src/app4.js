@@ -168,7 +168,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(gRunning()){const gs=gStep();
   if(gs&&gs.ty==='rephold')holdTick(w);                       // per-rep holds: soft beep per hold, never auto-finishes (the check does)
   else{const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb&&gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%';
-   const hc=$('#gcue');if(hc&&hc.dataset.ph!==undefined&&gs&&String(gSecs(w,gs.id)*1000-(w.gEnd-n)>=gSpec(w,gs.id).half[0]*1000?1:0)!==hc.dataset.ph)render();   // arm circles: the cue changes at 30 s
+   const hc=$('#gcue');if(hc&&hc.dataset.ph!==undefined&&gs&&String(gSecs(w,gs.id)*1000-(w.gEnd-n)>=gSpec(w,gs.id).half[0]*1000?1:0)!==hc.dataset.ph){softBeep();render()}   // arm circles: the cue changes at 30 s (circles -> pass-throughs), marked by ONE soft beep (delivery lead Q6, same beep as the per-hold beeps)
    if(l<=0){beep();gAdvance(w.gi,true)}}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
