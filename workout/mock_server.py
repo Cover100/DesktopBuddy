@@ -484,8 +484,10 @@ def parse_buddy_event(body: bytes) -> dict[str, Any] | None:
         if nxt is not None:
             if not isinstance(nxt, str):
                 return None
-            txt = "".join(c if 32 <= ord(c) <= 126 else "?" for c in nxt)
-            ev["next"] = txt if len(txt) <= 24 else txt[:23] + "."
+            txt = "".join(c if 32 <= ord(c) <= 126 or c == "·" else "?" for c in nxt)   # "·" is drawn as the CP437 middle dot
+            # switch-sides payload "Switch to L|R · <exercise>": the 14-char prefix is stripped by the firmware, so it may exceed 24
+            lim = 24 + 14 if txt.startswith("Switch to ") else 24
+            ev["next"] = txt if len(txt) <= lim else txt[:lim - 1] + "."
     return ev
 
 

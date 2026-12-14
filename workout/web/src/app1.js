@@ -191,7 +191,9 @@ const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
 // rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
-const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];return nx?CAT[w.exs[nx.e].ex][0]:'Cool-down'};
+const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=CAT[w.exs[nx.e].ex][0];
+ // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
+ return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' · '+SIDE_ORDER[0]:nm};
 function doneStep(){const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
@@ -218,7 +220,7 @@ function gAdvance(k,cont){const w=S.wo;if(!w||S.screen!=='flex'||w.gi!==k)return
  if(!nx){leaveBlock();save();render();return}
  w.gi=k+1;w.gph='ready';
  if(cont&&st.side&&nx.side&&nx.id===st.id){w.gi=k;w.gsw=1;w.gph='switch';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;S.screen='switch';   // per-side: switch step, then the other side
-  api.buddy({event:'rest_start',s:SWITCH_S,next:'Switch to '+SIDE_NAME[nx.side].toUpperCase()});save();render();return}
+  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
  save();render()}
 const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
 const blockItems=(w,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(w.type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers)
@@ -249,7 +251,7 @@ const sideActive=()=>{const w=S.wo;if(!w||S.screen!=='active')return false;const
 function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
  const sd=sideCur(w),first=sd===SIDE_ORDER[0];
  if(first){w.s1=w.sv;w.sph='sw';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;w.swBeeped=0;S.screen='switch';
-  api.buddy({event:'rest_start',s:SWITCH_S,next:'Switch to '+SIDE_NAME[otherSide(sd)].toUpperCase()});save();render();return}
+  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
  const r={completed:true};r[sideKey(sd)]=w.sv;r[sideKey(otherSide(sd))]=w.s1;r.reps=Math.min(r.reps_l,r.reps_r);
  if(CAT[pe.ex][1]==='rw')r.weight_kg=w.wt[st.e];
  finishSet(r)}
@@ -263,6 +265,15 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
  if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself
  if(!auto)api.buddy({event:'rest_end'});
  w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
-const switchNext=()=>{const w=S.wo;if(w.gsw){const nx=gSteps(w,w.blk)[w.gi+1];return 'Switch to '+SIDE_NAME[nx.side].toUpperCase()}return 'Switch to '+SIDE_NAME[SIDE_ORDER[1]].toUpperCase()};
+// LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
+// "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
+const switchNext=()=>{const w=S.wo;let sd,nm;
+ if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
+ else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
+ return 'Switch to '+sd+' · '+nm};
 // Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
-function sidePartial(){const w=S.wo;if(!w||S.screen!=='switch'||w.gsw||w.s1==null)return;const st=w.steps[w.si],r={completed:false};r[sideKey(SIDE_ORDER[0])]=w.s1;r.reps=w.s1;if(CAT[w.exs[st.e].ex][1]==='rw')r.weight_kg=w.wt[st.e];w.log[st.e][st.s]=r}
+function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
+ const onSwitch=S.screen==='switch'&&!w.gsw,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
+ if(!onSwitch&&!onLeft)return;const st=w.steps[w.si],r={completed:false};
+ // the second side was not confirmed, so it counts 0 (an unconfirmed set is never logged); the missing side is written as 0 so volume counts one side, not 2 x reps
+ r[sideKey(SIDE_ORDER[0])]=w.s1;r[sideKey(SIDE_ORDER[1])]=0;r.reps=0;if(CAT[w.exs[st.e].ex][1]==='rw')r.weight_kg=w.wt[st.e];w.log[st.e][st.s]=r}

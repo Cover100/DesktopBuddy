@@ -48,13 +48,12 @@ const lrRows=i=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],r=w.log[st.e][st.s],[
  return chip+row('l','Left',r.reps_l)+row('r','Right',r.reps_r)};
 const setTxt=(t,s)=>(t==='hold'?s.duration_sec+'s':lrTxt(s)||s.reps+'x')+(s.clean===false?' <i class="mut">form broke</i>':'');
 function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si+1],npe=nx&&w.exs[nx.e],nex=npe&&npe.ex,pend=w.pend;
- let nxt;if(fin)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+PL().blocks.cooldown.length+' stretches · 5–10 min</div></div></div>';
+ let nxt;if(!nx)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+PL().blocks.cooldown.length+' stretches · 5–10 min</div></div></div>';
  else nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin:8px 0 14px">'+tile(CAT[nex][4],72)+'<div class="sp"><h1 style="margin:0;font-size:26px">'+CAT[nex][0]+'</h1><div class="mut">'+(nx.e===st.e?'Set '+(nx.s+1)+' of '+npe.sets:'Set 1 of '+npe.sets)+' · '+(sideMode(w,npe)?'<b style="color:'+(SIDE_ORDER[0]==='R'?'#0B6E9E':'#92610A')+'">'+SIDE_NAME[SIDE_ORDER[0]]+'</b> first · ':'')+(npe.reps[0]===npe.reps[1]?npe.reps[0]:npe.reps.join('–'))+(CAT[nex][1]==='hold'?' s':' reps')+'</div></div></div><div class="row" style="gap:20px;font-weight:700"><span>'+ic('i-star',20)+' '+pbTxt(nex)+'</span><span class="mut">'+ic('i-redo',18)+' '+lastTxt(nex)+'</span></div>';
  const prompt=pend.length&&pend.every(i=>sideMode(w,w.exs[w.steps[i].e]))&&!w.rEdit?'':pend.length>1?'How many did you do?':'How '+(CAT[pe.ex][1]==='hold'?'long did you hold the ':'many ')+CAT[pe.ex][0]+(CAT[pe.ex][1]==='hold'?'':' did you do')+'?';
  const sideRest=pend.some(i=>sideMode(w,w.exs[w.steps[i].e]));const rdots={R:'done',L:'done'};
  return '<div class="full">'+(sideRest?sideTop('Set '+(st.s+1)+' of '+pe.sets+' · Rest',rdots,Math.round((w.si+1)/w.steps.length*100)):topBar())+'<div class="nx">'+nxt+'</div><div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
- (fin?'<div class="cd" style="font-size:44px;margin:6px 0 14px">Last set done<small>NICE WORK</small></div><button class="skip go" data-a="next">COOL-DOWN</button>':
- '<div class="cd" id="rest" style="margin-top:0">'+Math.max(0,Math.ceil((w.restEnd-clk())/1000))+'<small>SECONDS REST</small></div><button class="skip'+(w.restEnd<=clk()?' go':'')+'" id="skip" data-a="next">'+(w.restEnd<=clk()?'NEXT SET':'SKIP REST')+'</button>')+
+ '<div class="cd" id="rest" style="margin-top:0">'+Math.max(0,Math.ceil((w.restEnd-clk())/1000))+'<small>SECONDS REST</small></div><button class="skip'+(w.restEnd<=clk()?' go':'')+'" id="skip" data-a="next">'+(w.restEnd<=clk()?'NEXT SET':'SKIP REST')+'</button>'+
  (prompt?'<div class="pr">'+esc(prompt)+'</div>':'')+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(sideMode(w,e2)&&!w.rEdit?sideSummary(i):isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(CAT[e2.ex][1]==='rw'&&!(sideMode(w,e2)&&!w.rEdit)?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
 // ---------- guided warm-up / cool-down (hardware item 3) ----------
 // One ordered list of steps per block; a per-side timed item becomes one step per side, in SIDE_ORDER.
@@ -66,14 +65,15 @@ const gName=(w,st)=>{const f=FX[st.id];return (gAlt(w,st.id)?ALT[st.id][0]:f[0])
 const gSvg=(w,st)=>gAlt(w,st.id)?ALT[st.id][1]:FX[st.id][3];
 const gSecs=(w,id)=>w.fsecs[id]||FX[id][2];
 function gTop(w,b,k,n){const pct=Math.round(k/n*100);
- return '<div class="top"><span class="setc" aria-label="Item">'+(k+1)+'/'+n+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
-// Running countdown: the rest screen's layout (Next: … + big countdown), without any skip button
-function vGuideRun(w,b,steps){if(steps[w.gi]&&steps[w.gi].side)return vGuideSideRun(w,b,steps);const nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
- const nm=nx?gName(w,nx):last,svg=nx?gSvg(w,nx):(b==='warmup'?CAT[w.exs[0].ex][4]:'');
- return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="nx"><div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+(svg?tile(svg,72):'')+'<div class="sp"><h1 style="margin:0">'+esc(nm)+'</h1><div class="mut">'+(b==='warmup'?'Warm-up':'Cool-down')+'</div></div></div></div>'+
- '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
- '<div class="cd" id="grest" style="margin-top:0">'+Math.max(0,Math.ceil((w.gEnd-clk())/1000))+'<small>'+(b==='warmup'?'WARM-UP':'COOL-DOWN')+'</small></div>'+
- '<div class="pr">'+esc(gName(w,steps[w.gi]))+'</div></div></div>'}
+ return '<div class="top"><span class="setc" aria-label="Item">'+(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+n+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
+// Running countdown: the stage keeps the current item's figure (like the per-side countdown); "Next: …" is the small hint line. No skip button
+function vGuideRun(w,b,steps){if(steps[w.gi]&&steps[w.gi].side)return vGuideSideRun(w,b,steps);const st=steps[w.gi],nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
+ const nm=nx?gName(w,nx):last,sec=gSecs(w,st.id),pct=Math.max(0,Math.min(100,Math.round((1-(w.gEnd-clk())/(sec*1000))*100)));
+ return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="stage"><svg class="ic" style="width:auto;height:min(30dvh,230px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>'+
+ '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2><span class="badge">'+(b==='warmup'?'Warm-up':'Cool-down')+'</span></div>'+
+ '<div class="cdn" id="grest">'+Math.max(0,Math.ceil((w.gEnd-clk())/1000))+'<small>SECONDS LEFT</small></div>'+
+ '<div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%"></i></div>'+
+ '<div class="hint">'+ic('i-redo',20)+' Next: '+esc(nm)+', automatically</div></div></div>'}
 // Ready (timed) and rep items: the working-set layout (stage sprite + sheet), with Ready or the ✓ button
 function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
  if(!steps.length)return '<div class="full"></div>';
@@ -146,7 +146,6 @@ const gItemNo=(w,b,st)=>{const items=blockItems(w,b);return (b==='warmup'?'Warm-
 function vGuideSide(w,b,steps){const st=steps[w.gi],sd=st.side,f=FX[st.id],k=w.gi+'';
  return '<div class="full">'+sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100))+sideStage(gSvg(w,st),sd)+
  '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:f[0])+'</h2>'+sideBanner(sd)+
- (f[1].indexOf('30–45')>=0?'<div style="margin-top:8px;display:flex;gap:6px"><button class="chip" data-a="fs" data-v="'+st.id+'" aria-label="Hold length">'+gSecs(w,st.id)+' s</button></div>':'')+
  '<div class="tgt" style="margin:10px 0 2px"><span>'+gSecs(w,st.id)+'</span><small>s each side</small></div><div class="cap2" style="margin-bottom:14px">Get in position, then tap Ready</div><div style="height:12px"></div>'+
  '<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start '+gSecs(w,st.id)+' second hold">Ready</button></div></div>'}
 function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+1],sec=gSecs(w,st.id),left=Math.max(0,Math.ceil((w.gEnd-clk())/1000));

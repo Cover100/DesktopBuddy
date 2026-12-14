@@ -774,7 +774,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
             expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
         assert [e["event"] for e in ev] == expected, ev
         assert ev[-1] == {"event": "set_done"}   # final set: no rest_start after Left
-        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to LEFT"}   # switch step drives the LCD countdown
+        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to L · One-arm DB row"}   # switch step drives the LCD countdown
         assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
@@ -1304,6 +1304,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       ready.click();                                   // stale second Ready tap: ignored
       if ((e = where('flex', 'warmup', 0, 'run', 'wu-ready-twice'))) return e;
       if (!q('#grest') || skips()) return 'wu-countdown-or-skip';
+      // Designer review: header "Warm-up 1 of 5", the stage keeps the current item's figure, "Next:" is the small hint line
+      if (q('.setc').textContent !== 'Warm-up 1 of 5') return 'wu-header-' + q('.setc').textContent;
+      { const u = q('.stage svg use'); if (!u || u.getAttribute('href') !== '#fx-armcircle') return 'wu-run-figure-' + (u && u.getAttribute('href')); }
+      if (!q('.hint') || !/^Next: World's greatest stretch/.test(q('.hint').textContent.trim()) || q('.nx')) return 'wu-run-next-line';
+      // Designer review: toasts sit at the top, under the header, not over the countdown
+      S.toast = { m: 'Paired · key saved on this phone', c: '' }; T.render();
+      { const t = q('.toast'), hd = q('.top'); if (!t || t.getBoundingClientRect().top < hd.getBoundingClientRect().bottom - 1 || t.getBoundingClientRect().top > 140) return 'toast-not-under-header-' + (t && Math.round(t.getBoundingClientRect().top));
+        const cd = q('#grest').getBoundingClientRect(); if (t.getBoundingClientRect().bottom > cd.top) return 'toast-covers-countdown'; }
+      S.toast = null; T.render();
       clock = S.wo.gEnd - 1000; T.tick();
       if ((e = where('flex', 'warmup', 0, 'run', 'wu-early'))) return e;
       const v0 = vib; toEnd(); await idle();
@@ -1651,7 +1660,47 @@ if (!toRow()) return 'no-row-2';
 q('[data-a=done]').click(); await idle();
 if (S.screen !== 'switch') return 'quit-no-switch';
 A.mend();
-{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l != null || row.sets[0].completed !== false) return 'partial-' + JSON.stringify(row); }
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0 || row.sets[0].reps !== 0 || row.sets[0].completed !== false) return 'partial-' + JSON.stringify(row); if (T.setVol(row.ex, row.sets[0]) !== 200) return 'partial-volume-' + T.setVol(row.ex, row.sets[0]); }   // S1: Right 10 x 20 kg = 200, not 2 x 10 x 20
+A.mdiscard(); await idle();
+
+// 10b. S2: quitting on the LEFT page keeps the Right reps as a partial set, and the exercise gets a Result row
+if (!toRow()) return 'no-row-2b';
+q('[data-a=wt][data-v="20"]').click();
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'quit-left-no-switch';
+A.swgo(); await idle();
+if (S.screen !== 'active' || !q('.sb.l')) return 'quit-left-not-left ' + g();
+q('[data-a=srep][data-v="1"]').click();   // Left stepper changed but not confirmed: unconfirmed reps are not logged
+A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0 || row.sets[0].completed !== false) return 'quit-left-partial-' + JSON.stringify(row); if (T.setVol(row.ex, row.sets[0]) !== 200) return 'quit-left-volume-' + T.setVol(row.ex, row.sets[0]); if (S.screen !== 'result' || !/One-arm DB row/.test(txt())) return 'quit-left-no-result-row'; }
+A.mdiscard(); await idle();
+
+// 10c. S2: the switch countdown expiring while the quit dialog is open does not advance or lose reps; Keep going resumes with the time left
+if (!toRow()) return 'no-row-2c';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'pause-no-switch';
+clock += 4000; T.tick();
+A.quit(); if (S.modal !== 'quit') return 'pause-no-dialog';
+clock += 12000; T.tick(); T.tick();
+if (S.screen !== 'switch' || S.modal !== 'quit') return 'pause-advanced-behind-dialog ' + g() + '/' + S.modal;
+if (q('#swn').textContent !== '6') return 'pause-countdown-moved-' + q('#swn').textContent;
+A.mkeep(); if (S.modal) return 'pause-keep-modal';
+clock += 5000; T.tick(); if (S.screen !== 'switch') return 'pause-resumed-too-early ' + g();
+clock += 1500; T.tick(); await idle();
+if (S.screen !== 'active' || !q('.sb.l')) return 'pause-not-resumed ' + g();
+A.quit(); A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets[0].reps_r !== 10 || row.sets[0].reps_l !== 0) return 'pause-end-lost-right-' + JSON.stringify(row); }
+A.mdiscard(); await idle();
+
+// 10d. N1: resuming a draft left on the Switch screen re-sends the LCD switch countdown (queued rest_start)
+if (!toRow()) return 'no-row-2d';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'resume-no-switch';
+clock += 3000; T.tick();
+{ const d = JSON.parse(localStorage.getItem('bd_draft')); if (!d || d.screen !== 'switch') return 'resume-draft-not-switch';
+  S.wo = null; S.screen = 'today'; S.draft = d; T.resumeMark = 1; A.resume(); await idle(); }
+if (S.screen !== 'switch') return 'resume-not-switch ' + g();
+A.mdiscard(); await idle();
 A.mdiscard(); await idle();
 
 // 11. Flipping SIDE_ORDER to L,R reverses the pages (single source of truth)
@@ -1667,8 +1716,10 @@ T.SIDE_ORDER.splice(0, 2, 'R', 'L'); A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); A.fnext();
 S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
 if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
+if (q('.chip') || q('[data-a=fs]')) return 'stretch-ready-empty-chip';
 q('[data-a=gready]').click();
 if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
+if (q('.stage svg').classList.contains('mir') || getComputedStyle(q('.stage svg')).transform !== 'none') return 'stretch-right-mirrored';
 if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
 clock = S.wo.gEnd; T.tick(); await idle();
 if (S.screen !== 'switch' || !/Switch to LEFT/.test(txt()) || !/starts by itself/.test(txt())) return 'stretch-switch ' + g();
@@ -1676,6 +1727,7 @@ q('[data-a=sw5]').click(); if (q('#swn').textContent !== '15') return 'stretch-p
 q('[data-a=swgo]').click(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || !q('.sb.l') || qa('[data-a=gready]').length) return 'stretch-left-not-auto ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
 if (!/Cool-down 2 of 5 · Left/.test(txt())) return 'stretch-left-header';
+if (!q('.stage.l svg.mir') || getComputedStyle(q('.stage svg')).transform !== 'matrix(-1, 0, 0, 1, 0, 0)') return 'stretch-left-not-mirrored';
 A.swgo(); A.swgo(); T.tick(); if (S.wo.gi !== 2 || S.wo.gph !== 'run') return 'stretch-stale-go-now-advanced ' + S.wo.gi + '/' + S.wo.gph;
 clock = S.wo.gEnd; T.tick(); await idle();
 if (S.screen !== 'flex' || S.wo.gi !== 3 || S.wo.gph !== 'ready' || !S.wo.cooldown.cd_hip_flexor) return 'stretch-after-left ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
@@ -1744,11 +1796,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SIDE_PAGES_OK" in res.stdout
-        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to LEFT"; Go now sends rest_end
-        sw = [e for e in srv.buddy_events if e.get("next") == "Switch to LEFT"]
+        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to L · <exercise>"; Go now sends rest_end
+        sw = [e for e in srv.buddy_events if str(e.get("next", "")).startswith("Switch to L · ")]
         assert sw and sw[0]["event"] == "rest_start" and sw[0]["s"] == 10, srv.buddy_events
         assert any(e["s"] == 15 for e in sw), sw
-        assert any(e.get("next") == "Switch to RIGHT" for e in srv.buddy_events)
+        assert any(str(e.get("next", "")).startswith("Switch to R · ") for e in srv.buddy_events)
+        # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
+        nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
+        assert "Switch to L · One-arm DB row" in nxt, nxt
+        assert any(n and n.startswith("Switch to L · Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
+        assert "Switch to R · One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
+        assert "One-arm DB row · R" in nxt, nxt                           # rest after Left -> next set starts on Right
+        assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
+        rs = [e for e in srv.buddy_events if e["event"] == "rest_start" and str(e.get("next", "")).startswith("Switch to L · ")]
+        assert any(e["s"] == 7 for e in rs), rs   # N1: resumed with 7 s left of the 10 s switch
     finally:
         srv.shutdown()
         srv.server_close()
