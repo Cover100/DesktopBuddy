@@ -690,10 +690,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.toast && /listening|Offline/.test(S.toast.m)) return 'hud-failure-toasted';
       if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
-      // Hale S2: the final set never sends rest_start (phone shows "Last set done", LCD must not show GO!)
+      // Hale S2 / option (b): the final set has no rest; its check goes straight to cool-down step 1 (no rest_start)
       S.wo.si = S.wo.steps.length - 1; S.screen = 'active';
       A.done(); await idle();
-      if (S.screen !== 'rest') return 'last-set-screen-' + S.screen;
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'last-set-screen-' + S.screen + '-' + S.wo.blk;
       A.mdiscard(); await idle();
       // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
       await T.api.putBuddy({ day_names: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] });
@@ -1170,15 +1170,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const lr = S.wo.log[1][0];
       if (lr.reps_l !== 9 || lr.reps_r !== 7) return 'lr-not-saved-' + JSON.stringify(lr);
 
-      // 4. Final set of the final exercise: no countdown is shown (Last set done), so nothing advances by itself
+      // 4. Final set of the final exercise (option b): no rest at all; the check goes straight to cool-down step 1,
+      //    and the L/R reps picked... (no picker exists on the final set, so the defaults are logged)
       A.done(); await idle();
-      if ((e = at(3, 'rest', 'final'))) return e;
-      clock += 3600 * 1000; T.tick(); T.tick();
-      if ((e = at(3, 'rest', 'final-stays'))) return e;
-      if (!document.querySelector('[data-a=next]').textContent.includes('COOL-DOWN')) return 'no-cooldown-button';
-      A.next(); await idle();                  // COOL-DOWN button -> cool-down block, one advance
-      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'cooldown-' + S.screen + '/' + S.wo.blk;
-      A.next(); T.tick(); if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'stale-next-moved-' + S.screen;
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-to-cooldown: got ' + S.screen + '/' + S.wo.blk;
+      const fin = S.wo.log[1][1];
+      if (fin.reps_l == null || fin.reps_r == null) return 'final-lr-not-saved-' + JSON.stringify(fin);
+      A.next(); T.tick();
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'stale-next-moved-' + S.screen;
       A.mdiscard(); await idle();
 
       // 5. No double advance. NEXT SET tapped at 0 s, then the countdown tick: one advance only
@@ -1217,6 +1216,195 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         ev = [e["event"] for e in srv.buddy_events if e["event"] not in ("pr", "set_done")]
         assert ev == ["workout_start", "rest_start", "rest_start", "rest_start",
                       "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end"], ev
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_guided_warmup_cooldown_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware item 3: guided one-item-at-a-time warm-up and cool-down with no skipping; timed items auto-advance at 0,
+    rep items advance on the check, per-side items follow SIDE_ORDER, the last warm-up item goes to set 1 and the last
+    cool-down item to the finish; the final working set goes straight to cool-down step 1 (option b)."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
+    store = BuddyStore(tmp_path / "data")
+    # Old logs written by the checklist era: skipped and partial warm-up / cool-down must still render
+    for n, (wu, cd) in enumerate([("skipped", "partial"), ("partial", "skipped")]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 1}-upper_a", "date": f"2026-12-0{n + 1}", "day": "mon", "session": "upper_a",
+            "duration_min": 30, "warmup": {"status": wu, "items": []}, "cooldown": {"status": cd, "items": ["cd_deadhang"]},
+            "ex": [{"ex": "pullup", "sets": [{"reps": 6, "completed": True}]}],
+        }).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
+      let clock = 1797386400000; T.now = () => clock;
+      let vib = 0; navigator.vibrate = () => { vib++; return true; };
+      const q = s => document.querySelector(s);
+      const txt = () => document.body.innerText;
+      const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph : '-');
+      const where = (scr, blk, gi, ph, why) => (S.screen !== scr || S.wo.blk !== blk || S.wo.gi !== gi || S.wo.gph !== ph) ? why + ': got ' + g() : '';
+      const toEnd = () => { clock = S.wo.gEnd; T.tick(); };
+      const skips = () => [...document.querySelectorAll('button,[role=button],[role=checkbox]')].filter(b => /skip|mark all/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') || '')) || ['fskip', 'fnext', 'all', 'fchk'].includes(b.dataset.a)).length;
+      let e;
+      S.day = 'mon'; A.start(); await idle();
+      // Monday warm-up: arm circles (60 s timed), WGS, leg swings, scap pull-ups, incline push-ups (rep items)
+      if ((e = where('flex', 'warmup', 0, 'ready', 'wu-start'))) return e;
+      if (!q('[data-a=gready]') || !txt().includes('Arm circles')) return 'wu-ready-missing';
+      if (skips()) return 'skip-control-on-warmup-ready';
+      if (!q('[data-a=quit]')) return 'x-missing';
+
+      // 1. Timed item: Ready starts the countdown; at 0 it beeps and moves to the next item by itself
+      const ready = q('[data-a=gready]'); ready.click();
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-run'))) return e;
+      ready.click();                                   // stale second Ready tap: ignored
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-ready-twice'))) return e;
+      if (!q('#grest') || skips()) return 'wu-countdown-or-skip';
+      clock = S.wo.gEnd - 1000; T.tick();
+      if ((e = where('flex', 'warmup', 0, 'run', 'wu-early'))) return e;
+      const v0 = vib; toEnd(); await idle();
+      if ((e = where('flex', 'warmup', 1, 'ready', 'wu-timed-auto'))) return e;
+      if (vib !== v0 + 1) return 'wu-no-alert-at-0';
+      T.tick(); T.tick(); if ((e = where('flex', 'warmup', 1, 'ready', 'wu-stray-tick'))) return e;
+
+      // 2. Rep items: show the target and a check; the check moves to the next item; a double tap moves one item only
+      if (!q('[data-a=gdone]') || !txt().includes("World's greatest stretch") || !txt().includes('5 / side')) return 'wu-rep-item ' + txt().slice(0, 100);
+      if (skips()) return 'skip-control-on-rep-item';
+      const chk = q('[data-a=gdone]'); chk.click(); chk.click();
+      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-rep-next'))) return e;
+      A.gdone('1');                                    // stale check for the previous item
+      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-stale-check'))) return e;
+      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 3, 'ready', 'wu-rep-3'))) return e;
+      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 4, 'ready', 'wu-rep-4'))) return e;
+      // 3. After the last warm-up item: straight into working set 1
+      q('[data-a=gdone]').click(); await idle();
+      if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
+
+      // 4. Work through the sets; the final set's check goes straight to cool-down step 1 (option b)
+      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+      if ((e = where('flex', 'cooldown', 0, 'ready', 'final-to-cooldown'))) return e;
+      if (skips()) return 'skip-control-on-cooldown';
+      if (!txt().includes('Dead hang')) return 'cd-first-' + txt().slice(0, 80);
+      q('[data-a=gready]').click(); toEnd(); await idle();
+      if ((e = where('flex', 'cooldown', 1, 'ready', 'cd-after-deadhang'))) return e;
+
+      // 5. Per-side stretch follows SIDE_ORDER (Left then Right at this stage)
+      const sides = () => T.gSteps(S.wo, 'cooldown').filter(s => s.id === 'cd_hip_flexor').map(s => s.side).join('');
+      if (sides() !== T.SIDE_ORDER.join('')) return 'side-order-' + sides();
+      if (!txt().includes('Left')) return 'cd-side-label-' + txt().slice(0, 120);
+      q('[data-a=gready]').click(); toEnd(); await idle();     // first side ends -> second side starts by itself
+      if ((e = where('flex', 'cooldown', 2, 'run', 'cd-second-side-auto'))) return e;
+      if (!txt().includes('Right')) return 'cd-second-side-label';
+      toEnd(); await idle();
+      if ((e = where('flex', 'cooldown', 3, 'ready', 'cd-after-sides'))) return e;
+      for (let n = 0; n < 12 && S.screen === 'flex'; n++) { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else toEnd(); await idle(); }
+      // 6. After the last cool-down item: the normal finish (result screen)
+      if (S.screen !== 'result') return 'cd-to-finish: ' + g();
+      const ln = T.sessionLine();
+      if (ln.warmup.status !== 'done' || ln.cooldown.status !== 'done') return 'status-' + ln.warmup.status + '-' + ln.cooldown.status;
+      A.mdiscard(); await idle();
+
+      // 7. Flip SIDE_ORDER: the per-side run order reverses (single source of truth)
+      const flip = T.SIDE_ORDER[0] === 'L' ? ['R', 'L'] : ['L', 'R'];
+      T.SIDE_ORDER.splice(0, 2, ...flip);
+      S.day = 'mon'; A.start(); A.fnext();
+      S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+      if (sides() !== flip.join('')) return 'side-order-flip-' + sides();
+      if (!txt().includes(flip[0] === 'R' ? 'Right' : 'Left')) return 'flip-first-side-label';
+      q('[data-a=gready]').click(); toEnd(); await idle();
+      if ((e = where('flex', 'cooldown', 2, 'run', 'flip-second-side'))) return e;
+      if (!txt().includes(flip[1] === 'R' ? 'Right' : 'Left')) return 'flip-second-side-label';
+      T.SIDE_ORDER.splice(0, 2, ...flip.slice().reverse());
+      A.mdiscard(); await idle();
+
+      // 8. Early End workout records what it records today: items done so far -> partial, none -> skipped
+      S.day = 'mon'; A.start(); A.mend();
+      let ln2 = T.sessionLine();
+      if (ln2.warmup.status !== 'skipped') return 'early-end-none-' + ln2.warmup.status;
+      A.mdiscard(); await idle();
+      S.day = 'mon'; A.start(); q('[data-a=gready]').click(); toEnd(); A.mend();
+      ln2 = T.sessionLine();
+      if (ln2.warmup.status !== 'partial') return 'early-end-partial-' + ln2.warmup.status;
+      A.mdiscard(); await idle();
+
+      // 9. Old logs with skipped / partial warm-up and cool-down still render in Reports > History
+      T.DB.logs.push({ t: 'session', id: '20261201-upper_a', date: '2026-12-01', day: 'mon', session: 'upper_a', duration_min: 30, warmup: { status: 'skipped', items: [] }, cooldown: { status: 'partial', items: ['cd_deadhang'] }, ex: [{ ex: 'pullup', sets: [{ reps: 6, completed: true }] }] }, { t: 'session', id: '20261202-upper_a', date: '2026-12-02', day: 'mon', session: 'upper_a', duration_min: 30, warmup: { status: 'partial', items: ['wu_wgs'] }, cooldown: { status: 'skipped', items: [] }, ex: [{ ex: 'pullup', sets: [{ reps: 6, completed: true }] }] });
+      A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
+      ['session:20261201-upper_a', 'session:20261202-upper_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+      const h = txt();
+      for (const re of [/Warm-up: skipped/, /Cool-down: partial/, /Warm-up: partial/, /Cool-down: skipped/]) if (!re.test(h)) return 'history-missing ' + re + ' ' + h.slice(0, 300) + ' ids=' + T.DB.logs.map(l => l.t + ':' + l.id + ':' + l.date).join(',') + ' exp=' + [...document.querySelectorAll('[data-a=rphopen]')].map(b => b.dataset.v + '=' + b.getAttribute('aria-expanded')).join(',') + ' open=' + JSON.stringify(S.rp.open) + ' rows=' + document.querySelectorAll('[data-a=rphopen]').length + ' logs=' + T.DB.logs.length;
+      A.tab('today');
+
+      // 10. Empty warm-up goes straight to set 1; empty cool-down: the final set's check goes straight to the finish
+      const plan = JSON.parse(JSON.stringify(T.DB.plan)); plan.blocks = { warmup: [], cooldown: [] };
+      T.DB.plan = plan;
+      S.day = 'mon'; A.start(); await idle();
+      if (S.screen !== 'active' || S.wo.si !== 0) return 'empty-warmup: ' + S.screen + '/' + S.wo.si;
+      S.wo.si = S.wo.steps.length - 1; A.done(); await idle();
+      if (S.screen !== 'result') return 'empty-cooldown: ' + S.screen + '/' + S.wo.blk;
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Guided flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('GUIDED_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms)], capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "GUIDED_OK" in res.stdout
     finally:
         srv.shutdown()
         srv.server_close()

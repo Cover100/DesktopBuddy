@@ -58,15 +58,38 @@ function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si
  (fin?'<div class="cd" style="font-size:44px;margin:6px 0 14px">Last set done<small>NICE WORK</small></div><button class="skip go" data-a="next">COOL-DOWN</button>':
  '<div class="cd" id="rest" style="margin-top:0">'+Math.max(0,Math.ceil((w.restEnd-clk())/1000))+'<small>SECONDS REST</small></div><button class="skip'+(w.restEnd<=clk()?' go':'')+'" id="skip" data-a="next">'+(w.restEnd<=clk()?'NEXT SET':'SKIP REST')+'</button>')+
  '<div class="pr">'+esc(prompt)+'</div>'+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(e2.lad?cleanSeg(i):'')+(CAT[e2.ex][1]==='rw'?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
-function fxRow(w,b,id){const f=FX[id],al=ALT[id],alt=al&&w.alt[id],name=alt?al[0]:f[0],svg=alt?al[1]:f[3],on=w[b][id],sec=w.fsecs[id]||f[2],ps=f[4];
- const key=(sd)=>id+'|'+sd,pill=(sd,l)=>{const k=key(sd),run=S.ft&&S.ft.key===k;return '<button class="tm'+(run?' run':'')+'" data-a="ft" data-v="'+k+'" data-b="'+b+'" id="ft-'+k+'" aria-label="Timer '+l+'">'+(run?mmss((S.ft.end-clk())/1000):w.ftd&&w.ftd[k]?ic('i-check',20):'▶ '+(ps?l:sec+' s'))+'</button>'};
- return '<div class="fx'+(on?' on':'')+'"><button class="chk" data-a="fchk" data-v="'+id+'" data-b="'+b+'" role="checkbox" aria-checked="'+!!on+'" aria-label="'+esc(name)+'">'+ic('i-check',20)+'</button>'+tile(svg)+'<div class="sp"><b>'+name+'</b><small class="mut" style="display:block;font-size:13px">'+f[1]+'</small>'+
- (al?'<div style="margin-top:6px;display:flex;gap:6px"><button class="chip" data-a="alt" data-v="'+id+'" aria-pressed="'+!alt+'">Dead hang</button><button class="chip" data-a="alt" data-v="'+id+'" aria-pressed="'+!!alt+'">Lat / chest</button></div>':'')+
- (f[2]?'<div style="margin-top:8px;display:flex;gap:6px;align-items:center">'+(f[1].indexOf('30–45')===0||f[1].indexOf('30–45')>=0?'<button class="chip" data-a="fs" data-v="'+id+'" aria-label="Hold length">'+sec+' s</button>':'')+(ps?pill('L','Left')+pill('R','Right'):pill('1','Start'))+'</div>':'')+'</div></div>'}
-function vFlex(){const w=S.wo,b=w.blk,list=blockItems(w,b),st=stat(w[b],list),n=list.filter(i=>w[b][i]).length;
- return '<div class="full"><div class="top"><div class="sp"><h2>'+(b==='warmup'?'Warm-up':'Cool-down')+'</h2><div class="mut sm">'+(b==='warmup'?SN[w.session]+' primer · 5–10 min':'Finish strong · 5–10 min')+'</div></div><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'+
- '<div class="rb" style="padding-top:4px"><div class="row" style="margin-bottom:6px"><button class="pill" data-a="coll" aria-expanded="'+!S.coll+'" style="height:44px">'+ic('i-chev',18)+n+'/'+list.length+' · '+(st==='done'?'Done':st==='partial'?'Partial':'Skipped')+'</button><span class="sp"></span><button class="pill ok" data-a="all" style="height:44px">'+ic('i-check',16)+'Mark all done</button></div>'+
- (S.coll?'':list.map(id=>fxRow(w,b,id)).join(''))+'</div><div class="cta"><button class="btn" data-a="fnext">'+(b==='warmup'?'Start workout':'Finish · see results')+'</button><button class="btn out sm2" style="margin-top:8px;border-radius:24px" data-a="fskip">Skip '+(b==='warmup'?'warm-up':'cool-down')+'</button></div></div>'}
+// ---------- guided warm-up / cool-down (hardware item 3) ----------
+// One ordered list of steps per block; a per-side timed item becomes one step per side, in SIDE_ORDER.
+const SIDE_ORDER=['L','R'];   // the ONLY place the side order is defined (Left then Right)
+const SIDE_NAME={L:'Left',R:'Right'};
+function gSteps(w,b){const out=[];blockItems(w,b).forEach(id=>{const f=FX[id];if(f[2]&&f[4])SIDE_ORDER.forEach(side=>out.push({id,side,timed:1}));else out.push({id,side:null,timed:!!f[2]})});return out}
+const gAlt=(w,id)=>{const al=ALT[id];return al&&w.alt[id]};
+const gName=(w,st)=>{const f=FX[st.id];return (gAlt(w,st.id)?ALT[st.id][0]:f[0])+(st.side?' · '+SIDE_NAME[st.side]:'')};
+const gSvg=(w,st)=>gAlt(w,st.id)?ALT[st.id][1]:FX[st.id][3];
+const gSecs=(w,id)=>w.fsecs[id]||FX[id][2];
+function gTop(w,b,k,n){const pct=Math.round(k/n*100);
+ return '<div class="top"><span class="setc" aria-label="Item">'+(k+1)+'/'+n+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
+// Running countdown: the rest screen's layout (Next: … + big countdown), without any skip button
+function vGuideRun(w,b,steps){const nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
+ const nm=nx?gName(w,nx):last,svg=nx?gSvg(w,nx):(b==='warmup'?CAT[w.exs[0].ex][4]:'');
+ return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="nx"><div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+(svg?tile(svg,72):'')+'<div class="sp"><h1 style="margin:0">'+esc(nm)+'</h1><div class="mut">'+(b==='warmup'?'Warm-up':'Cool-down')+'</div></div></div></div>'+
+ '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
+ '<div class="cd" id="grest" style="margin-top:0">'+Math.max(0,Math.ceil((w.gEnd-clk())/1000))+'<small>'+(b==='warmup'?'WARM-UP':'COOL-DOWN')+'</small></div>'+
+ '<div class="pr">'+esc(gName(w,steps[w.gi]))+'</div></div></div>'}
+// Ready (timed) and rep items: the working-set layout (stage sprite + sheet), with Ready or the ✓ button
+function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
+ if(!steps.length)return '<div class="full"></div>';
+ if(w.gph==='run')return vGuideRun(w,b,steps);
+ const st=steps[w.gi]||steps[0],f=FX[st.id],al=ALT[st.id],k=w.gi+'';
+ const chips=(al?'<button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!gAlt(w,st.id)+'">Dead hang</button><button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!!gAlt(w,st.id)+'">Lat / chest</button>':'')+
+  (st.timed&&f[1].indexOf('30–45')>=0?'<button class="chip" data-a="fs" data-v="'+st.id+'" aria-label="Hold length">'+gSecs(w,st.id)+' s</button>':'');
+ const big=st.timed?'<span>'+gSecs(w,st.id)+'</span><small>s</small>':'<span style="font-size:40px">'+esc(f[1])+'</span>';
+ return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="stage"><svg class="ic" style="width:auto;height:min(30dvh,250px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>'+
+ '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2><span class="badge">'+(b==='warmup'?'Warm-up':'Cool-down')+'</span></div>'+
+ (chips?'<div style="margin-top:8px;display:flex;gap:6px">'+chips+'</div>':'')+
+ '<div class="tgt">'+big+'</div><div class="meta"><span>'+esc(f[1])+'</span></div>'+
+ (st.timed?'<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start timer">Ready</button>':'<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Complete item">'+ic('i-check',34)+'</button>')+
+ '</div></div>'}
 function resRows(){const w=S.wo;return w.exs.map((e,i)=>{const L=w.log[i].filter(Boolean);if(!L.length)return'';const c=CAT[e.ex],t=c[1],v=L.map(s=>setTxt(t,s)).join(L.some(lrTxt)?', ':' '),tot=L.reduce((a,s)=>a+(t==='hold'?s.duration_sec:s.reps),0);
  return '<div class="ex">'+tile(c[4])+'<div class="sp"><b>'+exLabel(e)+'</b><span class="sets">'+(t==='rw'&&L[0].weight_kg?fk(L[0].weight_kg)+' kg · ':'')+v+(L.length<e.sets?' <i>('+L.length+' of '+e.sets+')</i>':'')+'</span></div><div class="tot">'+tot+(t==='hold'?'s':'x')+'</div></div>'}).join('')}
 function vResult(){const w=S.wo,ln=sessionLine(),ab0=abState(),ab1=ab0&&ab0.started&&!ab0.passed?abState(ln):null,abB=ab1&&ab1.passed?abPass(ab1):'',done=ln.ex.reduce((a,e)=>a+e.sets.length,0),plan=w.steps.length,pct=Math.round(done/plan*100),rt=(k,v)=>'<div class="rate" role="group" aria-label="'+k+'">'+[1,2,3,4,5].map(n=>'<button data-a="rate" data-k="'+k+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>').join('')+'</div>';

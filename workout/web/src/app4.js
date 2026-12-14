@@ -10,16 +10,17 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
 const act={noop(){},
 tab(v){S.screen=v;S.modal=null;S.abOpen=false;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
-resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});render()},
+resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
+ if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
+ const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gRunning()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gNextName()})}render()},
+// Test seam only (no button calls it): jump past the guided warm-up / cool-down, as the old checklist Start did
+fnext(){leaveBlock();save();render()},
 discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
-fchk(v,el){const w=S.wo,b=el.dataset.b;w[b][v]=!w[b][v];save();render()},
-all(){const w=S.wo;blockItems(w,w.blk).forEach(i=>w[w.blk][i]=true);save();render()},
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
 fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
-ft(v,el){if(S.ft&&S.ft.key===v){S.ft=null}else{const id=v.split('|')[0];S.ft={key:v,id,b:el.dataset.b,end:clk()+(S.wo.fsecs[id]||FX[id][2])*1000}}render()},
-coll(){S.coll=!S.coll;render()},
-fnext(){const w=S.wo;S.ft=null;if(w.blk==='warmup'){S.screen='active'}else{w.end=clk();S.screen='result'}save();render()},
-fskip(){act.fnext()},
+// Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
+gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;gStart(w);save();render()},
+gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
 done:doneStep,
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
@@ -38,8 +39,8 @@ cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v
 next:nextStep,
 hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
 quit(){S.modal='quit';render()},mkeep(){S.modal=null;render()},
-mend(){hudRestEnd();S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
-mdiscard(){hudRestEnd();S.modal=null;S.wo=null;S.screen='today';save();render()},
+mend(){hudRestEnd();if(gRunning())api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){hudRestEnd();if(gRunning())api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
@@ -129,10 +130,11 @@ APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
  if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
+ if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

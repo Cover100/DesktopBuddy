@@ -185,7 +185,7 @@ function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLA
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
  const nd=nowDate();
  S.wo={id:iso(nd).replace(/-/g,'')+'-'+day.session,day:S.day,session:day.session,type:day.type,exs,steps,si:0,log:{},pend:[],wt:{},cust:{},warmup:{},cooldown:{},fsecs:{},alt:{},lr:{},rt:{},deload:wk.deload,ws:wk.weekStart,blk:'warmup',t0:clk(),started:iso(nd)+'T'+p2(nd.getHours())+':'+p2(nd.getMinutes())+':'+p2(nd.getSeconds())+'+10:00'};
- exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});S.screen='flex';save();api.buddy({event:'workout_start'})}
+ exs.forEach((e,i)=>{S.wo.wt[i]=planW(e);S.wo.log[i]=[]});enterBlock('warmup');save();api.buddy({event:'workout_start'})}
 const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs[st.e].ex}};
 // New best vs logged history (first PR per exercise per workout only; no PR without history)
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
@@ -197,15 +197,33 @@ function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(pe.lad){r.level=pe.level;r.clean=true}                                   // ladder sets (Sage §A3)
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
- if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
+ if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});afterFinalSet()}   // option (b): no rest after the final set
+ else if(st.rest===0){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 // Single guarded advance out of the rest screen, shared by the NEXT SET / SKIP REST tap and the 0 s auto-advance
 // (reps are written to w.log by the picker on change, so both paths save them identically). The screen guard makes it
 // one-shot per rest period: whichever of tap/countdown comes second finds S.screen !== 'rest' and does nothing.
 // auto=true sends no rest_end: the firmware shows GO! itself at 0 and a rest_end would be a stray extra event.
-function advanceRest(auto){const w=S.wo;if(!w||S.screen!=='rest')return;if(!auto)hudRestEnd();beepOff();w.pend=[];w.beeped=0;if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+function advanceRest(auto){const w=S.wo;if(!w||S.screen!=='rest')return;if(!auto)hudRestEnd();beepOff();w.pend=[];w.beeped=0;if(w.si>=w.steps.length-1)afterFinalSet();else{w.si++;S.screen='active'}save();render()}
 const nextStep=()=>advanceRest(false);
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
-const blockItems=(w,b)=>b==='warmup'?PL().blocks.warmup.concat(primer(w.type)):PL().blocks.cooldown;
+// Guided warm-up / cool-down engine. w.gi = current step, w.gph = 'ready' | 'run'. Every move is keyed by the
+// step index it starts from, so a stale tap or a second trigger for the same step does nothing.
+function enterBlock(b){const w=S.wo;w.blk=b;w.gi=0;w.gph='ready';S.screen='flex';if(!gSteps(w,b).length)leaveBlock()}
+function leaveBlock(){const w=S.wo;if(w.blk==='warmup')S.screen='active';else{w.end=clk();S.screen='result'}}
+// Option (b): the final set of the final exercise has no rest; its check goes straight to cool-down step 1
+// (or to the finish when the cool-down is empty). Isolated so the transition is easy to change.
+function afterFinalSet(){enterBlock('cooldown')}
+const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?gName(w,nx):w.blk==='warmup'?'First set':'Finish'};
+function gStart(w){const st=gSteps(w,w.blk)[w.gi],sec=gSecs(w,st.id);w.gph='run';w.gEnd=clk()+sec*1000;api.buddy({event:'rest_start',s:Math.min(900,sec),next:gNextName()})}
+// Finish step k of the current block and move on. cont = came from a running countdown at 0.
+function gAdvance(k,cont){const w=S.wo;if(!w||S.screen!=='flex'||w.gi!==k)return;const steps=gSteps(w,w.blk),st=steps[k];if(!st)return;
+ const nx=steps[k+1];if(!nx||nx.id!==st.id)w[w.blk][st.id]=true;          // item done once its last side is done
+ if(!nx){leaveBlock();save();render();return}
+ w.gi=k+1;w.gph='ready';
+ if(cont&&st.side&&nx.side&&nx.id===st.id)gStart(w);                     // per-side: the other side starts by itself
+ save();render()}
+const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
+const blockItems=(w,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(w.type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers)
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
  return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
