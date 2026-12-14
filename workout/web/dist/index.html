@@ -576,7 +576,12 @@ function doneStep(){const{w,st,pe}=cur(),t=CAT[pe.ex][1],r={completed:true};
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
  if(st.rest===0&&w.si<w.steps.length-1){w.si++;api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
-function nextStep(){const w=S.wo;hudRestEnd();beepOff();w.pend=[];if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+// Single guarded advance out of the rest screen, shared by the NEXT SET / SKIP REST tap and the 0 s auto-advance
+// (reps are written to w.log by the picker on change, so both paths save them identically). The screen guard makes it
+// one-shot per rest period: whichever of tap/countdown comes second finds S.screen !== 'rest' and does nothing.
+// auto=true sends no rest_end: the firmware shows GO! itself at 0 and a rest_end would be a stray extra event.
+function advanceRest(auto){const w=S.wo;if(!w||S.screen!=='rest')return;if(!auto)hudRestEnd();beepOff();w.pend=[];w.beeped=0;if(w.si>=w.steps.length-1){w.blk='cooldown';S.screen='flex'}else{w.si++;S.screen='active'}save();render()}
+const nextStep=()=>advanceRest(false);
 const stat=(items,list)=>{const n=list.filter(i=>items[i]).length;return n===0?'skipped':n===list.length?'done':'partial'};
 const blockItems=(w,b)=>b==='warmup'?PL().blocks.warmup.concat(primer(w.type)):PL().blocks.cooldown;
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
@@ -1370,7 +1375,7 @@ APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
- if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();render()}else if(l>0)w.beeped=0}
+ if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);

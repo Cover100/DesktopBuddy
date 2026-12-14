@@ -127,7 +127,7 @@ APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
- if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();render()}else if(l>0)w.beeped=0}
+ if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);

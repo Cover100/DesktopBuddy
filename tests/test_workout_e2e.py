@@ -1058,3 +1058,165 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+
+def test_rest_countdown_auto_advances_e2e(built_spa: Path, tmp_path: Path):
+    """Hardware bug fix: when the rest countdown hits 0 the SPA moves on by itself (next set / next exercise),
+    keeps the 0 s alert, saves the rest-screen rep pickers (incl. L/R) like NEXT SET, never double-advances,
+    and sends the Buddy LCD no extra event (the firmware shows GO! on its own, so no rest_end at 0)."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10 (Build week)
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs(`(async () => {
+      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
+      // Controllable clock (starts at the pin) and a vibrate spy: beep() always calls navigator.vibrate first
+      let clock = ${PIN_MS}; T.now = () => clock;
+      let vib = 0; navigator.vibrate = () => { vib++; return true; };
+      // Monday = pull-up x2 (30 s rest) then Bulgarian split squat x2 (45 s rest, per side), so the steps are:
+      // 0 pullup s1 -> 1 pullup s2 -> 2 bulgarian s1 -> 3 bulgarian s2 (final)
+      const plan = JSON.parse(JSON.stringify(T.DB.plan));
+      const ex = plan.days.mon.exercises;
+      ex.length = 2;
+      Object.assign(ex[0], { sets: 2, rest_s: 30, reps: [6, 8] });
+      Object.assign(ex[1], { ex: 'db_bulgarian_split_squat', sets: 2, rest_s: 45, reps: [8, 10], weight_kg: 10, per_side: true });
+      T.DB.plan = plan;
+      S.day = 'mon';
+      const at = (si, scr, why) => (S.screen !== scr || S.wo.si !== si) ? why + ': expected si=' + si + '/' + scr + ' got si=' + S.wo.si + '/' + S.screen : '';
+      // jump the clock to the end of the current rest (+ optional offset ms) and run one tick
+      const toEnd = (ms = 0) => { clock = S.wo.restEnd + ms; T.tick(); };
+      A.start(); await idle(); A.fnext();
+
+      // 1. Mid-exercise: pull-up set 1 -> rest -> (reps picked) -> 0 s -> pull-up set 2 Active, no tap
+      A.done(); await idle();
+      let e = at(0, 'rest', 'rest1'); if (e) return e;
+      document.querySelector('[data-a=pick][data-v="7"]').click();   // rep picker on the rest screen
+      clock = S.wo.restEnd - 1000; T.tick();
+      if (S.screen !== 'rest') return 'advanced-before-zero';
+      if (vib) return 'vibrated-before-zero';
+      toEnd(); await idle();
+      if ((e = at(1, 'active', 'auto-mid'))) return e;
+      if (vib !== 1) return 'alert-not-kept-vib-' + vib;
+      if (S.wo.log[0][0].reps !== 7) return 'reps-not-saved-' + JSON.stringify(S.wo.log[0][0]);
+      if (S.wo.pend.length) return 'pend-not-cleared';
+      T.tick(); T.tick(); if ((e = at(1, 'active', 'stray-tick'))) return e;
+
+      // 2. Last set of an exercise: pull-up set 2 -> 0 s -> next exercise (Bulgarian set 1)
+      A.done(); await idle();
+      document.querySelector('[data-a=pick][data-v="8"]').click();
+      toEnd(); await idle();
+      if ((e = at(2, 'active', 'auto-next-exercise'))) return e;
+      if (S.wo.steps[2].e !== 1 || S.wo.log[0][1].reps !== 8) return 'next-exercise-or-reps ' + JSON.stringify(S.wo.log[0]);
+      if (vib !== 2) return 'alert-vib-' + vib;
+
+      // 3. L/R entry saved exactly as NEXT SET would: L=9, R=7 picked on the rest screen
+      A.done(); await idle();
+      if (document.querySelectorAll('.lrr').length !== 2) return 'no-lr-rows';
+      document.querySelector('[data-sd=l][data-v="9"]').click();
+      document.querySelector('[data-sd=r][data-v="7"]').click();
+      toEnd(); await idle();
+      if ((e = at(3, 'active', 'auto-after-lr'))) return e;
+      const lr = S.wo.log[1][0];
+      if (lr.reps_l !== 9 || lr.reps_r !== 7) return 'lr-not-saved-' + JSON.stringify(lr);
+
+      // 4. Final set of the final exercise: no countdown is shown (Last set done), so nothing advances by itself
+      A.done(); await idle();
+      if ((e = at(3, 'rest', 'final'))) return e;
+      clock += 3600 * 1000; T.tick(); T.tick();
+      if ((e = at(3, 'rest', 'final-stays'))) return e;
+      if (!document.querySelector('[data-a=next]').textContent.includes('COOL-DOWN')) return 'no-cooldown-button';
+      A.next(); await idle();                  // COOL-DOWN button -> cool-down block, one advance
+      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'cooldown-' + S.screen + '/' + S.wo.blk;
+      A.next(); T.tick(); if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'stale-next-moved-' + S.screen;
+      A.mdiscard(); await idle();
+
+      // 5. No double advance. NEXT SET tapped at 0 s, then the countdown tick: one advance only
+      S.day = 'mon'; A.start(); await idle(); A.fnext(); A.done(); await idle();
+      clock = S.wo.restEnd;                    // countdown has just hit 0, tick has not run yet
+      A.next(); T.tick(); T.tick(); await idle();
+      if ((e = at(1, 'active', 'tap-then-tick'))) return e;
+      // ... and the other way round: tick first, then the late tap (button now stale): still one advance
+      const v0 = vib; A.done(); await idle(); toEnd();
+      if (vib !== v0 + 1) return 'second-rest-no-alert';   // a fresh rest after an auto-advance still beeps
+      A.next(); await idle();
+      if ((e = at(2, 'active', 'tick-then-tap'))) return e;
+      // SKIP REST with time left, then the old deadline passing: one advance only
+      A.done(); await idle();
+      const oldEnd = S.wo.restEnd;
+      A.next(); await idle();
+      if ((e = at(3, 'active', 'skip'))) return e;
+      clock = oldEnd + 5000; T.tick(); T.tick();
+      if ((e = at(3, 'active', 'skip-then-deadline'))) return e;
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
+      return 'ok';
+    })()`);
+    if (flow !== 'ok') throw new Error('Auto-advance flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('REST_AUTO_ADVANCE_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms)], capture_output=True, text=True, timeout=45, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "REST_AUTO_ADVANCE_OK" in res.stdout
+        # LCD events (cheer events pr/set_done aside): the three auto-advances send only their rest_start, no rest_end
+        # (the firmware shows GO! itself); rest_end appears only for the manual NEXT SET at 0 s and the SKIP REST tap, and
+        # the late tap after an auto-advance and the tick after a SKIP send nothing.
+        ev = [e["event"] for e in srv.buddy_events if e["event"] not in ("pr", "set_done")]
+        assert ev == ["workout_start", "rest_start", "rest_start", "rest_start",
+                      "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end"], ev
+    finally:
+        srv.shutdown()
+        srv.server_close()
