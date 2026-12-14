@@ -417,7 +417,7 @@ const baseUrl = process.argv[1], SHOTS = process.argv[2], PIN_MS = Number(proces
 const REAL14_STR = process.argv[4], SEED_STR = process.argv[5];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -574,7 +574,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "return 'ok';"].join('\n'));
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('HISTORY_DELETE_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -625,7 +625,7 @@ const baseUrl = process.argv[1], SHOTS = process.argv[2], PIN_MS = Number(proces
 const REAL14_STR = process.argv[4], SEED_STR = process.argv[5];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -716,7 +716,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     }
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('NITS_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 

@@ -350,7 +350,7 @@ const fs = require('fs');
 const [baseUrl, good, bad, shots] = process.argv.slice(1);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -397,7 +397,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await shot('spa-ota-rolled-back-360x800');
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE7_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 

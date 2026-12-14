@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "workout"))
 
 import bundle_to_progmem as bundler  # noqa: E402
+import chrome_util  # noqa: E402
 from mock_server import MockBuddyServer, BuddyStore  # noqa: E402
 
 
@@ -105,19 +106,7 @@ def test_mock_server_serves_built_spa_and_headless_boots(built_spa: Path, tmp_pa
         assert exc.value.code == 304
 
         # Verify headless Chrome renders the Pairing screen on fresh unauthenticated boot
-        chrome = subprocess.run(
-            [
-                "google-chrome",
-                "--headless=new",
-                "--no-sandbox",
-                "--disable-gpu",
-                "--dump-dom",
-                f"{base_url}/",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        chrome = chrome_util.dump_dom(f"{base_url}/", timeout=20)   # own temp profile; Chrome killed + profile removed in finally
         assert chrome.returncode == 0, chrome.stderr
         assert "Pair with your Buddy" in chrome.stdout
         assert "Buddy-Setup" in chrome.stdout
@@ -152,10 +141,7 @@ const PIN_MS = Number(process.argv[2]);
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -295,7 +281,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
     console.log('E2E_ALL_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -393,10 +379,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -536,7 +519,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('SLICE3_E2E_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -582,10 +565,7 @@ const DELOAD = process.argv[3] === '1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -763,7 +743,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('SLICE4_E2E_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -804,7 +784,7 @@ const { spawn } = require('child_process');
 const baseUrl = process.argv[1], shots = process.env.BUDDY_PREVIEW_DIR;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -938,7 +918,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "A.impgo(); for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25); if (!(S.toast && S.toast.m === 'Imported · 1 override ignored')) return 'import-toast ' + (S.toast && S.toast.m); return 'ok';");
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE5_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1007,7 +987,7 @@ const fs = require('fs');
 const baseUrl = process.argv[1], flag = process.argv[2], done = process.argv[3];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1040,7 +1020,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "await T.api.loadAll(); return DB.months.has('2026-11') && DB.months.get('2026-11').lines.length === 3 ? 'ok' : 'not-refetched';");
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE6_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1074,7 +1054,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1200,7 +1180,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Auto-advance flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('REST_AUTO_ADVANCE_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1245,7 +1225,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1413,7 +1393,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Guided flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('GUIDED_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1467,7 +1447,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1548,7 +1528,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Milestone removal failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('MILESTONES_GONE_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -1763,7 +1743,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1804,7 +1784,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Side pages failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SIDE_PAGES_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1875,7 +1855,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1916,7 +1896,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('LCD ASCII flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('LCD_ASCII_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -2135,7 +2115,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -2176,7 +2156,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Lead-in flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('LEAD_IN_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -2243,7 +2223,7 @@ const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -2269,7 +2249,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('DAYNAMES ' + flow);
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
