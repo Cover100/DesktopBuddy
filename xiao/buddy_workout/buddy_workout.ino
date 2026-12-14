@@ -723,8 +723,66 @@ void setup() {
   Serial.printf("Mood: %s\n", MOOD_NAMES[moodIdx]);
 }
 
+// Slice 7 LCD: "Updating..." + progress bar while an image is written, "Rebooting" after, a short
+// "Update failed" on error. Returns true while it owns the screen. Redraws only when the % changes.
+#define OTA_FAIL_SHOW_MS 5000u
+static void otaLcdDots(int x, int y, uint16_t col) {   // drawn ellipsis (the GFX font has none)
+  for (int i = 0; i < 3; i++) tft.fillRect(x + i * 6, y, 3, 3, col);
+}
+static bool otaLcdTick(uint32_t now) {
+  static int8_t drawnPct = -1;
+  static uint8_t drawnMode = 0;   // 0 none, 1 updating, 2 rebooting, 3 failed
+  uint8_t ph = g_ota_phase;
+  uint8_t mode = ph == OTA_PH_RECEIVING ? 1 : ph == OTA_PH_DONE ? 2
+               : (g_ota_fail_at && now - g_ota_fail_at < OTA_FAIL_SHOW_MS) ? 3 : 0;
+  if (mode == 0) {
+    if (drawnMode) {   // hand the screen back to the eyes/HUD
+      drawnMode = 0; drawnPct = -1; g_ota_fail_at = 0;
+      tft.fillScreen(ST77XX_BLACK);
+      prevBox[0] = prevBox[1] = boxEmpty();
+      hudScreen = HUD_IDLE; nudgeUntil = 0; restDrawnN = 0;
+    }
+    return false;
+  }
+  int pct = otaPct(g_ota_bytes, g_ota_size);
+  if (mode == drawnMode && (mode != 1 || pct == drawnPct)) return true;
+  const uint16_t TEAL = 0x3DD4, CREAM = 0xEF3B, MIST = 0x8CB4, TRACK = 0x2187, AMBER = 0xF5A7;
+  if (mode != drawnMode) {
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setTextWrap(false);
+    if (mode == 1) {
+      hudText("Updating", 160 - 9, 62, 3, CREAM);
+      otaLcdDots(160 + 9 * 8 - 9 + 4, 71, CREAM);
+      hudText("Do not unplug", 160, 200, 2, MIST);
+    } else if (mode == 2) {
+      hudText("Rebooting", 160, 110, 3, TEAL);
+      hudText("Back in a moment", 160, 160, 2, MIST);
+    } else {
+      hudText("Update failed", 160, 100, 3, AMBER);
+      hudText("Nothing was changed", 160, 150, 2, MIST);
+    }
+    drawnMode = mode;
+    drawnPct = -1;
+  }
+  if (mode == 1) {
+    tft.fillRoundRect(30, 104, 260, 22, 11, TRACK);
+    int w = 260 * pct / 100;
+    if (w >= 22) tft.fillRoundRect(30, 104, w, 22, 11, TEAL);
+    char b[8];
+    snprintf(b, sizeof(b), "%d%%", pct);
+    tft.fillRect(100, 140, 120, 30, ST77XX_BLACK);
+    hudText(b, 160, 155, 3, CREAM);
+    drawnPct = pct;
+  }
+  return true;
+}
+
 static void handleVoice(uint32_t now) {
   bsr_event_t e;
+  if (g_ota_phase >= OTA_PH_RECEIVING) {   // Slice 7: bytes are flowing; drop wake/commands until reboot
+    while (bsr_get_event(&e, 0)) {}
+    return;
+  }
   while (bsr_get_event(&e, 0)) {
     if (e.type == BSR_EVT_WAKE) {
       if (!listening) moodBeforeWake = moodIdx;
@@ -789,7 +847,11 @@ void loop() {
   if (fpsT0 == 0) fpsT0 = now;
 
   pollNetwork();
+  static bool otaBooted = false;   // Slice 7: rollback-safe boot bookkeeping (once, after setup)
+  if (!otaBooted) { otaBooted = true; otaBootInit(); }
+  otaHealthTick(now, srOk, g_softap_active || WiFi.status() == WL_CONNECTED);
   if (srOk) handleVoice(now);
+  if (otaLcdTick(now)) { delay(20); return; }   // Slice 7: "Updating..." owns the LCD
   handleReactions(now);
   compactTick(now, overlayUntil != 0,
               reactRevertAt != 0 || (g_react_queue && uxQueueMessagesWaiting(g_react_queue)));

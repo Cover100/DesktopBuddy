@@ -19,7 +19,8 @@ static volatile uint8_t g_cmp_failures = 0;   // verify/commit failures this boo
 enum { CMPR_DONE = 0, CMPR_ABORT = 1, CMPR_FAIL = 2 };
 
 static bool cmpAbortNow(uint32_t http0, uint32_t wake0) {
-  return cmpShouldAbort(g_voice_listening, g_softap_active, http0, g_http_seq, wake0, g_wake_seq);
+  // Slice 7: an OTA arm (or upload) also aborts a running compaction
+  return otaActive() || cmpShouldAbort(g_voice_listening, g_softap_active, http0, g_http_seq, wake0, g_wake_seq);
 }
 
 // Pass 2 + verify. Caller holds g_fs_mutex. Returns CMPR_*.
@@ -180,6 +181,7 @@ static void compactTaskFn(void *) {
 
 // Called from loop(); checks the trigger at most once a minute and starts the one-shot task.
 static void compactTick(uint32_t now, bool overlay, bool reactPending) {
+  if (otaActive()) return;   // Slice 7: never start compaction while an update is armed or running
   static uint32_t last = 0;
   if (now - last < CMP_TICK_MS) return;
   last = now;

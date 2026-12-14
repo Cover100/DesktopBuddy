@@ -598,7 +598,7 @@ const planStr=pe=>{const c=CAT[pe.ex],u=c[1]==='hold'?' s':'',r=pe.reps[0]===pe.
 // Exercise name with the ab roller variant label (Sage §A2)
 const exLabel=e=>CAT[e.ex][0]+(e.var&&ABVAR[e.var]?' · '+ABVAR[e.var]:'');
 const dayDone=ds=>{const a=sess().find(s=>s.date===ds&&s.session!=='baseline'),c=kind('cardio').find(x=>x.date===ds);return a||c};
-function weekCells(){const m=nowDate();m.setDate(m.getDate()-((m.getDay()+6)%7));const wk={days:PLAN.days};return Array.from({length:7},(_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);const ds=iso(d),k=DOW[d.getDay()],x=dayDone(ds),today=ds===iso(nowDate());let st='';
+function weekCells(){const m=nowDate();m.setDate(m.getDate()-((m.getDay()+6)%7));const wk=planFor(iso(m));return Array.from({length:7},(_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);const ds=iso(d),k=DOW[d.getDay()],x=dayDone(ds),today=ds===iso(nowDate());let st='';
  if(x){st='done';const day=wk.days[k]||{};if(x.ex&&day.exercises&&x.ex.reduce((a,e)=>a+e.sets.length,0)<day.exercises.reduce((a,e)=>a+e.sets,0))st='part';if(x.duration_min&&x.duration_min<24&&x.mode)st='part'}
  return{ds,l:DN[d.getDay()][0],st,today,fl:x&&x.warmup&&x.warmup.status==='done'}})}
 function streak(){let n=0;const d=nowDate();if(dayDone(iso(d)))n++;for(d.setDate(d.getDate()-1);;d.setDate(d.getDate()-1)){if(iso(d)<'2026-12-14')break;if(dayDone(iso(d)))n++;else break}return n}
@@ -1146,7 +1146,7 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">Built in your browser from the Buddy logs. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export all (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
  '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Choose a <b>buddy-backup-….json</b> file. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
  (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.cyc?' · '+im.cyc+'-week cycle':'')+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
- bdCard()+'<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div></div>'+tabs()}
+ bdCard()+'<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div>'+otaCard()+'</div>'+tabs()}
 // Slice 4: "Buddy screen" settings (stored on the Buddy, GET/PUT /api/buddy)
 function bdCard(){const b=S.bd,on=!!(b&&S.online),row=(k,t,d)=>'<button class="tg" data-a="bdtg" data-v="'+k+'" role="switch" aria-checked="'+!!(b&&b[k])+'"'+(on?'':' disabled')+'><span class="sp"><b>'+t+'</b><small class="mut">'+d+'</small></span><span class="sw"><i></i></span></button>';
  return '<div class="card sec" id="bdcard"><h2>Buddy screen</h2>'+(on?'':'<p class="mut sm" style="margin:2px 0 4px">Connect to Buddy to change</p>')+row('rest','Rest countdown on Buddy','Show rest timer on the Buddy screen')+row('cheer','Cheer animations','Happy eyes after a set, stars on a PR')+row('nudge','Workout reminder 4–7 pm','Gentle nudge if nothing is logged yet')+
@@ -1177,6 +1177,69 @@ function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row
  st(1,'Join Wi-Fi “Buddy-Setup”','First setup only. The password is on the Buddy screen.')+st(2,'Open buddy.local','If it will not load, type the IP address shown on the Buddy, e.g. 192.168.1.42.')+st(3,'Enter the 6-digit PIN','Shown on the Buddy screen.')+
  '<input class="in pin" id="pin" data-i="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="6-digit PIN" value="'+esc(P.pin)+'"'+(locked?' disabled':'')+'><div class="pe" role="alert" id="pe">'+esc(locked?'Too many tries. Wait 60 s and try again.':P.err)+'</div>'+
  '<button class="btn" id="pairgo" data-a="pairgo"'+(P.pin.length<6||locked?' disabled':'')+'>Pair</button><p class="mut sm" style="margin-top:14px;text-align:center">Hold the Buddy button for 3 s to show the PIN again.</p></div>'}
+
+// ---------- Slice 7: firmware update (ota.md §7) ----------
+// sha256(Uint8Array) -> hex. Small FIPS 180-4 implementation (no crypto.subtle on http://buddy.local).
+function sha256(d){const K=[],H=[],w=new Int32Array(64);let n=2,c=0;const fr=x=>(x-Math.floor(x))*4294967296|0;
+ while(c<64){let p=1;for(let i=2;i*i<=n;i++)if(n%i===0){p=0;break}if(p){if(c<8)H[c]=fr(Math.pow(n,1/2));K[c++]=fr(Math.pow(n,1/3))}n++}
+ const L=d.length,bl=((L+9+63)>>6)<<6,m=new Uint8Array(bl);m.set(d);m[L]=0x80;const dv=new DataView(m.buffer);dv.setUint32(bl-4,L*8>>>0);dv.setUint32(bl-8,Math.floor(L/536870912));
+ const h=H.slice(),r=(x,k)=>x>>>k|x<<(32-k);
+ for(let o=0;o<bl;o+=64){for(let i=0;i<16;i++)w[i]=dv.getInt32(o+i*4);
+  for(let i=16;i<64;i++){const a=w[i-15],b=w[i-2];w[i]=(r(a,7)^r(a,18)^a>>>3)+w[i-16]+(r(b,17)^r(b,19)^b>>>10)+w[i-7]|0}
+  let[a,b,e,f,g,k,l,q]=h;   // a,b,c,d,e,f,g,h
+  for(let i=0;i<64;i++){const t1=q+(r(g,6)^r(g,11)^r(g,25))+(g&k^~g&l)+K[i]+w[i]|0,t2=(r(a,2)^r(a,13)^r(a,22))+(a&b^a&e^b&e)|0;q=l;l=k;k=g;g=f+t1|0;f=e;e=b;b=a;a=t1+t2|0}
+  h[0]=h[0]+a|0;h[1]=h[1]+b|0;h[2]=h[2]+e|0;h[3]=h[3]+f|0;h[4]=h[4]+g|0;h[5]=h[5]+k|0;h[6]=h[6]+l|0;h[7]=h[7]+q|0}
+ return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}
+const OTA_TAG='DBUDDY-IMG:buddy_workout:v1',OTA_MAX=3145728;
+// Same header checks as the firmware (buddy_ota_core.h), so a wrong file is caught before arming.
+function otaCheck(b){if(b.length<65536)return'File too small for a Buddy firmware';if(b.length>OTA_MAX)return'File too big for the update slot';
+ if(b[0]!==0xE9)return'Not an app image (pick buddy_workout.ino.bin, not merged/bootloader)';if((b[12]|b[13]<<8)!==9)return'Built for a different chip';
+ if((b[32]|b[33]<<8|b[34]<<16|b[35]<<24)>>>0!==0xABCD5432)return'Not an app image';
+ const t=[...OTA_TAG].map(c=>c.charCodeAt(0));for(let i=b.indexOf(t[0]);i>=0;i=b.indexOf(t[0],i+1)){let k=1;while(k<t.length&&b[i+k]===t[k])k++;if(k===t.length)return''}
+ return'Not a Buddy Workout firmware'}
+async function otaPick(f){S.ota={name:f.name,size:f.size,st:'hash',pct:0,msg:''};render();
+ const b=new Uint8Array(await f.arrayBuffer()),e=otaCheck(b);
+ if(e){S.ota={name:f.name,size:f.size,st:'err',msg:e};return render()}
+ S.ota={name:f.name,size:b.length,sha:sha256(b),buf:b,st:'ready',pct:0,msg:''};render()}
+const otaWait=ms=>new Promise(r=>setTimeout(r,ms));
+function otaUpload(o){return new Promise(res=>{const x=new XMLHttpRequest();x.open('POST','/api/ota');x.setRequestHeader('X-Buddy-Key',api.key());x.setRequestHeader('Content-Type','application/octet-stream');
+ x.upload.onprogress=ev=>{const p=ev.lengthComputable?Math.floor(ev.loaded/ev.total*100):0;if(p!==o.pct){o.pct=p;const m=$('#otam');if(m){m.style.width=p+'%';$('#otap').textContent=p+'%'}}};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}res({s:x.status,j})};x.onerror=x.ontimeout=()=>res({s:0,j:{}});x.send(o.buf)})}
+const OTA_ERR={voice_listening:'Buddy is listening — try again in a moment',in_progress:'An update is already running',setup_mode:'Not available in Wi-Fi setup mode',rate:'Please wait a few seconds and try again',
+ not_armed:'Update window closed — try again',arm_expired:'Update window expired — try again',size_mismatch:'Size changed — choose the file again',sha_mismatch:'File corrupted in transfer — nothing installed',
+ wrong_project:'Not a Buddy Workout firmware',wrong_chip:'Built for a different chip',bad_magic:'Not an app image',bad_descriptor:'Not an app image',too_big:'File too big for the update slot',image_verify:'Image failed verification — nothing installed'};
+async function otaGo(){const o=S.ota;if(!o||o.st!=='ready')return;o.st='arming';o.msg='';render();
+ let r,j={};
+ for(let i=0;i<6;i++){r=await api.raw('POST','/api/ota/arm',JSON.stringify({size:o.size,sha256:o.sha}),{'Content-Type':'application/json'}).catch(()=>null);
+  if(!r){o.st='err';o.msg='Buddy offline';return render()}
+  j=await r.json().catch(()=>({}));if(r.status===503&&j.err==='busy'){await otaWait((parseInt(r.headers.get('Retry-After')||'3',10)||3)*1000);continue}break}   // compaction stands down
+ if(!r.ok){o.st='err';o.msg=OTA_ERR[j.err]||('Could not start (HTTP '+r.status+')');return render()}
+ o.st='up';o.pct=0;render();
+ const u=await otaUpload(o);
+ if(u.s!==200){o.st='err';o.msg=u.s?(OTA_ERR[u.j.err]||'Update failed (HTTP '+u.s+')'):'Connection lost — nothing installed, Buddy keeps the current firmware';return render()}
+ o.st='boot';o.buf=null;o.pct=100;o.fw0=S.status&&S.status.fw;render();
+ const t0=Date.now();   // poll: ping back, then status until the new image is marked valid or rolled back
+ while(Date.now()-t0<240000){await otaWait(2000);
+  const s=await api.raw('GET','/api/status').catch(()=>null);if(!s||!s.ok)continue;
+  const st=await s.json().catch(()=>null);if(!st||!st.ota)continue;S.status=st;
+  if(st.ota.phase==='rebooting'||st.ota.state==='pending')continue;
+  if(st.ota.state==='rolled_back'){o.st='err';o.msg='New firmware failed its health check — Buddy rolled back to the previous version';return render()}
+  o.st='done';o.msg='Updated · firmware '+st.fw;return render()}
+ o.st='err';o.msg='Buddy did not come back — check its screen';render()}
+function otaCard(){const o=S.ota,st=S.status&&S.status.ota,busy=o&&/^(hash|arming|up|boot)$/.test(o.st);
+ const pill=st?(st.state==='rolled_back'?'<span class="pill bad">Rolled back</span>':st.state==='pending'?'<span class="pill warn">Checking</span>':'<span class="pill ok">'+esc(st.slot)+'</span>'):'';
+ let b='<div class="card sec" id="ota"><div class="row"><h2 class="sp">Firmware update</h2>'+pill+'</div><p class="mut sm" style="margin:2px 0 12px">'+(S.status?'Running '+esc(S.status.fw||'—')+'. ':'')+'Choose <b>buddy_workout.ino.bin</b> from the build. Your logs, plan and voice model are not touched.</p>';
+ if(!busy)b+='<label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose firmware (.bin)<input type="file" accept=".bin,application/octet-stream" data-c="otafile" class="sr"'+(S.online?'':' disabled')+'></label>';
+ if(o){b+='<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(o.name)+'</b><div class="sm mut">'+Math.round(o.size/1024)+' KB'+(o.sha?' · SHA-256 '+o.sha.slice(0,12)+'…':'')+'</div>';
+  if(o.st==='hash')b+='<p class="sm" style="margin-top:8px">Checking file…</p>';
+  if(o.st==='ready')b+='<button class="btn" style="margin-top:12px" data-a="otago">Install update</button><p class="sm mut" style="margin-top:8px">Buddy shows “Updating…” and restarts. Keep this page open and Buddy plugged in.</p>';
+  if(o.st==='arming')b+='<p class="sm" style="margin-top:8px">Preparing Buddy…</p>';
+  if(o.st==='up'||o.st==='boot')b+='<div class="meter" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+o.pct+'"><i id="otam" style="width:'+o.pct+'%"></i></div><div class="sm"><b id="otap">'+o.pct+'%</b> '+(o.st==='up'?'Uploading — keep this page open':'Restarting and checking the new firmware…')+'</div>';
+  if(o.st==='done')b+='<p class="sm" style="margin-top:8px;color:#0B6E9E"><b>'+esc(o.msg)+'</b></p>';
+  if(o.st==='err')b+='<p class="sm" role="alert" style="margin-top:8px;color:#B91C1C"><b>'+esc(o.msg)+'</b></p>';
+  b+='</div>'}
+ return b+'</div>'}
+const OTA_ACT={otago(){otaGo()}};
 
 
 // ---------- render ----------
@@ -1299,10 +1362,11 @@ function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,pre
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
  Promise.all(ps).then(()=>{toast(warn?'Imported · '+warn+' override'+(warn>1?'s':'')+' ignored':'Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
+Object.assign(act,OTA_ACT);   // Slice 7
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
-APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
+APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
@@ -1311,7 +1375,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
