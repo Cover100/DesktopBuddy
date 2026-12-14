@@ -1,7 +1,9 @@
 // History delete + seed cleanup host tests for buddy_compact_core.h (cmpDropKey, cmpIsSeedLine, CmpFilter).
 // Built by tests/test_history_delete.py with -Wall -Wextra -Werror (and once under ASan/UBSan).
+#define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <pthread.h>
+#include <sched.h>
 #include "../../xiao/buddy_workout/buddy_compact_core.h"
 
 static int fails = 0;
@@ -27,38 +29,47 @@ static int has(const char *buf, uint32_t n, const char *needle) {
 #define REAL15 "{\"t\":\"cardio\",\"id\":\"20261216-cardio_a\",\"date\":\"2026-12-16\",\"session\":\"cardio_a\",\"mode\":\"zone2_walk\",\"duration_min\":30}"
 #define REALBODY13 "{\"t\":\"body\",\"id\":\"20261213-body\",\"date\":\"2026-12-13\",\"weight_kg\":72.0}"
 
-struct Shared { pthread_mutex_t mu; char file[1 << 16]; uint32_t n; int appended; };
+struct Shared { pthread_mutex_t mu; char file[1 << 17]; uint32_t n; int appended; volatile int done; };
+// appender: 400 lines, every 4th one is another line of the record being deleted
 static void *appender(void *p) {
   struct Shared *s = (struct Shared *)p;
-  for (int i = 0; i < 200; i++) {
-    char l[96]; int k = snprintf(l, sizeof(l), "{\"t\":\"session\",\"id\":\"a%03d\",\"date\":\"2026-11-%02d\"}\n", i, 1 + i % 28);
+  for (int i = 0; i < 400; i++) {
+    char l[96]; int k = i % 4 == 3 ? snprintf(l, sizeof(l), "{\"t\":\"session\",\"id\":\"victim\",\"date\":\"2026-11-01\",\"n\":%d}\n", i)
+                                   : snprintf(l, sizeof(l), "{\"t\":\"session\",\"id\":\"a%03d\",\"date\":\"2026-11-%02d\"}\n", i, 1 + i % 28);
     pthread_mutex_lock(&s->mu);   // storeAppendLogLine runs under g_fs_mutex
     memcpy(s->file + s->n, l, (size_t)k); s->n += (uint32_t)k; s->appended++;
     pthread_mutex_unlock(&s->mu);
+    sched_yield();
   }
+  s->done = 1;
   return NULL;
+}
+static char dlb[CMP_MAX_LINE + 1], dob[1 << 17];
+static int deleteOnce(struct Shared *s) {
+  CmpKeyMatch km = { "session", "victim" };
+  pthread_mutex_lock(&s->mu);   // hLogDelete: the whole read-filter-commit runs under g_fs_mutex
+  uint32_t on = 0, n0 = s->n;
+  int r = cmpFilterBuf(s->file, n0, dob, sizeof(dob), &on, dlb, cmpDropKey, &km);
+  sched_yield();                // widen the read -> commit window (harmless under the lock)
+  if (r > 0) { memcpy(s->file, dob, on); s->n = on; }
+  pthread_mutex_unlock(&s->mu);
+  return r;
 }
 static void *deleter(void *p) {
   struct Shared *s = (struct Shared *)p;
-  static char lb[CMP_MAX_LINE + 1], ob[1 << 16];
-  CmpKeyMatch km = { "session", "victim" };
-  for (int i = 0; i < 200; i++) {
-    pthread_mutex_lock(&s->mu);   // hLogDelete: whole read-filter-commit under g_fs_mutex
-    uint32_t on = 0;
-    if (cmpFilterBuf(s->file, s->n, ob, sizeof(ob), &on, lb, cmpDropKey, &km) > 0) { memcpy(s->file, ob, on); s->n = on; }
-    pthread_mutex_unlock(&s->mu);
-  }
+  while (!s->done) deleteOnce(s);
   return NULL;
 }
 static void *compactor(void *p) {
   struct Shared *s = (struct Shared *)p;
-  static char lb[CMP_MAX_LINE], ob[1 << 16], rj[64];
+  static char lb[CMP_MAX_LINE], ob[1 << 17], rj[64];
   static CmpEntry ix[1024];
-  for (int i = 0; i < 100; i++) {
+  while (!s->done) {
     pthread_mutex_lock(&s->mu);   // compactTaskFn holds g_fs_mutex for the whole run
     CmpStats st; uint32_t rl = 0;
     if (cmpCompactBuf(s->file, s->n, ob, sizeof(ob), lb, ix, 1024, rj, sizeof(rj), &rl, &st) == CMP_RES_REWRITE) { memcpy(s->file, ob, st.outBytes); s->n = st.outBytes; }
     pthread_mutex_unlock(&s->mu);
+    sched_yield();
   }
   return NULL;
 }
@@ -138,8 +149,9 @@ int main(void) {
   pthread_t ta, td, tc;
   pthread_create(&ta, NULL, appender, &sh); pthread_create(&td, NULL, deleter, &sh); pthread_create(&tc, NULL, compactor, &sh);
   pthread_join(ta, NULL); pthread_join(td, NULL); pthread_join(tc, NULL);
+  deleteOnce(&sh);              // a victim line appended after the last delete pass
   uint32_t lines = 0; for (uint32_t i = 0; i < sh.n; i++) lines += sh.file[i] == '\n';
-  CHECK(sh.appended == 200 && lines == 200 && !has(sh.file, sh.n, "victim"));   // nothing lost, nothing torn
+  CHECK(sh.appended == 400 && lines == 300 && !has(sh.file, sh.n, "victim"));   // no append lost, nothing torn
   CHECK(sh.n > 0 && sh.file[sh.n - 1] == '\n');
 
   if (fails) { printf("%d failure(s)\n", fails); return 1; }

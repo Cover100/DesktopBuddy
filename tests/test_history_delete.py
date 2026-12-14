@@ -404,7 +404,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "await wait(400);",
       "if (S.modal !== 'hmenu') return 'no-menu ' + S.modal;",
       "const md = document.querySelector('.md'); if (!md || !/Delete workout/.test(md.innerText) || !/Upper A · Mon 14 Dec/.test(md.innerText)) return 'menu-text ' + (md && md.innerText);",
-      "el.dispatchEvent(new PointerEvent('pointerup', o)); document.elementFromPoint(o.clientX, o.clientY).click();",
+      "el.dispatchEvent(new PointerEvent('pointerup', o));",
+      "const db = document.querySelector('[data-a=\"hdelask\"]').getBoundingClientRect();",
+      "document.elementFromPoint(db.x + 20, db.y + 10).click();   // the finger lifts over the sheet's Delete button: swallowed",
+      "if (S.modal !== 'hmenu') return 'release-click-hit-menu ' + S.modal;",
+      "document.elementFromPoint(o.clientX, o.clientY).click();",
       "if (S.rp.open['session:20261214-upper_a']) return 'row-toggled';",
       "if (S.modal !== 'hmenu') return 'menu-closed-by-release';",
       "return 'ok';"].join('\n'));
