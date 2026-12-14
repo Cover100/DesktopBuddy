@@ -206,6 +206,14 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .sw2.r{background:#56BDF0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hhint{margin:10px 2px 0}
+
+/* stretch timings: on-screen cue under the item name, per-rep hold run (position, rep counter), History/Today flexibility rows */
+.cue{margin:6px 0 2px;color:#D1D5DB;font-weight:600;font-size:15px;line-height:1.3}
+.cue.half{color:#9CA3AF}.cue.half b{color:#F5B43C;font-weight:800}
+.hpos{text-align:center;text-wrap:balance;font-weight:800;font-size:18px;color:#fff;margin:6px 0 0;min-height:48px;display:flex;align-items:center;justify-content:center}
+.hrep{text-align:center;font-size:17px;font-weight:700;color:#D1D5DB;margin:0 0 6px}.hrep b{color:#56BDF0;font-size:24px}
+.sheet .ring{margin:2px auto 6px}
+.fxr{margin-top:2px}.fxr b{font-weight:700;color:var(--ink)}
 </style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ex-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M22 6L26 15L28 24M42 6L38 15L36 24"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-chinup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M27 6L21 15L27 24M37 6L43 15L37 24"/><circle cx="32" cy="13" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-dip" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 30H20M44 30H60"/><path d="M26 22L19 24L13 29M38 22L45 24L51 29"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 23V42"/><path d="M32 42L27 52L22 58M32 42L37 52L42 58"/></symbol><symbol id="ex-pushup-bars" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="3" opacity=".55" d="M36 48H52M38 48V59M50 48V59"/><path stroke-width="7" d="M8 55L44 33"/><circle cx="51" cy="29" r="4.5" fill="currentColor" stroke="none"/><path d="M44 33V48"/><path d="M8 55L6 58"/></symbol><symbol id="ex-pushup-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M46 38H60M48 38V59M58 38V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 55L42 31"/><circle cx="49" cy="27" r="4.5" fill="currentColor" stroke="none"/><path d="M42 31L48 36"/></symbol><symbol id="ex-bodyrow" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M26 20H60M28 20V59M58 20V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 54L36 35"/><circle cx="41" cy="32" r="4.5" fill="currentColor" stroke="none"/><path d="M36 35L40 20"/></symbol><symbol id="ex-db-incline-press" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 47H27L51 30M10 47V59M24 47V59M45 34V59"/><circle cx="47" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 43L41 29"/><path d="M20 43L10 49L12 58"/><path d="M41 29V15"/><path stroke-width="6" d="M36 12h10"/></symbol><symbol id="ex-db-bench" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H46M8 47V59M42 47V59"/><circle cx="46" cy="40" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 41H38"/><path d="M14 41L10 50L16 58"/><path d="M34 40V18"/><path stroke-width="6" d="M29 16h10"/></symbol><symbol id="ex-db-ohp" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M14 46H32M16 46V59"/><circle cx="24" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M24 21V40"/><path d="M24 40H40V58"/><path d="M24 24L34 18V7"/><path stroke-width="6" d="M29 5h10"/></symbol><symbol id="ex-db-lateral" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 24M38 21L52 24"/><path stroke-width="6" d="M9 18v12"/><path stroke-width="6" d="M55 18v12"/></symbol><symbol id="ex-db-row-1arm" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H32M7 47V59M29 47V59"/><circle cx="16" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M44 31L24 26"/><path d="M28 28V45"/><path d="M36 29L42 36L38 41"/><path stroke-width="6" d="M33 44h10"/><path d="M44 31L50 45L48 58"/></symbol><symbol id="ex-db-row-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 57L42 43M14 57V59"/><circle cx="45" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M39 38L21 47"/><path d="M31 42L29 52"/><path stroke-width="6" d="M24 55h10"/><path d="M21 47L15 58"/></symbol><symbol id="ex-db-hammer" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M27 21L25 36"/><path stroke-width="6" d="M25 37v10"/><path d="M37 21L38 33L42 22"/><path stroke-width="6" d="M43 13v10"/></symbol><symbol id="ex-goblet" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V34"/><path d="M30 34L18 44L24 58M34 34L46 44L40 58"/><path d="M27 22L23 29L32 27M37 22L41 29L32 27"/><path stroke-width="6" d="M25 27h14"/></symbol><symbol id="ex-bulgarian" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 41H18M5 41V59M16 41V59"/><circle cx="34" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M34 19V36"/><path d="M34 36L26 49L13 39"/><path d="M34 36L47 44L43 58"/><path d="M34 22L36 36"/><path stroke-width="6" d="M32 38h8"/></symbol><symbol id="ex-rdl" viewBox="0 0 64 64"><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30V46"/><path stroke-width="6" d="M35 49h10"/></symbol><symbol id="ex-lunge" viewBox="0 0 64 64"><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V36"/><path d="M32 36L45 41L45 58"/><path d="M32 36L22 49L11 55"/><path d="M32 22L33 35"/><path stroke-width="6" d="M29 38h8"/></symbol><symbol id="ex-hipthrust" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 40H20M6 40V59M17 40V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 37L36 35"/><path d="M36 35L50 42V58"/><path stroke-width="6" d="M28 27h12"/></symbol><symbol id="ex-knee-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M12 5H52"/><path d="M40 5L36 23"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M33 25L31 40"/><path d="M31 40L47 36L45 52"/><path d="M31 40L44 31"/></symbol><symbol id="ex-deadbug" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="49" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 51H30"/><path d="M16 48V28M21 48L26 36"/><path d="M30 51L34 38L47 38"/><path d="M30 51H56"/></symbol><symbol id="ex-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="41" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M7 52L46 44"/><path d="M46 44V54H55"/><path d="M7 52V58"/></symbol><symbol id="ex-ab-roller" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 50L40 36"/><path d="M12 50L8 58"/><path d="M38 38L50 50"/><circle cx="52" cy="52" r="6"/></symbol><symbol id="ex-treadmill" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 57L52 53M52 53V20M46 20H60"/><circle cx="26" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L27 38"/><path d="M27 38L35 47L33 52M27 38L18 47L12 53"/><path d="M26 22L34 30M26 22L18 30"/></symbol><symbol id="ex-treadmill-run" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 58H54M2 20H12M0 28H8"/><circle cx="30" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L31 38"/><path d="M31 38L42 44L36 56M31 38L22 48L10 52"/><path d="M27 22L36 28L42 22M27 22L18 28L12 36"/></symbol><symbol id="fx-armcircle" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 18M38 21L52 18"/><circle cx="9" cy="14" r="6" stroke-width="2.5" opacity=".6"/><circle cx="55" cy="14" r="6" stroke-width="2.5" opacity=".6"/></symbol><symbol id="fx-wgs" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="37" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 41L34 26"/><path d="M28 41L8 54"/><path d="M28 41L42 43V57"/><path d="M34 28L45 56"/><path d="M34 28L25 9"/></symbol><symbol id="fx-legswing" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6V59"/><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V38"/><path d="M32 38L30 58"/><path d="M32 38L54 31"/><path d="M32 22L12 26"/></symbol><symbol id="fx-scap-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M23 6L27 20M41 6L37 20"/><circle cx="32" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 33V46"/><path d="M32 46L28 58M32 46L36 58"/><path stroke-width="3" d="M54 30V20M50 24L54 20L58 24"/></symbol><symbol id="fx-bwsquat" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="38" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M22 40L34 22"/><path d="M22 40L40 44L37 58"/><path d="M34 24L48 27"/></symbol><symbol id="fx-hinge" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30L46 38"/></symbol><symbol id="fx-deadhang" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M24 6L28 24M40 6L36 24"/><circle cx="32" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 28V44"/><path d="M32 44L29 59M32 44L35 59"/></symbol><symbol id="fx-latstretch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M9 4V59M55 4V59"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M26 23L11 15M38 23L53 15"/></symbol><symbol id="fx-hipflexor" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="30" cy="14" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M30 42V23"/><path d="M30 42L44 43V58"/><path d="M30 42L20 56L6 56"/><path d="M30 25L37 10"/></symbol><symbol id="fx-hamstring" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="44" cy="34" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 53L36 39"/><path d="M18 53H53"/><path d="M18 53L26 46L31 53"/><path d="M34 41L48 51"/></symbol><symbol id="fx-fig4" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="6" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 53H28"/><path d="M28 53L36 38L46 53"/><path d="M30 52L44 40L34 40"/></symbol><symbol id="fx-calf" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M54 4V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 36L40 23"/><path d="M28 36L16 58"/><path d="M28 36L38 47L36 58"/><path d="M40 25L52 29"/></symbol><symbol id="ex-walkout" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="30" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 50L38 36"/><path d="M14 50L10 58H4"/><path d="M38 37L47 48"/><circle cx="50" cy="53" r="5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/></symbol><symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/></symbol><symbol id="i-cardio" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4M4 4l16 16"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol></svg><div class="app" id="app"></div><script>'use strict';
 const DOW=['sun','mon','tue','wed','thu','fri','sat'],DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const clk=()=>(window.__BUDDY_TEST__&&typeof window.__BUDDY_TEST__.now==='function')?window.__BUDDY_TEST__.now():Date.now();
@@ -225,12 +233,29 @@ hanging_knee_raise:['Hanging knee raise','bw','bw',0,'ex-knee-raise'],deadbug_ho
 ab_roller:['Ab roller','bw','bw',0,'ex-ab-roller'],kneeling_walkout:['Kneeling walkout','bw','bw',0,'ex-walkout'],tm_incline_walk:['Treadmill incline walk','cardio','',0,'ex-treadmill'],tm_intervals:['Treadmill jog/walk intervals','cardio','',0,'ex-treadmill-run']};
 // Ab roller variant labels (display only, Sage §A2). Kept so old ladder logs still render.
 const ABVAR={k_partial_wall:'kneeling partial, wall stop',k_partial:'kneeling partial',k_full:'kneeling full',s_wall:'standing, wall stop',s_full:'standing full'};
-// id:[name,dose,timerSec,svg,perSide]  (section 6)
-const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 / side',0,'fx-wgs',0],wu_leg_swings:['Leg swings front / side','10 / side',0,'fx-legswing',0],
+// id:[name,dose,timerSec,svg,perSide]  (section 6). Numbers and cues are Finn's stretch-timings spec (14 Dec 2026): one exact value each, no ranges.
+const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 / side',0,'fx-wgs',1],wu_leg_swings:['Leg swings front / side','10 + 10 / side',0,'fx-legswing',1],
 wu_primer_upper_a:['Scapular pull-ups','2 × 8',0,'fx-scap-pullup',0],wu_primer_upper_b:['Light incline push-ups','2 × 8',0,'ex-pushup-incline',0],wu_primer_lower_a:['Slow bodyweight squats','2 × 8',0,'fx-bwsquat',0],wu_primer_lower_b:['Hip hinges','2 × 8',0,'fx-hinge',0],
-cd_deadhang:['Dead hang','30–45 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','30–45 s / side',30,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','30–45 s / side',30,'fx-hamstring',1],
-cd_figure4:['Figure-four glute stretch','30–45 s / side',30,'fx-fig4',1],cd_calf:['Calf stretch','30–45 s / side',30,'fx-calf',1]};
+cd_deadhang:['Dead hang','30 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','40 s / side',40,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','40 s / side',40,'fx-hamstring',1],
+cd_figure4:['Figure-four glute stretch','40 s / side',40,'fx-fig4',1],cd_calf:['Calf stretch','30 s / side',30,'fx-calf',1]};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
+// Guided-item spec (Finn): ty = 'timed' (s = seconds) | 'reps' (check when done) | 'rephold' (guided per-rep hold: reps, hold = [[position label, seconds],...] per rep).
+// side = per side (Right, switch, Left); sets/rest = primer sets and the rest between them; cue = the on-screen cue (item page, Today, History);
+// half = [switch second, [lead, joiner, tail]] for the arm-circles cue change; lcd = short LCD label for a per-rep hold run; big = Ready-page dose for reps items.
+const GX={wu_arm_circles_passthru:{ty:'timed',s:60,cue:'Circles 30 s, then pass-throughs 30 s',half:[30,['Circles 30 s',', then ','pass-throughs 30 s']]},
+wu_wgs:{ty:'rephold',side:1,reps:5,hold:[['Elbow drop',3],['Rotation',3]],cue:'Hold 3 s each position · 5 per side',lcd:'WGS'},
+wu_leg_swings:{ty:'reps',side:1,cue:'10 front + 10 side, hold support',big:'10 + 10'},
+wu_primer_upper_a:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Squeeze at top',1]],cue:'Arms straight · squeeze 1 s at top',lcd:'Scap pull-ups'},
+wu_primer_upper_b:{ty:'reps',reps:8,sets:2,rest:20,cue:'Easy reps · 2 s down'},
+wu_primer_lower_a:{ty:'reps',reps:8,sets:2,rest:20,cue:'3 s down · stand tall'},
+wu_primer_lower_b:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Pause at bottom',1]],cue:'Hips back · flat back · 1 s pause',lcd:'Hip hinges'},
+cd_deadhang:{ty:'timed',s:30,cue:'Relax shoulders · breathe slowly'},
+cd_hip_flexor:{ty:'timed',s:40,side:1,cue:'Squeeze glute · tuck pelvis'},
+cd_hamstring:{ty:'timed',s:40,side:1,cue:'Hinge at hips · soft knee'},
+cd_figure4:{ty:'timed',s:40,side:1,cue:'Ankle over knee · sit back'},
+cd_calf:{ty:'timed',s:30,side:1,cue:'Heel down · lean into wall'}};
+// the dead hang's alternative (grip fried): its own 40 s per side and cue
+const ALTX={cd_deadhang:{s:40,side:1,cue:'Lean in gently · no pain'}};
 const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
 const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
@@ -605,7 +630,8 @@ const hudAscii=t=>String(t).replace(/\s*[\u00B7\u2022]\s*/g,' - ').replace(/[\u2
 function hudResync(){const w=S.wo;if(!w)return;let l,next;
  if(S.screen==='rest'&&w.si<w.steps.length-1){l=Math.ceil((w.restEnd-clk())/1000);next=restNext()}
  else if(S.screen==='switch'){l=Math.ceil((w.swEnd-clk())/1000);next=switchNext()}
- else if(gRunning()){l=Math.ceil((w.gEnd-clk())/1000);next=gNextName()}
+ else if(gRunning()){l=Math.ceil((w.gEnd-clk())/1000);next=gRunNext()}
+ else if(gResting()){l=Math.ceil((w.gEnd-clk())/1000);next=gName(w,gStep())}
  else return;
  if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next})}
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
@@ -630,18 +656,45 @@ function leaveBlock(){const w=S.wo;if(w.blk==='warmup')S.screen='active';else{w.
 // Option (b): the final set of the final exercise has no rest; its check goes straight to cool-down step 1
 // (or to the finish when the cool-down is empty). Isolated so the transition is easy to change.
 function afterFinalSet(){enterBlock('cooldown')}
+const gRunNext=()=>{const w=S.wo,st=gStep(),sp=st&&gSpec(w,st.id);return sp&&sp.ty==='rephold'?holdLcd(w,st,sp):gNextName()};
 const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?gName(w,nx):w.blk==='warmup'?'First set':'Finish'};
+// Start the item's real run: a timed countdown, or the guided per-rep holds (rephold)
+function gBegin(w){const st=gSteps(w,w.blk)[w.gi];if(st.ty==='rephold')holdStart(w);else gStart(w)}
 function gStart(w){const st=gSteps(w,w.blk)[w.gi],sec=gSecs(w,st.id);w.gph='run';w.gEnd=clk()+sec*1000;api.buddy({event:'rest_start',s:Math.min(900,sec),next:gNextName()})}
-// Finish step k of the current block and move on. cont = came from a running countdown at 0.
+// Guided per-rep holds. The holds run back to back on a schedule from w.hT0 (holdPlan: one entry per hold, rep-major, HOLD_GAP_S between holds);
+// each hold ends with a soft beep (not the big alert) and the phone shows its ring, the rep counter and the position. Nothing auto-finishes the item:
+// the check is always there (early or late). LCD: ONE queued rest_start with the whole run's length and "<item> xN - R" (no per-hold LCD traffic:
+// the HUD queue holds 4 and a 1 s hold would flood it).
+function holdPlan(sp){const out=[];let t=0;for(let r=0;r<sp.reps;r++)sp.hold.forEach((h,p)=>{if(out.length)t+=HOLD_GAP_S;out.push({r,p,t0:t,t1:t+h[1]});t+=h[1]});return out}
+function holdState(w,sp){const pl=holdPlan(sp),e=(clk()-w.hT0)/1000,ended=pl.filter(x=>x.t1<=e).length;
+ if(ended>=pl.length)return{ph:'done',ended,tot:pl.length,e};
+ const cur=pl[ended];return e<cur.t0?{ph:'move',cur,ended,tot:pl.length,e,rem:0}:{ph:'hold',cur,ended,tot:pl.length,e,rem:cur.t1-e}}
+const holdKey=hs=>hs.ph+':'+(hs.cur?hs.cur.r+'.'+hs.cur.p:'');
+const holdLcd=(w,st,sp)=>sp.lcd+' x'+sp.reps+(st.side?' - '+st.side:'');
+function holdStart(w){const st=gSteps(w,w.blk)[w.gi],sp=gSpec(w,st.id),pl=holdPlan(sp),tot=Math.ceil(pl[pl.length-1].t1);
+ w.gph='run';w.hT0=clk();w.hb=0;w.gEnd=w.hT0+tot*1000;w.hk=holdKey(holdState(w,sp));api.buddy({event:'rest_start',s:Math.min(900,tot),next:holdLcd(w,st,sp)})}
+function holdTick(w){const st=gSteps(w,w.blk)[w.gi];if(!st)return;const sp=gSpec(w,st.id),hs=holdState(w,sp);
+ if(hs.ended>(w.hb||0)){w.hb=hs.ended;softBeep()}   // one soft beep per tick even if a backgrounded tab skipped several holds
+ const k=holdKey(hs);if(k!==w.hk){w.hk=k;save();render();return}   // hold / rep / position changed: redraw (at most once per hold)
+ if(hs.ph==='hold'){const h=$('#hn');if(h)h.textContent=Math.max(1,Math.ceil(hs.rem));const rp=$('#hringp'),tot=sp.hold[hs.cur.p][1];if(rp)rp.setAttribute('stroke-dashoffset',(2*Math.PI*78*(1-Math.max(0,Math.min(1,hs.rem/tot)))).toFixed(1))}}
+// A primer's rest between its sets: the normal rest screen look, auto-advances to the next set's Ready page at 0
+function gRestStart(w,rs){w.gph='rest';w.gEnd=clk()+rs*1000;w.gRT=rs;w.gRB=0;api.buddy({event:'rest_start',s:rs,next:gName(w,gSteps(w,w.blk)[w.gi])});save();render()}
+function gRestEnd(auto){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='rest')return;if(!auto)api.buddy({event:'rest_end'});w.gph='ready';save();render()}
+// Finish step k of the current block and move on. A per-side item goes through the 5 s stretch switch to the other side; a primer's first set goes through its rest.
 function gAdvance(k,cont){const w=S.wo;if(!w||S.screen!=='flex'||w.gi!==k)return;const steps=gSteps(w,w.blk),st=steps[k];if(!st)return;
- const nx=steps[k+1];if(!nx||nx.id!==st.id)w[w.blk][st.id]=true;          // item done once its last side is done
+ const nx=steps[k+1];if(!nx||nx.id!==st.id)w[w.blk][st.id]=true;          // item done once its last side / set is done
  if(!nx){leaveBlock();save();render();return}
  w.gi=k+1;w.gph='ready';
- if(cont&&st.side&&nx.side&&nx.id===st.id){w.gi=k;w.gsw=1;w.gph='switch';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;S.screen='switch';   // per-side: switch step, then the other side
-  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
+ if(st.side&&nx.side&&nx.id===st.id){w.gi=k;w.gsw=1;w.gph='switch';w.swEnd=clk()+SWITCH_S_STRETCH*1000;w.swTot=SWITCH_S_STRETCH;w.swAnn=null;S.screen='switch';   // per-side: switch step, then the other side
+  api.buddy({event:'rest_start',s:SWITCH_S_STRETCH,next:switchNext()});save();render();return}
+ if(nx.id===st.id&&nx.set>st.set){gRestStart(w,gSpec(w,st.id).rest||20);return}
  save();render()}
 const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
-const blockItems=(w,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(w.type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers)
+const gResting=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='rest';
+const gLcdBusy=()=>gRunning()||gResting();
+const gStep=()=>gSteps(S.wo,S.wo.blk)[S.wo.gi];
+const fxItems=(type,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers); cardio days use the lower primers
+const blockItems=(w,b)=>fxItems(w.type,b);
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
  return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
@@ -652,10 +705,15 @@ const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>a+(e&&Array.isArray(e.
 function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
 let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
 function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
+// Soft per-hold beep: shorter, quieter and lower than the big completion alert; vibrates with a single number (the big alert uses a pattern array)
+function softBeep(){try{navigator.vibrate&&navigator.vibrate(40);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=660;g.gain.value=.06;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.08)}catch(e){}}
 const beepOff=()=>{};
 
 // ---------- per-side pages (approved side-pages design, Cody 14 Dec 2026) ----------
-const SWITCH_S=10;
+// Switch / transition lengths (Finn's stretch-timings spec). Main working sets keep the 10 s side switch and the 5 s hold lead-in.
+const SWITCH_S_MAIN=10,SWITCH_S_STRETCH=5,TRANSITION_S_WARMUP=5,TRANSITION_S_COOLDOWN=8,LEAD_S_MAIN=5;
+// Gap between one guided hold's beep and the next hold starting (WGS positions, scap pull-up / hip hinge reps). Finn gives none: 0 = back to back.
+const HOLD_GAP_S=0;
 const sideKey=sd=>sd==='L'?'reps_l':'reps_r';
 const otherSide=sd=>SIDE_ORDER[SIDE_ORDER[0]===sd?1:0];
 // Side pages only for per-side rep exercises with L/R logging on; otherwise the single-page flow as before
@@ -668,8 +726,8 @@ const sideActive=()=>{const w=S.wo;if(!w||S.screen!=='active')return false;const
 // The set stepper/record is written only when the second side is confirmed (Right data is held in the draft)
 function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
  const sd=sideCur(w),first=sd===SIDE_ORDER[0];
- if(first){w.s1=w.sv;w.sph='sw';w.swEnd=clk()+SWITCH_S*1000;w.swTot=SWITCH_S;w.swBeeped=0;S.screen='switch';
-  api.buddy({event:'rest_start',s:SWITCH_S,next:switchNext()});save();render();return}
+ if(first){w.s1=w.sv;w.sph='sw';w.swEnd=clk()+SWITCH_S_MAIN*1000;w.swTot=SWITCH_S_MAIN;w.swBeeped=0;S.screen='switch';
+  api.buddy({event:'rest_start',s:SWITCH_S_MAIN,next:switchNext()});save();render();return}
  const r={completed:true};r[sideKey(sd)]=w.sv;r[sideKey(otherSide(sd))]=w.s1;r.reps=Math.min(r.reps_l,r.reps_r);
  if(CAT[pe.ex][1]==='rw')r.weight_kg=w.wt[st.e];
  finishSet(r)}
@@ -681,7 +739,7 @@ function finishSet(r){const{w,st,pe}=cur();
 // Single guarded advance out of the switch countdown (auto at 0, or Go now): second side follows
 function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
  if(w.ld)return leadEnd(auto);   // lead-in (not a side switch): hand over to the real timer
- if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself, no lead-in (the 10 s switch was its get-into-position time)
+ if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;const nx=gStep();if(nx.ty==='reps'){w.gph='ready';if(!auto)api.buddy({event:'rest_end'})}else gBegin(w);save();render();return}   // stretch: Left starts by itself (timed / per-rep holds) or waits for its check (reps), no lead-in (the 5 s switch was its get-into-position time)
  if(!auto)api.buddy({event:'rest_end'});
  w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
@@ -708,14 +766,16 @@ function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
 // resync, queued rest_start) and is told apart only by w.ld. w.ld is also the single-start guard: leadEnd clears it and
 // leaves the screen first, so Go now + the 0 s auto-end (or two taps) can start the real timer only once.
 // Nothing is logged for the item until its real timer completes, so quitting during the lead-in writes nothing.
-const LEAD_S=5;
+// The countdown before a guided item is the transition: 5 s before warm-up items and primers, 8 s before cool-down stretches (time to get down to the
+// floor), 5 s before a main-set hold. It IS the lead-in (never a second countdown on top), has Go now and no +5 s. A primer's second set follows the 20 s rest instead.
+const leadSecs=(w,kind)=>kind==='hold'?LEAD_S_MAIN:w.blk==='cooldown'?TRANSITION_S_COOLDOWN:TRANSITION_S_WARMUP;
 function leadName(w){if(w.ld==='hold'){return CAT[cur().ex][0]}
  const st=gSteps(w,w.blk)[w.gi];return gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
-function leadStart(kind){const w=S.wo;if(!w||w.ld)return;w.ld=kind;w.swEnd=clk()+LEAD_S*1000;w.swTot=LEAD_S;w.swAnn=null;S.screen='switch';
- api.buddy({event:'rest_start',s:LEAD_S,next:switchNext()});save();render()}
+function leadStart(kind){const w=S.wo;if(!w||w.ld)return;const n=leadSecs(w,kind);w.ld=kind;w.swEnd=clk()+n*1000;w.swTot=n;w.swAnn=null;S.screen='switch';
+ api.buddy({event:'rest_start',s:n,next:switchNext()});save();render()}
 function leadEnd(auto){const w=S.wo,kind=w.ld;w.ld=null;
  if(kind==='hold'){if(!auto)api.buddy({event:'rest_end'});S.screen='active';const{st,pe}=cur();S.hold=clk()+target(pe,st.s)*1000}   // Go now clears the LCD; at 0 the firmware shows GO! itself
- else{S.screen='flex';gStart(w)}   // gStart queues the real countdown's rest_start, which replaces the lead-in on the LCD
+ else{S.screen='flex';gBegin(w)}   // gBegin queues the real countdown's rest_start, which replaces the lead-in on the LCD
  save();render()}
 
 
@@ -741,6 +801,7 @@ function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.
  h+='<div class="card sec"><div class="row"><h2 class="sp">This week</h2><span class="pill">Streak '+streak()+'</span></div>'+weekHtml()+'<div style="height:14px"></div></div>';
  if(!isC)h+='<div class="card sec"><h2>Plan</h2>'+exs.map(e=>'<div class="ex">'+tile(CAT[e.ex][4])+'<div class="sp"><b>'+exLabel(e)+'</b><small>'+planStr(e)+(e.ss?' · superset':'')+(chg.has(e.ex)?' · <span class="tag">Changed</span>':'')+'</small>'+(bump(e)?'<span class="badge" style="height:22px;font-size:12px;margin-top:4px">'+bump(e)+'</span>':'')+'</div><small style="text-align:right;white-space:nowrap">↻ '+lastTxt(e.ex)+'</small></div>').join('')+'</div>';
  if(last)h+='<div class="card sec"><div class="cap">Last session</div><div class="row" style="margin-top:6px"><h2 class="sp">'+esc(SN[last.session]||last.session||'')+'</h2><span class="mut sm">'+esc(fd(last.date))+'</span></div><div class="mut sm" style="margin-top:4px">'+last.ex.length+' exercises · '+nf(volume(last))+' kg · '+esc(last.duration_min)+' min · RPE '+esc(last.effort_rpe||'–')+'</div></div>';
+ if(!isC)h+=[['Warm-up','warmup'],['Cool-down','cooldown']].map(([t,b])=>{const ids=fxItems(day.type,b);return ids.length?'<div class="card sec"><h2>'+t+'</h2>'+ids.map(id=>'<div class="ex">'+tile(FX[id][3])+'<div class="sp"><b>'+esc(FX[id][0])+'</b><small>'+esc(GX[id]&&GX[id].cue||'')+'</small></div><small style="text-align:right;white-space:nowrap">'+esc(FX[id][1])+'</small></div>').join('')+'</div>':''}).join('');   // same cues as the item page and History
  if(!isC)h+='<button class="btn out sec" style="margin-top:16px" data-a="tab" data-v="cardio">Log cardio instead</button>';
  return h+'</div>'+tabs()}
 function topBar(){const{w,st,pe}=cur(),n=w.steps.length,d=S.screen==='rest'?w.si+1:w.si,pct=Math.round(d/n*100);
@@ -779,37 +840,65 @@ function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si
 // One ordered list of steps per block; a per-side timed item becomes one step per side, in SIDE_ORDER.
 const SIDE_ORDER=['R','L'];   // the ONLY place the side order is defined (Right then Left)
 const SIDE_NAME={L:'Left',R:'Right'};
-function gSteps(w,b){const out=[];blockItems(w,b).forEach(id=>{const f=FX[id];if(f[2]&&f[4])SIDE_ORDER.forEach(side=>out.push({id,side,timed:1}));else out.push({id,side:null,timed:!!f[2]})});return out}
+// Steps: a per-side item is one step per side (SIDE_ORDER), a primer is one step per set. ty = timed | reps | rephold (GX in data.js).
+function gSteps(w,b){const out=[];blockItems(w,b).forEach(id=>{const sp=gSpec(w,id),sides=sp.side?SIDE_ORDER:[null],n=sp.sets||1;
+ for(let s=0;s<n;s++)sides.forEach(side=>out.push({id,side,set:s,sets:n,ty:sp.ty,timed:sp.ty==='timed'}))});return out}
 const gAlt=(w,id)=>{const al=ALT[id];return al&&w.alt[id]};
+const gSpec=(w,id)=>{const b=GX[id]||{ty:'reps',cue:''};return gAlt(w,id)?Object.assign({},b,ALTX[id]):b};
 const gName=(w,st)=>{const f=FX[st.id];return (gAlt(w,st.id)?ALT[st.id][0]:f[0])+(st.side?' · '+SIDE_NAME[st.side]:'')};
 const gSvg=(w,st)=>gAlt(w,st.id)?ALT[st.id][1]:FX[st.id][3];
-const gSecs=(w,id)=>w.fsecs[id]||FX[id][2];
-function gTop(w,b,k,n){const pct=Math.round(k/n*100);
- return '<div class="top"><span class="setc" aria-label="Item">'+(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+n+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
+const gSecs=(w,id)=>gSpec(w,id).s;
+// dose text of the item as it is being done now ("40 s / side", "2 × 8", "5 / side")
+const gDose=(w,id)=>{const sp=gSpec(w,id);return sp.ty==='timed'?sp.s+' s'+(sp.side?' / side':''):FX[id][1]};
+// The on-screen cue (Finn's text). Arm circles' cue changes at 30 s: the active half is bold white, the other dimmed (data-ph = 0|1). el = seconds run so far, null = plain (Ready page)
+function gCueHtml(w,id,el){const sp=gSpec(w,id);if(!sp.cue)return'';
+ if(sp.half&&el!=null){const ph=el>=sp.half[0]?1:0,p=sp.half[1];return '<div class="cue half" id="gcue" data-ph="'+ph+'">'+(ph?esc(p[0]+p[1])+'<b>'+esc(p[2])+'</b>':'<b>'+esc(p[0])+'</b>'+esc(p[1]+p[2]))+'</div>'}
+ return '<div class="cue" id="gcue">'+esc(sp.cue)+'</div>'}
+const blkName=b=>b==='warmup'?'Warm-up':'Cool-down';
+function gTop(w,b,k,n){const pct=Math.round(k/n*100),st=gSteps(w,b)[k],items=blockItems(w,b),ix=st?items.indexOf(st.id):k;
+ return '<div class="top"><span class="setc" aria-label="Item">'+blkName(b)+' '+(ix+1)+' of '+items.length+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
+const stBadge=(b,st)=>'<span class="badge">'+blkName(b)+(st.sets>1?' · set '+(st.set+1)+' of '+st.sets:'')+'</span>';
 // Running countdown: the stage keeps the current item's figure (like the per-side countdown); "Next: …" is the small hint line. No skip button
 function vGuideRun(w,b,steps){if(steps[w.gi]&&steps[w.gi].side)return vGuideSideRun(w,b,steps);const st=steps[w.gi],nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
- const nm=nx?gName(w,nx):last,sec=gSecs(w,st.id),pct=Math.max(0,Math.min(100,Math.round((1-(w.gEnd-clk())/(sec*1000))*100)));
+ const nm=nx?gName(w,nx):last,sec=gSecs(w,st.id),el=Math.max(0,sec-(w.gEnd-clk())/1000),pct=Math.max(0,Math.min(100,Math.round((1-(w.gEnd-clk())/(sec*1000))*100)));
  return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="stage"><svg class="ic" style="width:auto;height:min(30dvh,230px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>'+
- '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2><span class="badge">'+(b==='warmup'?'Warm-up':'Cool-down')+'</span></div>'+
+ '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2>'+stBadge(b,st)+'</div>'+gCueHtml(w,st.id,el)+
  '<div class="cdn" id="grest">'+Math.max(0,Math.ceil((w.gEnd-clk())/1000))+'<small>SECONDS LEFT</small></div>'+
  '<div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%"></i></div>'+
  '<div class="hint">'+ic('i-redo',20)+' Next: '+esc(nm)+', automatically</div></div></div>'}
-// Ready (timed) and rep items: the working-set layout (stage sprite + sheet), with Ready or the ✓ button
+// "Dead hang | Lat / chest" chips (alt only: Finn's fixed numbers have no hold-length chip). Shown on the item's first page, whichever variant is chosen
+const altChips=(w,st)=>ALT[st.id]&&(!st.side||st.side===SIDE_ORDER[0])?'<div style="margin-top:8px;display:flex;gap:6px"><button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!gAlt(w,st.id)+'">Dead hang</button><button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!!gAlt(w,st.id)+'">Lat / chest</button></div>':'';
+// Ready (timed, per-rep hold) and rep items: the working-set layout (stage sprite + sheet), with Ready (timed / per-rep hold) or the ✓ button (reps)
 function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
  if(!steps.length)return '<div class="full"></div>';
- if(w.gph==='run')return vGuideRun(w,b,steps);
+ if(w.gph==='rest')return vGuideRest(w,b,steps);
+ if(w.gph==='run')return steps[w.gi].ty==='rephold'?vHoldRun(w,b,steps):vGuideRun(w,b,steps);
  const st=steps[w.gi]||steps[0];
  if(st.side)return vGuideSide(w,b,steps);
- const f=FX[st.id],al=ALT[st.id],k=w.gi+'';
- const chips=(al?'<button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!gAlt(w,st.id)+'">Dead hang</button><button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!!gAlt(w,st.id)+'">Lat / chest</button>':'')+
-  (st.timed&&f[1].indexOf('30–45')>=0?'<button class="chip" data-a="fs" data-v="'+st.id+'" aria-label="Hold length">'+gSecs(w,st.id)+' s</button>':'');
- const big=st.timed?'<span>'+gSecs(w,st.id)+'</span><small>s</small>':'<span style="font-size:40px">'+esc(f[1])+'</span>';
+ const f=FX[st.id],k=w.gi+'',sp=gSpec(w,st.id);
+ const big=st.timed?'<span>'+sp.s+'</span><small>s</small>':'<span style="font-size:40px">'+esc(f[1])+'</span>';
  return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="stage"><svg class="ic" style="width:auto;height:min(30dvh,250px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>'+
- '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2><span class="badge">'+(b==='warmup'?'Warm-up':'Cool-down')+'</span></div>'+
- (chips?'<div style="margin-top:8px;display:flex;gap:6px">'+chips+'</div>':'')+
+ '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2>'+stBadge(b,st)+'</div>'+gCueHtml(w,st.id,null)+altChips(w,st)+
  '<div class="tgt">'+big+'</div>'+
- (st.timed?'<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start timer">Ready</button>':'<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Complete item">'+ic('i-check',34)+'</button>')+
+ (st.ty!=='reps'?'<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start">Ready</button>':'<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Complete item">'+ic('i-check',34)+'</button>')+
  '</div></div>'}
+// A primer's rest between sets: the normal rest screen's look (big seconds, next item), auto-advances to the next set's Ready page at 0
+function vGuideRest(w,b,steps){const st=steps[w.gi],rem=Math.max(0,Math.ceil((w.gEnd-clk())/1000));
+ return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="nx"><div class="cap">Next:</div><div class="row" style="gap:16px;margin:8px 0 14px">'+tile(gSvg(w,st),72)+'<div class="sp"><h1 style="margin:0;font-size:26px">'+esc(gName(w,st))+'</h1><div class="mut">Set '+(st.set+1)+' of '+st.sets+' · '+esc(gSpec(w,st.id).cue)+'</div></div></div></div>'+
+ '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
+ '<div class="cd" id="grs" style="margin-top:0">'+rem+'<small>SECONDS REST</small></div><button class="skip'+(w.gEnd<=clk()?' go':'')+'" data-a="grskip">'+(w.gEnd<=clk()?'NEXT SET':'SKIP REST')+'</button></div></div>'}
+// Guided per-rep hold run: ring for the current hold, position label, rep counter, ✓ always available (no skip)
+const holdRing=(rem,tot)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/tot));
+ return '<div class="ring"><svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="'+r+'" fill="none" stroke="#2C2C2E" stroke-width="10"/><circle id="hringp" cx="88" cy="88" r="'+r+'" fill="none" stroke="#56BDF0" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(1)+'"/></svg><div><span id="hn">'+(rem>0?Math.max(1,Math.ceil(rem)):'✓')+'</span><small>'+(rem>0?'HOLD':'DONE')+'</small></div></div>'};
+function vHoldRun(w,b,steps){const st=steps[w.gi],sd=st.side,sp=gSpec(w,st.id),hs=holdState(w,sp),nP=sp.hold.length,k=w.gi+'';
+ const pos=hs.ph==='hold'?sp.hold[hs.cur.p]:null,rep=hs.ph==='done'?sp.reps:hs.cur.r+1;
+ const lab=hs.ph==='done'?'All '+sp.reps+' reps done':hs.ph==='move'?'Move to the next position':pos[0]+(nP>1?' · position '+(hs.cur.p+1)+' of '+nP:'')+' · hold '+pos[1]+' s';
+ const top=sd?sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100)):gTop(w,b,w.gi,steps.length);
+ const stage=sd?sideStage(gSvg(w,st),sd):'<div class="stage"><svg class="ic" style="width:auto;height:min(26dvh,210px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>';
+ return '<div class="full">'+top+stage+'<div class="sheet"><div class="row"><h2 class="sp">'+esc(FX[st.id][0])+'</h2>'+(sd?'':stBadge(b,st))+'</div>'+(sd?sideBanner(sd):'')+
+ '<div class="hpos" id="hpos">'+esc(lab)+'</div>'+holdRing(hs.ph==='hold'?hs.rem:0,hs.ph==='hold'?pos[1]:1)+
+ '<div class="hrep" id="hrep">'+(hs.ph==='done'?'<b>'+sp.reps+'</b> of '+sp.reps+' reps':'Rep <b>'+rep+'</b> of '+sp.reps)+'</div>'+gCueHtml(w,st.id,null)+
+ '<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Done, next">'+ic('i-check',34)+'</button></div></div>'}
 function resRows(){const w=S.wo;return w.exs.map((e,i)=>{const L=w.log[i].filter(Boolean);if(!L.length)return'';const c=CAT[e.ex],t=c[1],v=L.map(s=>setTxt(t,s)).join(L.some(lrTxt)?', ':' '),tot=L.reduce((a,s)=>a+(t==='hold'?s.duration_sec:s.reps),0);
  return '<div class="ex">'+tile(c[4])+'<div class="sp"><b>'+exLabel(e)+'</b><span class="sets">'+(t==='rw'&&L[0].weight_kg?fk(L[0].weight_kg)+' kg · ':'')+v+(L.length<e.sets?' <i>('+L.length+' of '+e.sets+')</i>':'')+'</span></div><div class="tot">'+tot+(t==='hold'?'s':'x')+'</div></div>'}).join('')}
 function vResult(){const w=S.wo,ln=sessionLine(),done=ln.ex.reduce((a,e)=>a+e.sets.length,0),plan=w.steps.length,pct=Math.round(done/plan*100),rt=(k,v)=>'<div class="rate" role="group" aria-label="'+k+'">'+[1,2,3,4,5].map(n=>'<button data-a="rate" data-k="'+k+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>').join('')+'</div>';
@@ -847,8 +936,8 @@ function vSwitch(){const w=S.wo,rem=(w.swEnd-clk())/1000;
  let title,tl,name,sub,pill,extra='',dots,pct;
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi],nx=steps[w.gi+1],b=w.blk,items=blockItems(w,b),k=items.indexOf(st.id);
   const ns=nx.side;title=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · Switch';
-  tl=tile(gSvg(w,nx),72);name=esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]);sub=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · '+SIDE_NAME[ns]+' · '+gSecs(w,st.id)+' s';
-  pill=SIDE_NAME[st.side]+' done · '+gSecs(w,st.id)+' s';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+' starts by itself — no Ready tap</div>';
+  tl=tile(gSvg(w,nx),72);name=esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]);sub=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · '+SIDE_NAME[ns]+' · '+gDose(w,st.id);
+  pill=SIDE_NAME[st.side]+' done';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+(st.ty==='reps'?': do the same, then tap ✓':' starts by itself — no Ready tap')+'</div>';
   dots={R:'todo',L:'todo'};dots[st.side]='done';dots[ns]='cur';pct=Math.round(w.gi/steps.length*100);
   return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),tl,name,sub,pill,extra,rem,w)+'</div>'}
  const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e];
@@ -862,30 +951,31 @@ const swHead=ns=>'<div class="cap">Switch sides</div><h1 style="margin:2px 0 16p
 // lead-in (w.ld): Go now only, no +5 s (delivery lead, 14 Dec 2026); the 10 s Switch keeps +5 s
 function switchBody(head,tl,name,sub,pill,extra,rem,w){
  return '<div class="nx">'+head+'<div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div>'+(pill?'<div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>':'')+extra+'</div>'+
- '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+ringSvg(rem,w.swTot||SWITCH_S)+swLive+
+ '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+ringSvg(rem,w.swTot||SWITCH_S_MAIN)+swLive+
  '<div class="row2"><button class="btn" data-a="swgo">Go now</button>'+(w.ld?'':'<button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button>')+'</div></div>'}
 const sideSummary=i=>{const w=S.wo,st=w.steps[i],r=w.log[st.e][st.s];return '<div class="pr">Set '+(st.s+1)+' logged'+(r.weight_kg?' · '+fk(r.weight_kg)+' kg':'')+'</div><div class="row" style="justify-content:center;gap:10px"><span class="chp" style="background:#56BDF0">R '+(r.reps_r!=null?r.reps_r:'–')+'</span><span class="chp" style="background:#F5B43C">L '+(r.reps_l!=null?r.reps_l:'–')+'</span><button class="chp" style="background:#2C2C2E;color:#fff" data-a="redit" aria-label="Edit logged reps">Edit</button></div>'};
 // Guided per-side stretch: Right ready/countdown, switch, Left countdown (starts by itself)
 const gItemNo=(w,b,st)=>{const items=blockItems(w,b);return (b==='warmup'?'Warm-up ':'Cool-down ')+(items.indexOf(st.id)+1)+' of '+items.length};
-function vGuideSide(w,b,steps){const st=steps[w.gi],sd=st.side,f=FX[st.id],k=w.gi+'';
+const sideBig=(sp)=>sp.ty==='timed'?'<span>'+sp.s+'</span><small>s each side</small>':sp.ty==='rephold'?'<span>'+sp.reps+'</span><small>reps each side</small>':'<span style="font-size:40px">'+esc(sp.big)+'</span><small>each side</small>';
+function vGuideSide(w,b,steps){const st=steps[w.gi],sd=st.side,sp=gSpec(w,st.id),k=w.gi+'',reps=st.ty==='reps';
  return '<div class="full">'+sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100))+sideStage(gSvg(w,st),sd)+
- '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:f[0])+'</h2>'+sideBanner(sd)+
- '<div class="tgt" style="margin:10px 0 2px"><span>'+gSecs(w,st.id)+'</span><small>s each side</small></div><div class="cap2" style="margin-bottom:14px">Get in position, then tap Ready</div><div style="height:12px"></div>'+
- '<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start '+gSecs(w,st.id)+' second hold">Ready</button></div></div>'}
+ '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+gCueHtml(w,st.id,null)+altChips(w,st)+
+ '<div class="tgt" style="margin:10px 0 2px">'+sideBig(sp)+'</div><div class="cap2" style="margin-bottom:14px">'+(reps?'Do both moves, then tap ✓':'Get in position, then tap Ready')+'</div><div style="height:12px"></div>'+
+ (reps?'<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Complete '+SIDE_NAME[sd].toLowerCase()+' side">'+ic('i-check',34)+'</button>':'<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start '+gSecs(w,st.id)+' second hold">Ready</button>')+'</div></div>'}
 function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+1],sec=gSecs(w,st.id),left=Math.max(0,Math.ceil((w.gEnd-clk())/1000));
  const col=sd==='R'?'#56BDF0':'#F5B43C',pct=Math.max(0,Math.min(100,Math.round((1-(w.gEnd-clk())/(sec*1000))*100)));
  const nxt=nx&&nx.side&&nx.id===st.id?'Next: switch to '+SIDE_NAME[nx.side]+' automatically':'Next: '+(nx?(gAlt(w,nx.id)?ALT[nx.id][0]:FX[nx.id][0]):(b==='warmup'?'First set':'Finish'))+', automatically';
  return '<div class="full">'+sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100))+sideStage(gSvg(w,st),sd)+
- '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+
+ '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+gCueHtml(w,st.id,sec-(w.gEnd-clk())/1000)+
  '<div class="cdn" id="grest">'+left+'<small>SECONDS LEFT</small></div><div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%;background:'+col+'"></i></div>'+
  '<div class="hint">'+ic('i-redo',20)+' '+esc(nxt)+'</div></div></div>'}
 // "Get into position" lead-in: the Switch screen's body (ring, Go now only) under a "Get READY" heading, for a main-set hold or a guided stretch
 function vLead(w,rem){const gs=w.ld==='g'?gSteps(w,w.blk)[w.gi]:null,sd=gs&&gs.side;   // per-side lead-in: small side chip in the Switch screen's side style (Sky Blue for Right)
  const hd='<div class="cap">Get into position</div><h1 style="margin:2px 0 16px;font-size:34px">Get <span class="sw2">READY</span>'+(sd?' <span class="sw2'+(sd==='R'?' r':'')+'" style="font-size:15px;vertical-align:middle;padding:3px 8px" role="status" aria-label="'+SIDE_NAME[sd]+' side">'+SIDE_NAME[sd].toUpperCase()+' SIDE</span>':'')+'</h1>',
-  extra='<div class="mut sm" style="margin-top:12px;font-weight:600">The timer starts by itself — no extra tap</div>';
+  extra='<div class="mut sm" style="margin-top:12px;font-weight:600">The '+(gs&&gs.ty==='rephold'?'holds start':'timer starts')+' by itself — no extra tap</div>';
  if(w.ld==='hold'){const{st,pe,ex}=cur();
   return '<div class="full">'+topBar()+switchBody(hd,tile(CAT[ex][4],72),exLabel(pe),'Hold '+target(pe,st.s)+' s · set '+(st.s+1)+' of '+pe.sets,'',extra,rem,w)+'</div>'}
- const b=w.blk,steps=gSteps(w,b),st=steps[w.gi],f=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0],sub=gItemNo(w,b,st)+(st.side?' · '+SIDE_NAME[st.side]:'')+' · '+gSecs(w,st.id)+' s',
+ const b=w.blk,steps=gSteps(w,b),st=steps[w.gi],f=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0],sub=gItemNo(w,b,st)+(st.side?' · '+SIDE_NAME[st.side]:'')+' · '+gDose(w,st.id),
   top=st.side?sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[st.side],dotsFor(st.side,false),Math.round(w.gi/steps.length*100)):gTop(w,b,w.gi,steps.length);
  return '<div class="full">'+top+switchBody(hd,tile(gSvg(w,st),72),esc(f),sub,'',extra,rem,w)+'</div>'}
 
@@ -1280,8 +1370,8 @@ function histDetail(it,hiEx){
     if(it.cooldown&&it.cooldown.status)pills.push('Cool-down: '+it.cooldown.status);
     if(pills.length)h+='<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">'+pills.map(p=>'<span class="pill">'+esc(p)+'</span>').join('')+'</div>';
     const fx=[];
-    ['warmup','cooldown'].forEach(k=>{if(it[k]&&Array.isArray(it[k].items))it[k].items.forEach(id=>fx.push(FX[id]?FX[id][0]:id))});
-    if(fx.length)h+='<div class="mut sm" style="margin-top:8px">Flexibility: '+esc(fx.join(', '))+'</div>';
+    ['warmup','cooldown'].forEach(k=>{if(it[k]&&Array.isArray(it[k].items))it[k].items.forEach(id=>fx.push(id))});
+    if(fx.length)h+='<div class="mut sm" style="margin-top:8px">Flexibility:</div>'+fx.map(fxRow).join('');   // name + the item's cue, same text as Today and the item page; an unknown (old) id shows as it is
     if(it.notes&&String(it.notes).trim())h+='<div class="hnote">'+esc(it.notes)+'</div>';
     return h;
   }
@@ -1301,6 +1391,8 @@ function histDetail(it,hiEx){
   return '<div class="g2" style="margin-top:4px">'+cells.map(c=>'<div class="big"><div><b>'+esc(c[1])+'</b><small>'+c[0]+'</small></div></div>').join('')+'</div>';
 }
 
+// One warm-up / cool-down line: "<name> · <cue>" (Today and History share it; the cue is Finn's text from GX)
+const fxRow=id=>'<div class="mut sm fxr"><b>'+esc(FX[id]?FX[id][0]:id)+'</b>'+(GX[id]&&GX[id].cue?' · '+esc(GX[id].cue):'')+'</div>';
 // History row by its key (t:id), for the delete menu
 const histItem=k=>[...sess(),...kind('cardio')].find(x=>x.t+':'+x.id===k);
 function vHistory(){
@@ -1477,25 +1569,31 @@ tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
  if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
- const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gRunning()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gNextName()})}
+ const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gLcdBusy()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gResting()?gName(S.wo,gStep()):gRunNext()})}
  if(S.screen==='switch'){const q=Math.ceil((S.wo.swEnd-clk())/1000);if(q>0)api.buddy({event:'rest_start',s:Math.min(900,q),next:switchNext()})}   // N1: draft resumed on the Switch screen: show the switch countdown on the LCD again (queued)
  render()},
 // Test seam only (no button calls it): jump past the guided warm-up / cool-down, as the old checklist Start did
 fnext(){leaveBlock();save();render()},
 discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
-fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
 // Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
 // A timed item gets the 5 s lead-in first. (A per-side item's second side never comes through Ready: advanceSwitch starts it, so it has no lead-in.)
-gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;leadStart('g')},
-gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
+// Timed and per-rep hold items: Ready starts the transition countdown (5 s warm-up / 8 s cool-down, Go now only), then the run. A primer's second set has no countdown: its 20 s rest was it.
+gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.ty==='reps')return;
+ if(st.set>0){gBegin(w);save();render();return}
+ leadStart('g')},
+// The check: a rep item's finish, and a per-rep hold run's finish (always there, early or late). No skip anywhere.
+gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st)return;
+ if(st.ty==='reps'&&w.gph==='ready'){gAdvance(w.gi,false);return}
+ if(st.ty==='rephold'&&w.gph==='run'){if(w.gEnd>clk())api.buddy({event:'rest_end'});gAdvance(w.gi,false)}},   // LCD still counting: clear it first (a switch / rest queues its own countdown after)
+grskip(){gRestEnd(false)},
 done:doneStep,
 // per-side pages
 srep(v){const w=S.wo;if(!sideActive()||w.sph==='sw')return;w.sv=clamp((w.sv==null?0:w.sv)+ +v,0,99);save();render()},
 swedit(){const w=S.wo;if(!sideActive())return;w.swEdit=1;render()},
 swgo(){advanceSwitch(false)},
 sw5(){const w=S.wo;if(!w||S.screen!=='switch'||w.ld)return;   // no +5 s on the lead-in
- w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
+ w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S_MAIN)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
 redit(){const w=S.wo;if(!w||S.screen!=='rest')return;w.rEdit=1;render()},
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
@@ -1511,10 +1609,10 @@ next:nextStep,
 hold(){if(S.screen!=='active')return;if(S.hold){S.hold=null;render()}else leadStart('hold')},
 quit(){S.modal='quit';S.qPause=clk();render()},
 // Keep going: the time spent in the quit dialog is given back to every running countdown, so nothing expires behind the dialog
-mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
+mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd','hT0'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
 
-mend(){sidePartial();hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
-mdiscard(){hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
+mend(){sidePartial();hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
@@ -1616,14 +1714,19 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
  if(S.screen==='switch'&&w){const ms=w.swEnd-n,l=Math.ceil(ms/1000),e=$('#swn');if(e)e.firstChild.nodeValue=Math.max(0,l);
-  const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S)*1000))))).toFixed(1))}
+  const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S_MAIN)*1000))))).toFixed(1))}
   const lv=$('#swlive');if(lv&&(l===10||l===5||l===0)&&w.swAnn!==l){w.swAnn=l;lv.textContent=l===0?'Go':l+' seconds'}
   if(l<=0){if(!w.ld)beep();advanceSwitch(true)}}   // the alert marks a real timer's 0 s; the lead-in ends silently
- if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb){const gs=gSteps(w,w.blk)[w.gi];if(gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%'}if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
+ if(gResting()){const l=Math.ceil((w.gEnd-n)/1000),r=$('#grs');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0){beep();gRestEnd(true)}}   // primer rest: the normal rest at 0 (alert, then the next set's Ready page by itself)
+ if(gRunning()){const gs=gStep();
+  if(gs&&gs.ty==='rephold')holdTick(w);                       // per-rep holds: soft beep per hold, never auto-finishes (the check does)
+  else{const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb&&gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%';
+   const hc=$('#gcue');if(hc&&hc.dataset.ph!==undefined&&gs&&String(gSecs(w,gs.id)*1000-(w.gEnd-n)>=gSpec(w,gs.id).half[0]*1000?1:0)!==hc.dataset.ph)render();   // arm circles: the cue changes at 30 s
+   if(l<=0){beep();gAdvance(w.gi,true)}}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

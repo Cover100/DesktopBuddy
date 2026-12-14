@@ -16,25 +16,31 @@ tab(v){S.screen=v;S.modal=null;if(v==='backup')api.loadBuddy();render()},
 start(){startWorkout();render()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
  if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
- const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gRunning()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gNextName()})}
+ const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gLcdBusy()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gResting()?gName(S.wo,gStep()):gRunNext()})}
  if(S.screen==='switch'){const q=Math.ceil((S.wo.swEnd-clk())/1000);if(q>0)api.buddy({event:'rest_start',s:Math.min(900,q),next:switchNext()})}   // N1: draft resumed on the Switch screen: show the switch countdown on the LCD again (queued)
  render()},
 // Test seam only (no button calls it): jump past the guided warm-up / cool-down, as the old checklist Start did
 fnext(){leaveBlock();save();render()},
 discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
-fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
 // Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
 // A timed item gets the 5 s lead-in first. (A per-side item's second side never comes through Ready: advanceSwitch starts it, so it has no lead-in.)
-gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;leadStart('g')},
-gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
+// Timed and per-rep hold items: Ready starts the transition countdown (5 s warm-up / 8 s cool-down, Go now only), then the run. A primer's second set has no countdown: its 20 s rest was it.
+gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.ty==='reps')return;
+ if(st.set>0){gBegin(w);save();render();return}
+ leadStart('g')},
+// The check: a rep item's finish, and a per-rep hold run's finish (always there, early or late). No skip anywhere.
+gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st)return;
+ if(st.ty==='reps'&&w.gph==='ready'){gAdvance(w.gi,false);return}
+ if(st.ty==='rephold'&&w.gph==='run'){if(w.gEnd>clk())api.buddy({event:'rest_end'});gAdvance(w.gi,false)}},   // LCD still counting: clear it first (a switch / rest queues its own countdown after)
+grskip(){gRestEnd(false)},
 done:doneStep,
 // per-side pages
 srep(v){const w=S.wo;if(!sideActive()||w.sph==='sw')return;w.sv=clamp((w.sv==null?0:w.sv)+ +v,0,99);save();render()},
 swedit(){const w=S.wo;if(!sideActive())return;w.swEdit=1;render()},
 swgo(){advanceSwitch(false)},
 sw5(){const w=S.wo;if(!w||S.screen!=='switch'||w.ld)return;   // no +5 s on the lead-in
- w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
+ w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S_MAIN)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
 redit(){const w=S.wo;if(!w||S.screen!=='rest')return;w.rEdit=1;render()},
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
@@ -50,10 +56,10 @@ next:nextStep,
 hold(){if(S.screen!=='active')return;if(S.hold){S.hold=null;render()}else leadStart('hold')},
 quit(){S.modal='quit';S.qPause=clk();render()},
 // Keep going: the time spent in the quit dialog is given back to every running countdown, so nothing expires behind the dialog
-mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
+mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd','hT0'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
 
-mend(){sidePartial();hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
-mdiscard(){hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
+mend(){sidePartial();hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
@@ -155,14 +161,19 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
  if(S.screen==='switch'&&w){const ms=w.swEnd-n,l=Math.ceil(ms/1000),e=$('#swn');if(e)e.firstChild.nodeValue=Math.max(0,l);
-  const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S)*1000))))).toFixed(1))}
+  const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S_MAIN)*1000))))).toFixed(1))}
   const lv=$('#swlive');if(lv&&(l===10||l===5||l===0)&&w.swAnn!==l){w.swAnn=l;lv.textContent=l===0?'Go':l+' seconds'}
   if(l<=0){if(!w.ld)beep();advanceSwitch(true)}}   // the alert marks a real timer's 0 s; the lead-in ends silently
- if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb){const gs=gSteps(w,w.blk)[w.gi];if(gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%'}if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
+ if(gResting()){const l=Math.ceil((w.gEnd-n)/1000),r=$('#grs');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0){beep();gRestEnd(true)}}   // primer rest: the normal rest at 0 (alert, then the next set's Ready page by itself)
+ if(gRunning()){const gs=gStep();
+  if(gs&&gs.ty==='rephold')holdTick(w);                       // per-rep holds: soft beep per hold, never auto-finishes (the check does)
+  else{const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb&&gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%';
+   const hc=$('#gcue');if(hc&&hc.dataset.ph!==undefined&&gs&&String(gSecs(w,gs.id)*1000-(w.gEnd-n)>=gSpec(w,gs.id).half[0]*1000?1:0)!==hc.dataset.ph)render();   // arm circles: the cue changes at 30 s
+   if(l<=0){beep();gAdvance(w.gi,true)}}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

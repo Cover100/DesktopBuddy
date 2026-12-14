@@ -17,12 +17,29 @@ hanging_knee_raise:['Hanging knee raise','bw','bw',0,'ex-knee-raise'],deadbug_ho
 ab_roller:['Ab roller','bw','bw',0,'ex-ab-roller'],kneeling_walkout:['Kneeling walkout','bw','bw',0,'ex-walkout'],tm_incline_walk:['Treadmill incline walk','cardio','',0,'ex-treadmill'],tm_intervals:['Treadmill jog/walk intervals','cardio','',0,'ex-treadmill-run']};
 // Ab roller variant labels (display only, Sage §A2). Kept so old ladder logs still render.
 const ABVAR={k_partial_wall:'kneeling partial, wall stop',k_partial:'kneeling partial',k_full:'kneeling full',s_wall:'standing, wall stop',s_full:'standing full'};
-// id:[name,dose,timerSec,svg,perSide]  (section 6)
-const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 / side',0,'fx-wgs',0],wu_leg_swings:['Leg swings front / side','10 / side',0,'fx-legswing',0],
+// id:[name,dose,timerSec,svg,perSide]  (section 6). Numbers and cues are Finn's stretch-timings spec (14 Dec 2026): one exact value each, no ranges.
+const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 / side',0,'fx-wgs',1],wu_leg_swings:['Leg swings front / side','10 + 10 / side',0,'fx-legswing',1],
 wu_primer_upper_a:['Scapular pull-ups','2 × 8',0,'fx-scap-pullup',0],wu_primer_upper_b:['Light incline push-ups','2 × 8',0,'ex-pushup-incline',0],wu_primer_lower_a:['Slow bodyweight squats','2 × 8',0,'fx-bwsquat',0],wu_primer_lower_b:['Hip hinges','2 × 8',0,'fx-hinge',0],
-cd_deadhang:['Dead hang','30–45 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','30–45 s / side',30,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','30–45 s / side',30,'fx-hamstring',1],
-cd_figure4:['Figure-four glute stretch','30–45 s / side',30,'fx-fig4',1],cd_calf:['Calf stretch','30–45 s / side',30,'fx-calf',1]};
+cd_deadhang:['Dead hang','30 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','40 s / side',40,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','40 s / side',40,'fx-hamstring',1],
+cd_figure4:['Figure-four glute stretch','40 s / side',40,'fx-fig4',1],cd_calf:['Calf stretch','30 s / side',30,'fx-calf',1]};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
+// Guided-item spec (Finn): ty = 'timed' (s = seconds) | 'reps' (check when done) | 'rephold' (guided per-rep hold: reps, hold = [[position label, seconds],...] per rep).
+// side = per side (Right, switch, Left); sets/rest = primer sets and the rest between them; cue = the on-screen cue (item page, Today, History);
+// half = [switch second, [lead, joiner, tail]] for the arm-circles cue change; lcd = short LCD label for a per-rep hold run; big = Ready-page dose for reps items.
+const GX={wu_arm_circles_passthru:{ty:'timed',s:60,cue:'Circles 30 s, then pass-throughs 30 s',half:[30,['Circles 30 s',', then ','pass-throughs 30 s']]},
+wu_wgs:{ty:'rephold',side:1,reps:5,hold:[['Elbow drop',3],['Rotation',3]],cue:'Hold 3 s each position · 5 per side',lcd:'WGS'},
+wu_leg_swings:{ty:'reps',side:1,cue:'10 front + 10 side, hold support',big:'10 + 10'},
+wu_primer_upper_a:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Squeeze at top',1]],cue:'Arms straight · squeeze 1 s at top',lcd:'Scap pull-ups'},
+wu_primer_upper_b:{ty:'reps',reps:8,sets:2,rest:20,cue:'Easy reps · 2 s down'},
+wu_primer_lower_a:{ty:'reps',reps:8,sets:2,rest:20,cue:'3 s down · stand tall'},
+wu_primer_lower_b:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Pause at bottom',1]],cue:'Hips back · flat back · 1 s pause',lcd:'Hip hinges'},
+cd_deadhang:{ty:'timed',s:30,cue:'Relax shoulders · breathe slowly'},
+cd_hip_flexor:{ty:'timed',s:40,side:1,cue:'Squeeze glute · tuck pelvis'},
+cd_hamstring:{ty:'timed',s:40,side:1,cue:'Hinge at hips · soft knee'},
+cd_figure4:{ty:'timed',s:40,side:1,cue:'Ankle over knee · sit back'},
+cd_calf:{ty:'timed',s:30,side:1,cue:'Heel down · lean into wall'}};
+// the dead hang's alternative (grip fried): its own 40 s per side and cue
+const ALTX={cd_deadhang:{s:40,side:1,cue:'Lean in gently · no pain'}};
 const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
 const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
