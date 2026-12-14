@@ -21,14 +21,16 @@ discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render(
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
 fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
 // Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
-gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;gStart(w);save();render()},
+// A timed item gets the 5 s lead-in first. (A per-side item's second side never comes through Ready: advanceSwitch starts it, so it has no lead-in.)
+gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;leadStart('g')},
 gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
 done:doneStep,
 // per-side pages
 srep(v){const w=S.wo;if(!sideActive()||w.sph==='sw')return;w.sv=clamp((w.sv==null?0:w.sv)+ +v,0,99);save();render()},
 swedit(){const w=S.wo;if(!sideActive())return;w.swEdit=1;render()},
 swgo(){advanceSwitch(false)},
-sw5(){const w=S.wo;if(!w||S.screen!=='switch')return;w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
+sw5(){const w=S.wo;if(!w||S.screen!=='switch'||w.ld)return;   // no +5 s on the lead-in
+ w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
 redit(){const w=S.wo;if(!w||S.screen!=='rest')return;w.rEdit=1;render()},
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
@@ -40,7 +42,8 @@ wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(i
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
 cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v).toFixed(1),0,100);w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
 next:nextStep,
-hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
+// Start tap on a main-set hold: 5 s lead-in first, then the real timer (leadEnd). Stop timer still stops it at once.
+hold(){if(S.screen!=='active')return;if(S.hold){S.hold=null;render()}else leadStart('hold')},
 quit(){S.modal='quit';S.qPause=clk();render()},
 // Keep going: the time spent in the quit dialog is given back to every running countdown, so nothing expires behind the dialog
 mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
@@ -137,7 +140,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.screen==='switch'&&w){const ms=w.swEnd-n,l=Math.ceil(ms/1000),e=$('#swn');if(e)e.firstChild.nodeValue=Math.max(0,l);
   const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S)*1000))))).toFixed(1))}
   const lv=$('#swlive');if(lv&&(l===10||l===5||l===0)&&w.swAnn!==l){w.swAnn=l;lv.textContent=l===0?'Go':l+' seconds'}
-  if(l<=0){beep();advanceSwitch(true)}}
+  if(l<=0){if(!w.ld)beep();advanceSwitch(true)}}   // the alert marks a real timer's 0 s; the lead-in ends silently
  if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb){const gs=gSteps(w,w.blk)[w.gi];if(gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%'}if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);

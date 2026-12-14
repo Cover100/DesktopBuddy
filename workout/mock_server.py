@@ -485,8 +485,9 @@ def parse_buddy_event(body: bytes) -> dict[str, Any] | None:
             if not isinstance(nxt, str):
                 return None
             txt = nxt   # stored as sent, so tests can check that the SPA only sends ASCII (the firmware draws non-ASCII as '?')
-            # switch-sides payload "Switch to L|R - <exercise>": the 14-char prefix is stripped by the firmware, so it may exceed 24
-            lim = 24 + 14 if txt.startswith("Switch to ") else 24
+            # switch-sides payload "Switch to L|R - <exercise>" (14-char prefix) and lead-in "GET READY - <exercise>" (12-char prefix):
+            # the firmware strips the prefix, so the whole text may exceed 24
+            lim = 24 + 14 if txt.startswith("Switch to ") else 24 + 12 if txt.startswith("GET READY - ") else 24
             ev["next"] = txt if len(txt) <= lim else txt[:lim - 1] + "."
     return ev
 

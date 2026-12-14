@@ -22,7 +22,7 @@ enum {
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
-typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to ")
+typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: 0 = rest, 1 = switch to LEFT, 2 = switch to RIGHT (next starts with "Switch to "), 3 = get-into-position lead-in (next starts with "GET READY")
 
 // N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
 // slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
@@ -62,7 +62,13 @@ static inline const char *hudFindValue(const char *body, const char *key) {
 // Switch-sides payload in "next": "Switch to L" or "Switch to R", optionally followed by " - <exercise>".
 // Returns 1 (to LEFT) or 2 (to RIGHT), 0 when it is not a switch. The "Switch to " prefix and side are removed,
 // so next keeps only the exercise name. Legacy "Switch to LEFT"/"Switch to RIGHT" (no exercise) give an empty name.
+// The 5 s "Get into position" lead-in reuses the same hook: "GET READY" or "GET READY - <exercise>" returns 3.
 static inline uint8_t hudSwitchSide(char *next) {
+  if (strncmp(next, "GET READY", 9) == 0 && (next[9] == 0 || strncmp(next + 9, " - ", 3) == 0)) {
+    const char *q = next + (next[9] ? 12 : 9);
+    memmove(next, q, strlen(q) + 1);
+    return 3;
+  }
   if (strncmp(next, "Switch to ", 10) != 0) return 0;
   const char *p = next + 10;
   uint8_t sw;
@@ -125,11 +131,18 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
     out->type = HUD_EV_REST_START;
     out->seconds = (uint16_t)s;
     const char *nx = hudFindValue(body, "\"next\"");
-    char raw[HUD_NEXT_MAX + 15];
-    raw[0] = 0;   // room for the "Switch to L · " prefix (14 chars) in front of a full name
+    char raw[HUD_NEXT_MAX + 104];   // 128 B: a long name keeps its " - R"/" - L" suffix until the cut below
+    raw[0] = 0;   // room for the "Switch to L · " prefix (14 chars), or "GET READY - " + a long name + " - R", in front of / around a full name
     if (nx && !hudCopyText(nx, raw, sizeof(raw) - 1)) return 0;
     out->sw = nx ? hudSwitchSide(raw) : 0;
-    if (strlen(raw) > HUD_NEXT_MAX) { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+    if (strlen(raw) > HUD_NEXT_MAX) {
+      size_t rl = strlen(raw);
+      if (out->sw == 3 && rl >= 4 && raw[rl - 4] == ' ' && raw[rl - 3] == '-' && raw[rl - 2] == ' ' && (raw[rl - 1] == 'R' || raw[rl - 1] == 'L')) {
+        // per-side lead-in: the " - R"/" - L" suffix always shows: name cut to 19 + ".", then the suffix (24 chars)
+        raw[HUD_NEXT_MAX - 5] = '.';
+        memmove(raw + HUD_NEXT_MAX - 4, raw + rl - 4, 5);
+      } else { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+    }
     memcpy(out->next, raw, strlen(raw) + 1);   // per-side pages: the 10 s switch step reuses rest_start
   } else {
     return 0;

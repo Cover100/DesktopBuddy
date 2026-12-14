@@ -278,18 +278,40 @@ function finishSet(r){const{w,st,pe}=cur();
  else if(st.rest===0){w.si++;sideReset(w);api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 // Single guarded advance out of the switch countdown (auto at 0, or Go now): second side follows
 function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
- if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself
+ if(w.ld)return leadEnd(auto);   // lead-in (not a side switch): hand over to the real timer
+ if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself, no lead-in (the 10 s switch was its get-into-position time)
  if(!auto)api.buddy({event:'rest_end'});
  w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
 // "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
 const switchNext=()=>{const w=S.wo;let sd,nm;
+ if(w.ld){   // lead-in: firmware sw=3 (GET READY header, amber), same queued rest_start as the switch
+  // per-side lead-in: the footer ends in the side (" - R"), and the name is shortened first so the suffix survives the firmware's 24-char cut
+  if(w.ld==='g'){const st=gSteps(w,w.blk)[w.gi];if(st.side){const suf=' - '+st.side;let nm=hudAscii(leadName(w));
+   if(nm.length+suf.length>24)nm=nm.slice(0,24-suf.length-1).replace(/[\s.-]+$/,'')+'.';
+   return 'GET READY - '+nm+suf}}
+  return 'GET READY - '+leadName(w)}
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
  else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
  return 'Switch to '+sd+' - '+nm};
 // Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
 function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
- const onSwitch=S.screen==='switch'&&!w.gsw,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
+ const onSwitch=S.screen==='switch'&&!w.gsw&&!w.ld,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
  if(!onSwitch&&!onLeft)return;const st=w.steps[w.si],r={completed:false};
  // the second side was not confirmed, so it counts 0 (an unconfirmed set is never logged); the missing side is written as 0 so volume counts one side, not 2 x reps
  r[sideKey(SIDE_ORDER[0])]=w.s1;r[sideKey(SIDE_ORDER[1])]=0;r.reps=0;if(CAT[w.exs[st.e].ex][1]==='rw')r.weight_kg=w.wt[st.e];w.log[st.e][st.s]=r}
+// ---------- "Get into position" lead-in (Cody, 14 Dec 2026) ----------
+// A 5 s countdown before every timed item's real timer: main-set holds (w.ld='hold') and guided stretches (w.ld='g').
+// It reuses the 10 s Switch screen end to end (S.screen==='switch', swEnd/swTot, ring, Go now, +5 s, quit pause, Keep-going
+// resync, queued rest_start) and is told apart only by w.ld. w.ld is also the single-start guard: leadEnd clears it and
+// leaves the screen first, so Go now + the 0 s auto-end (or two taps) can start the real timer only once.
+// Nothing is logged for the item until its real timer completes, so quitting during the lead-in writes nothing.
+const LEAD_S=5;
+function leadName(w){if(w.ld==='hold'){return CAT[cur().ex][0]}
+ const st=gSteps(w,w.blk)[w.gi];return gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
+function leadStart(kind){const w=S.wo;if(!w||w.ld)return;w.ld=kind;w.swEnd=clk()+LEAD_S*1000;w.swTot=LEAD_S;w.swAnn=null;S.screen='switch';
+ api.buddy({event:'rest_start',s:LEAD_S,next:switchNext()});save();render()}
+function leadEnd(auto){const w=S.wo,kind=w.ld;w.ld=null;
+ if(kind==='hold'){if(!auto)api.buddy({event:'rest_end'});S.screen='active';const{st,pe}=cur();S.hold=clk()+target(pe,st.s)*1000}   // Go now clears the LCD; at 0 the firmware shows GO! itself
+ else{S.screen='flex';gStart(w)}   // gStart queues the real countdown's rest_start, which replaces the lead-in on the LCD
+ save();render()}

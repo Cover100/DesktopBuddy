@@ -1289,6 +1289,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph : '-');
       const where = (scr, blk, gi, ph, why) => (S.screen !== scr || S.wo.blk !== blk || S.wo.gi !== gi || S.wo.gph !== ph) ? why + ': got ' + g() : '';
       const toEnd = () => { clock = S.wo.gEnd; T.tick(); };
+      const readyGo = () => { q('[data-a=gready]').click(); if (!S.wo.ld) return 'no-lead-in'; A.swgo(); return ''; };   // Ready, then Go now past the 5 s lead-in (covered in test_position_lead_in_e2e)
       const skips = () => [...document.querySelectorAll('button,[role=button],[role=checkbox]')].filter(b => /skip|mark all/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') || '')) || ['fskip', 'fnext', 'all', 'fchk'].includes(b.dataset.a)).length;
       let e;
       S.day = 'mon'; A.start(); await idle();
@@ -1301,6 +1302,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
       // 1. Timed item: Ready starts the countdown; at 0 it beeps and moves to the next item by itself
       const ready = q('[data-a=gready]'); ready.click();
+      if (S.screen !== 'switch' || !S.wo.ld) return 'wu-lead-in: ' + g();
+      A.swgo();                                        // Go now: past the lead-in to the real timer
       if ((e = where('flex', 'warmup', 0, 'run', 'wu-run'))) return e;
       ready.click();                                   // stale second Ready tap: ignored
       if ((e = where('flex', 'warmup', 0, 'run', 'wu-ready-twice'))) return e;
@@ -1339,21 +1342,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if ((e = where('flex', 'cooldown', 0, 'ready', 'final-to-cooldown'))) return e;
       if (skips()) return 'skip-control-on-cooldown';
       if (!txt().includes('Dead hang')) return 'cd-first-' + txt().slice(0, 80);
-      q('[data-a=gready]').click(); toEnd(); await idle();
+      if ((e = readyGo())) return e; toEnd(); await idle();
       if ((e = where('flex', 'cooldown', 1, 'ready', 'cd-after-deadhang'))) return e;
 
       // 5. Per-side stretch follows SIDE_ORDER (Left then Right at this stage)
       const sides = () => T.gSteps(S.wo, 'cooldown').filter(s => s.id === 'cd_hip_flexor').map(s => s.side).join('');
       if (sides() !== T.SIDE_ORDER.join('')) return 'side-order-' + sides();
       if (!txt().includes('Right')) return 'cd-side-label-' + txt().slice(0, 120);
-      q('[data-a=gready]').click(); toEnd(); await idle();     // first side ends -> switch step
+      if ((e = readyGo())) return e; toEnd(); await idle();     // first side ends -> switch step
       if (S.screen !== 'switch') return 'cd-switch-step: ' + g();
       clock = S.wo.swEnd; T.tick(); await idle();              // switch ends -> second side starts by itself
       if ((e = where('flex', 'cooldown', 2, 'run', 'cd-second-side-auto'))) return e;
       if (!txt().includes('Left')) return 'cd-second-side-label';
       toEnd(); await idle();
       if ((e = where('flex', 'cooldown', 3, 'ready', 'cd-after-sides'))) return e;
-      for (let n = 0; n < 24 && (S.screen === 'flex' || S.screen === 'switch'); n++) { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else if (S.screen === 'switch') { clock = S.wo.swEnd; T.tick(); } else toEnd(); await idle(); }
+      for (let n = 0; n < 24 && (S.screen === 'flex' || S.screen === 'switch'); n++) { if (S.screen === 'flex' && S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else if (S.screen === 'switch') { clock = S.wo.swEnd; T.tick(); } else toEnd(); await idle(); }
       // 6. After the last cool-down item: the normal finish (result screen)
       if (S.screen !== 'result') return 'cd-to-finish: ' + g();
       const ln = T.sessionLine();
@@ -1367,7 +1370,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
       if (sides() !== flip.join('')) return 'side-order-flip-' + sides();
       if (!txt().includes(flip[0] === 'R' ? 'Right' : 'Left')) return 'flip-first-side-label';
-      q('[data-a=gready]').click(); toEnd(); await idle();
+      if ((e = readyGo())) return e; toEnd(); await idle();
       if (S.screen !== 'switch') return 'flip-switch-step: ' + g();
       clock = S.wo.swEnd; T.tick(); await idle();
       if ((e = where('flex', 'cooldown', 2, 'run', 'flip-second-side'))) return e;
@@ -1380,7 +1383,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       let ln2 = T.sessionLine();
       if (ln2.warmup.status !== 'skipped') return 'early-end-none-' + ln2.warmup.status;
       A.mdiscard(); await idle();
-      S.day = 'mon'; A.start(); q('[data-a=gready]').click(); toEnd(); A.mend();
+      S.day = 'mon'; A.start(); if ((e = readyGo())) return e; toEnd(); A.mend();
       ln2 = T.sessionLine();
       if (ln2.warmup.status !== 'partial') return 'early-end-partial-' + ln2.warmup.status;
       A.mdiscard(); await idle();
@@ -1724,6 +1727,8 @@ S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.ren
 if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
 if (q('.chip') || q('[data-a=fs]')) return 'stretch-ready-empty-chip';
 q('[data-a=gready]').click();
+if (S.screen !== 'switch' || !S.wo.ld) return 'stretch-right-lead-in ' + S.screen;   // 5 s lead-in first (test_position_lead_in_e2e)
+A.swgo();
 if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
 if (q('.stage svg').classList.contains('mir') || getComputedStyle(q('.stage svg')).transform !== 'none') return 'stretch-right-mirrored';
 if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
@@ -1924,6 +1929,265 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert "One-arm DB row - R" in nxt, nxt               # rest after Left
         assert "Switch to L - One-arm DB row" in nxt, nxt
         assert any(n.startswith("World's greatest stretch") for n in nxt), nxt   # straight apostrophe stays
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_position_lead_in_e2e(built_spa: Path, tmp_path: Path):
+    """"Get into position" lead-in (Cody, 14 Dec 2026): every timed item (main-set holds, timed warm-up / cool-down stretches,
+    the first side of a per-side stretch) gets a 5 s countdown on the Switch screen before its real timer. Go now skips it; a double
+    start starts the timer once; the alert sounds only at the real 0 s; quitting during it logs nothing; Left after the switch and
+    rep items get none; rest auto-advance lands on Ready; the LCD gets a queued rest_start "GET READY - <exercise>"."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const txt = () => document.body.innerText;
+let clock = 1797386400000; T.now = () => clock;
+let vib = 0; navigator.vibrate = () => { vib++; return true; };       // beep() always vibrates first: counts every alert
+// Record every HUD event the SPA queues (the LCD feed), sanitised exactly as api.buddy does
+const sent = []; const ob = T.api.buddy;
+T.api.buddy = function (ev) { sent.push(Object.assign({}, ev, typeof ev.next === 'string' ? { next: T.hudAscii(ev.next) } : {})); return ob.apply(this, arguments); };
+const lastEv = () => JSON.stringify(sent[sent.length - 1]);
+const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph + '/ld=' + S.wo.ld : '-');
+const tick = (ms) => { clock += ms; T.tick(); };
+const lead = (why, hdr, name) => {   // the lead-in screen is showing: switch-screen component, 5 s, Go now only (no +5 s), GET READY copy
+  if (S.screen !== 'switch' || !S.wo.ld) return why + '-not-in-lead-in ' + g();
+  if (q('#swn').textContent !== '5') return why + '-not-5s ' + q('#swn').textContent;
+  if (!q('[data-a=swgo]') || !q('.ring')) return why + '-switch-component';
+  { const p = q('[data-a=sw5]'); if (p && p.getClientRects().length) return why + '-lead-in-shows-plus5'; }   // delivery lead: no +5 s on the lead-in
+  if (qa('.row2 button').length !== 1) return why + '-lead-in-buttons-' + qa('.row2 button').length;
+  if (!/Get READY/i.test(txt()) || !txt().includes(name) || (hdr && !txt().includes(hdr))) return why + '-copy ' + txt().slice(0, 160);
+  if (/Switch to/i.test(txt())) return why + '-says-switch';
+  return '';
+};
+let e, ev;
+
+// ---- 1. Warm-up timed stretch (Mon: Arm circles, 60 s): Ready -> 5 s lead-in -> real timer; no alert at the end of the lead-in
+S.day = 'mon'; A.start(); await idle();
+if (S.screen !== 'flex' || S.wo.gph !== 'ready') return 'wu-ready ' + g();
+q('[data-a=gready]').click();
+if ((e = lead('wu', 'Warm-up 1 of 5', 'Arm circles'))) return e;
+if (q('h1 .sw2[role=status]')) return 'wu-lead-in-has-side-chip';   // non-per-side lead-in: no side chip
+if (S.wo.gEnd) return 'wu-real-timer-started-early';
+ev = sent[sent.length - 1];
+if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'wu-lcd-payload ' + lastEv();
+{ const nn = sent.length, end = S.wo.swEnd; clock += 500; A.gready('0'); q('[data-a=gready]') && q('[data-a=gready]').click();   // second Ready tap during the lead-in: ignored, countdown not restarted
+  if (S.wo.ld !== 'g' || S.wo.swEnd !== end || sent.length !== nn) return 'wu-ready-twice ' + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
+clock -= 500; tick(4000); if (S.screen !== 'switch') return 'wu-lead-ended-early ' + g();
+const v0 = vib, n0 = sent.length;
+tick(1000);                                      // 5 s: lead-in ends by itself
+if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.ld) return 'wu-auto-start ' + g();
+if (vib !== v0) return 'wu-alert-at-end-of-lead-in';
+if (S.wo.gEnd !== clock + 60000) return 'wu-real-timer-length ' + (S.wo.gEnd - clock);
+{ const rs = sent.slice(n0).filter(x => x.event === 'rest_start'); if (rs.length !== 1 || rs[0].s !== 60 || /GET READY/.test(rs[0].next)) return 'wu-real-timer-lcd ' + JSON.stringify(rs); }
+tick(59000); if (S.screen !== 'flex' || vib !== v0) return 'wu-early ' + g();
+tick(1000); if (vib !== v0 + 1) return 'wu-no-alert-at-real-0 ' + (vib - v0);   // the alert fires once, at the real timer's 0 s
+if (S.wo.gi !== 1) return 'wu-next-item ' + g();
+
+// ---- 2. Go now skips straight to the real timer; Go now + the 0 s auto-end + extra taps start it exactly once
+A.mdiscard(); await idle();
+S.day = 'mon'; A.start(); q('[data-a=gready]').click();
+{ const nn = sent.length; q('[data-a=swgo]').click();
+  if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.ld || S.wo.gEnd !== clock + 60000) return 'gonow ' + g();
+  if (sent.slice(nn).filter(x => x.event === 'rest_start').length !== 1) return 'gonow-lcd ' + JSON.stringify(sent.slice(nn)); }
+const end1 = S.wo.gEnd; clock += 1000; { const nn = sent.length;
+  A.swgo(); A.swgo(); T.tick(); A.gready('0'); q('[data-a=gready]') && q('[data-a=gready]').click();
+  if (S.wo.gEnd !== end1 || S.wo.gph !== 'run' || S.screen !== 'flex' || sent.length !== nn) return 'double-start-gready ' + g() + (S.wo.gEnd - end1) + '/' + (sent.length - nn); }
+A.mdiscard(); await idle();
+S.day = 'mon'; A.start(); q('[data-a=gready]').click(); { const nn = sent.length; clock = S.wo.swEnd; A.swgo(); T.tick(); T.tick();   // Go now and the auto-end in the same instant
+  if (sent.slice(nn).filter(x => x.event === 'rest_start').length !== 1) return 'double-start-one-lcd-countdown ' + JSON.stringify(sent.slice(nn));
+  if (S.wo.gEnd !== clock + 60000) return 'double-start-timer-restarted ' + (S.wo.gEnd - clock); }
+A.mdiscard(); await idle();
+
+// ---- 3. Quit during the lead-in: timers pause, Keep going resumes and re-sends the LCD countdown; End workout logs nothing for the item
+S.day = 'mon'; A.start(); q('[data-a=gready]').click();
+tick(2000); A.quit(); { const end = S.wo.swEnd; clock += 40000; T.tick(); if (S.screen !== 'switch' || !S.wo.ld || S.wo.swEnd !== end) return 'quit-not-paused ' + g();
+  const nn = sent.length; A.mkeep(); if (S.wo.swEnd !== clock + 3000) return 'keep-going-resume ' + (S.wo.swEnd - clock);
+  ev = sent[sent.length - 1]; if (sent.length !== nn + 1 || ev.event !== 'rest_start' || ev.s !== 3 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'keep-going-lcd-resync ' + lastEv(); }
+if (S.screen !== 'switch' || S.wo.gEnd) return 'keep-going-state ' + g();
+A.quit(); A.mend(); await idle();
+if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 'quit-end ' + g() + lastEv();
+{ const ln = T.sessionLine(); if (ln.warmup.items.length || ln.warmup.status !== 'skipped' || ln.ex.length) return 'quit-logged-something ' + JSON.stringify(ln); }
+A.mdiscard(); await idle();
+
+// ---- 3b. Quit during a cool-down lead-in after a per-side FINAL working set (w.s1 is left over from it): the final set's log stays untouched
+S.day = 'mon'; A.start(); A.fnext();
+{ const li = S.wo.steps.length - 1, ls = S.wo.steps[li]; S.wo.si = li; S.wo.s1 = 10;
+  S.wo.log[ls.e][ls.s] = { completed: true, reps: 10, reps_l: 10, reps_r: 10 }; const before = JSON.stringify(S.wo.log[ls.e][ls.s]);
+  S.wo.blk = 'cooldown'; S.wo.gi = 0; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+  q('[data-a=gready]').click(); A.quit(); A.mend(); await idle();
+  if (JSON.stringify(S.wo.log[ls.e][ls.s]) !== before) return 'quit-in-lead-in-overwrote-final-set ' + JSON.stringify(S.wo.log[ls.e][ls.s]); }
+A.mdiscard(); await idle();
+
+// ---- 4. Cool-down: Dead hang (timed, not per-side) and the per-side hip flexor: lead-in before Right only, none on Left after the switch
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 0; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+q('[data-a=gready]').click(); if ((e = lead('cd', 'Cool-down 1 of 5', 'Dead hang'))) return e;
+A.swgo(); if (S.screen !== 'flex' || S.wo.gph !== 'run') return 'cd-run ' + g();
+clock = S.wo.gEnd; T.tick(); await idle();                         // dead hang done -> hip flexor, Right
+if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flexor ' + g();
+q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch'))) return e;
+ev = sent[sent.length - 1]; if (ev.s !== 5 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
+{ const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
+  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
+A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
+clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 10 s switch (NOT a lead-in)
+if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '10') return 'side-switch ' + g();
+{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the 10 s Switch keeps a visible +5 s
+  p.click(); if (q('#swn').textContent !== '15') return 'switch-plus5-not-working ' + q('#swn').textContent; }
+{ const v1 = vib; clock = S.wo.swEnd; T.tick(); await idle();      // switch ends -> Left starts by itself: straight to its timer
+  if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || S.wo.ld || !q('.sb.l') || q('[data-a=swgo]')) return 'left-has-lead-in ' + g();
+  if (vib !== v1 + 1) return 'switch-alert ' + (vib - v1);
+  ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 30 || /GET READY/.test(ev.next)) return 'left-lcd ' + lastEv(); }
+A.mdiscard(); await idle();
+
+// ---- 5. Rep items get no lead-in (guided warm-up rep item, main-set weighted item); a rep item's Left switch is still the plain 10 s Switch
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'warmup'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+if (!q('[data-a=gdone]') || q('[data-a=gready]')) return 'rep-warmup-controls';
+q('[data-a=gdone]').click(); if (S.screen !== 'flex' || S.wo.gi !== 2 || S.wo.ld) return 'rep-warmup-lead-in ' + g();
+A.mdiscard(); await idle();
+S.day = 'tue'; A.start(); A.fnext(); await idle();
+if (S.screen !== 'active' || S.wo.si !== 0 || q('[data-a=hold]')) return 'tue-set1 ' + g();
+A.done(); if (S.screen === 'switch' || S.wo.ld) return 'rep-main-lead-in ' + g();
+A.mdiscard(); await idle();
+
+// ---- 6. Main-set hold (Tue: dead bug / hollow hold): the start tap -> 5 s lead-in -> real timer; alert only at the real 0 s
+S.day = 'tue'; A.start(); A.fnext(); await idle();
+const hi = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'deadbug_hold'); if (hi < 0) return 'no-hold-step';
+S.wo.si = hi; T.render();
+if (!q('[data-a=hold]') || S.hold) return 'hold-button ' + g();
+q('[data-a=hold]').click();
+if ((e = lead('hold', '', 'Dead bug / hollow hold'))) return e;
+if (S.hold || S.screen !== 'switch') return 'hold-timer-started-early';
+ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug / hollow hold') return 'hold-lcd ' + lastEv();
+{ const nn = sent.length, end = S.wo.swEnd; clock += 500; A.hold(); A.hold(); clock -= 500;   // double tap on Start during the lead-in: ignored, countdown not restarted
+  if (S.screen !== 'switch' || S.hold || S.wo.swEnd !== end || sent.length !== nn) return 'hold-double-start ' + g() + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
+{ const v2 = vib; tick(5000);
+  if (S.screen !== 'active' || S.wo.ld || !S.hold) return 'hold-auto-start ' + g();
+  if (vib !== v2) return 'hold-alert-at-end-of-lead-in';
+  const tg = Math.round((S.hold - clock) / 1000); if (tg < 30 || tg > 40) return 'hold-length ' + tg;
+  const h1 = S.hold; clock += 1000; A.swgo(); T.tick(); if (S.hold !== h1) return 'hold-restarted';   // stray Go now / tick after the start: timer not restarted
+  clock = S.hold; T.tick(); await idle();
+  if (vib !== v2 + 1) return 'hold-no-alert-at-real-0 ' + (vib - v2);
+  if (S.screen !== 'rest' && S.screen !== 'active') return 'hold-after ' + S.screen;
+  if (S.wo.log[S.wo.steps[hi].e][S.wo.steps[hi].s].duration_sec !== tg) return 'hold-logged ' + JSON.stringify(S.wo.log[S.wo.steps[hi].e]); }
+if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }   // rest auto-advance lands on the item's Ready page, NOT in the lead-in
+if (S.screen !== 'active' || S.wo.ld || S.hold || !/Start \d+ s timer/.test(q('[data-a=hold]').textContent)) return 'rest-lands-on-ready ' + g() + ' ' + (q('[data-a=hold]') || {}).textContent;
+if (S.wo.si !== hi + 1) return 'rest-next-set ' + S.wo.si;
+// Go now on a hold: starts the timer at once and clears the LCD countdown
+q('[data-a=hold]').click(); { const nn = sent.length; q('[data-a=swgo]').click();
+  if (S.screen !== 'active' || !S.hold || sent.length !== nn + 1 || sent[nn].event !== 'rest_end') return 'hold-gonow ' + g() + JSON.stringify(sent.slice(nn)); }
+q('[data-a=hold]').click();                          // "Stop timer" still stops it at once (no lead-in)
+if (S.hold || S.screen !== 'active') return 'hold-stop';
+// Quit during a hold's lead-in logs nothing for that set: only the one finished set is in the log
+q('[data-a=hold]').click(); if (S.screen !== 'switch') return 'hold-lead-again';
+A.quit(); A.mend(); await idle();
+if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 'hold-quit ' + g() + lastEv();
+{ const ln = T.sessionLine(), db = ln.ex.find(x => x.ex === 'deadbug_hold'); if (!db || db.sets.length !== 1) return 'hold-quit-logged ' + JSON.stringify(ln.ex); }
+A.mdiscard(); await idle();
+
+// ---- 6b. Per-side lead-in with a long exercise name, and with SIDE_ORDER flipped (Left first): suffix and chip follow the actual first side
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+{ const nm0 = FX.cd_hip_flexor[0]; FX.cd_hip_flexor[0] = 'Kneeling hip flexor stretch with a very long custom name';
+  q('[data-a=gready]').click(); ev = sent[sent.length - 1];
+  if (S.screen !== 'switch' || !S.wo.ld || ev.next.slice(-4) !== ' - R' || ev.next.length > 12 + 24) { FX.cd_hip_flexor[0] = nm0; return 'long-side-lcd ' + lastEv(); }
+  A.swgo(); FX.cd_hip_flexor[0] = nm0; }
+A.mdiscard(); await idle();
+T.SIDE_ORDER.splice(0, 2, 'L', 'R');
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+q('[data-a=gready]').click(); ev = sent[sent.length - 1];
+{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Kneeling hip flexor. - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
+  T.SIDE_ORDER.splice(0, 2, 'R', 'L'); if (bad) return 'flip-side-lead-in ' + lastEv() + ' ' + (ch && ch.textContent); }
+A.mdiscard(); await idle();
+
+// ---- 7. Main-set plank (Sat) has the lead-in too
+S.day = 'sat'; A.start(); A.fnext(); await idle();
+{ const pi = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'plank'); if (pi < 0) return 'no-plank-step'; S.wo.si = pi; T.render(); }
+q('[data-a=hold]').click(); if ((e = lead('plank', '', 'Plank'))) return e;
+if (q('h1 .sw2[role=status]')) return 'plank-lead-in-has-side-chip';
+if (sent[sent.length - 1].next !== 'GET READY - Plank') return 'plank-lcd ' + lastEv();
+A.mdiscard(); await idle();
+if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
+return 'ok';
+
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
+    if (flow !== 'ok') throw new Error('Lead-in flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('LEAD_IN_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "LEAD_IN_OK" in res.stdout
+        # What reached the Buddy over HTTP (queued HUD events only, no new event types), pure ASCII, with the lead-in as GET READY
+        evs = srv.buddy_events
+        assert {e["event"] for e in evs} <= {"workout_start", "set_done", "pr", "rest_start", "rest_end", "nudge_dismiss", "workout_done"}, evs
+        ready = [e for e in evs if str(e.get("next", "")).startswith("GET READY - ")]
+        assert ready and all(e["event"] == "rest_start" for e in ready), evs
+        assert {e["s"] for e in ready} >= {5, 3}, ready                       # 5 s lead-in, and the 3 s left after Keep going
+        assert "GET READY - Plank" in [e["next"] for e in ready]
+        assert "GET READY - Dead bug / hollow hold" in [e["next"] for e in ready]
+        assert all(all(32 <= ord(c) <= 126 for c in e["next"]) for e in ready)
     finally:
         srv.shutdown()
         srv.server_close()

@@ -665,21 +665,43 @@ function finishSet(r){const{w,st,pe}=cur();
  else if(st.rest===0){w.si++;sideReset(w);api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 // Single guarded advance out of the switch countdown (auto at 0, or Go now): second side follows
 function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
- if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself
+ if(w.ld)return leadEnd(auto);   // lead-in (not a side switch): hand over to the real timer
+ if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;w.gph='run';gStart(w);save();render();return}   // stretch: Left starts by itself, no lead-in (the 10 s switch was its get-into-position time)
  if(!auto)api.buddy({event:'rest_end'});
  w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
 // "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
 const switchNext=()=>{const w=S.wo;let sd,nm;
+ if(w.ld){   // lead-in: firmware sw=3 (GET READY header, amber), same queued rest_start as the switch
+  // per-side lead-in: the footer ends in the side (" - R"), and the name is shortened first so the suffix survives the firmware's 24-char cut
+  if(w.ld==='g'){const st=gSteps(w,w.blk)[w.gi];if(st.side){const suf=' - '+st.side;let nm=hudAscii(leadName(w));
+   if(nm.length+suf.length>24)nm=nm.slice(0,24-suf.length-1).replace(/[\s.-]+$/,'')+'.';
+   return 'GET READY - '+nm+suf}}
+  return 'GET READY - '+leadName(w)}
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
  else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
  return 'Switch to '+sd+' - '+nm};
 // Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
 function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
- const onSwitch=S.screen==='switch'&&!w.gsw,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
+ const onSwitch=S.screen==='switch'&&!w.gsw&&!w.ld,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page
  if(!onSwitch&&!onLeft)return;const st=w.steps[w.si],r={completed:false};
  // the second side was not confirmed, so it counts 0 (an unconfirmed set is never logged); the missing side is written as 0 so volume counts one side, not 2 x reps
  r[sideKey(SIDE_ORDER[0])]=w.s1;r[sideKey(SIDE_ORDER[1])]=0;r.reps=0;if(CAT[w.exs[st.e].ex][1]==='rw')r.weight_kg=w.wt[st.e];w.log[st.e][st.s]=r}
+// ---------- "Get into position" lead-in (Cody, 14 Dec 2026) ----------
+// A 5 s countdown before every timed item's real timer: main-set holds (w.ld='hold') and guided stretches (w.ld='g').
+// It reuses the 10 s Switch screen end to end (S.screen==='switch', swEnd/swTot, ring, Go now, +5 s, quit pause, Keep-going
+// resync, queued rest_start) and is told apart only by w.ld. w.ld is also the single-start guard: leadEnd clears it and
+// leaves the screen first, so Go now + the 0 s auto-end (or two taps) can start the real timer only once.
+// Nothing is logged for the item until its real timer completes, so quitting during the lead-in writes nothing.
+const LEAD_S=5;
+function leadName(w){if(w.ld==='hold'){return CAT[cur().ex][0]}
+ const st=gSteps(w,w.blk)[w.gi];return gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
+function leadStart(kind){const w=S.wo;if(!w||w.ld)return;w.ld=kind;w.swEnd=clk()+LEAD_S*1000;w.swTot=LEAD_S;w.swAnn=null;S.screen='switch';
+ api.buddy({event:'rest_start',s:LEAD_S,next:switchNext()});save();render()}
+function leadEnd(auto){const w=S.wo,kind=w.ld;w.ld=null;
+ if(kind==='hold'){if(!auto)api.buddy({event:'rest_end'});S.screen='active';const{st,pe}=cur();S.hold=clk()+target(pe,st.s)*1000}   // Go now clears the LCD; at 0 the firmware shows GO! itself
+ else{S.screen='flex';gStart(w)}   // gStart queues the real countdown's rest_start, which replaces the lead-in on the LCD
+ save();render()}
 
 
 // ---------- views ----------
@@ -806,23 +828,27 @@ const ringSvg=(rem,tot)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/t
 const swLive='<div class="sr" id="swlive" aria-live="polite"></div>';
 // Switch step: working sets (between the sides) and guided per-side stretches (w.gsw)
 function vSwitch(){const w=S.wo,rem=(w.swEnd-clk())/1000;
+ if(w.ld)return vLead(w,rem);
  let title,tl,name,sub,pill,extra='',dots,pct;
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi],nx=steps[w.gi+1],b=w.blk,items=blockItems(w,b),k=items.indexOf(st.id);
   const ns=nx.side;title=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · Switch';
   tl=tile(gSvg(w,nx),72);name=esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]);sub=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · '+SIDE_NAME[ns]+' · '+gSecs(w,st.id)+' s';
   pill=SIDE_NAME[st.side]+' done · '+gSecs(w,st.id)+' s';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+' starts by itself — no Ready tap</div>';
   dots={R:'todo',L:'todo'};dots[st.side]='done';dots[ns]='cur';pct=Math.round(w.gi/steps.length*100);
-  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,tl,name,sub,pill,extra,rem,w)+'</div>'}
+  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),tl,name,sub,pill,extra,rem,w)+'</div>'}
  const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e];
  title='Set '+(st.s+1)+' of '+pe.sets+' · Switch';tl=tile(CAT[ex][4],72);name=exLabel(pe);
  sub='Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[ns]+' · '+w.s1+' reps';
  pill=SIDE_NAME[SIDE_ORDER[0]]+' logged · '+w.s1+(CAT[ex][1]==='rw'?' × '+fk(wk)+' kg':'');
  dots=dotsFor(null,true);pct=Math.round(w.si/w.steps.length*100);
- return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
-function switchBody(ns,tl,name,sub,pill,extra,rem,w){
- return '<div class="nx"><div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1><div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div><div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>'+extra+'</div>'+
+ return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
+const swHead=ns=>'<div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1>';
+// head = the heading block; pill = optional "done" pill (the lead-in has none)
+// lead-in (w.ld): Go now only, no +5 s (delivery lead, 14 Dec 2026); the 10 s Switch keeps +5 s
+function switchBody(head,tl,name,sub,pill,extra,rem,w){
+ return '<div class="nx">'+head+'<div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div>'+(pill?'<div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>':'')+extra+'</div>'+
  '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+ringSvg(rem,w.swTot||SWITCH_S)+swLive+
- '<div class="row2"><button class="btn" data-a="swgo">Go now</button><button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button></div></div>'}
+ '<div class="row2"><button class="btn" data-a="swgo">Go now</button>'+(w.ld?'':'<button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button>')+'</div></div>'}
 const sideSummary=i=>{const w=S.wo,st=w.steps[i],r=w.log[st.e][st.s];return '<div class="pr">Set '+(st.s+1)+' logged'+(r.weight_kg?' · '+fk(r.weight_kg)+' kg':'')+'</div><div class="row" style="justify-content:center;gap:10px"><span class="chp" style="background:#56BDF0">R '+(r.reps_r!=null?r.reps_r:'–')+'</span><span class="chp" style="background:#F5B43C">L '+(r.reps_l!=null?r.reps_l:'–')+'</span><button class="chp" style="background:#2C2C2E;color:#fff" data-a="redit" aria-label="Edit logged reps">Edit</button></div>'};
 // Guided per-side stretch: Right ready/countdown, switch, Left countdown (starts by itself)
 const gItemNo=(w,b,st)=>{const items=blockItems(w,b);return (b==='warmup'?'Warm-up ':'Cool-down ')+(items.indexOf(st.id)+1)+' of '+items.length};
@@ -838,6 +864,15 @@ function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+
  '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+
  '<div class="cdn" id="grest">'+left+'<small>SECONDS LEFT</small></div><div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%;background:'+col+'"></i></div>'+
  '<div class="hint">'+ic('i-redo',20)+' '+esc(nxt)+'</div></div></div>'}
+// "Get into position" lead-in: the Switch screen's body (ring, Go now only) under a "Get READY" heading, for a main-set hold or a guided stretch
+function vLead(w,rem){const gs=w.ld==='g'?gSteps(w,w.blk)[w.gi]:null,sd=gs&&gs.side;   // per-side lead-in: small side chip in the Switch screen's side style (Sky Blue for Right)
+ const hd='<div class="cap">Get into position</div><h1 style="margin:2px 0 16px;font-size:34px">Get <span class="sw2">READY</span>'+(sd?' <span class="sw2'+(sd==='R'?' r':'')+'" style="font-size:15px;vertical-align:middle;padding:3px 8px" role="status" aria-label="'+SIDE_NAME[sd]+' side">'+SIDE_NAME[sd].toUpperCase()+' SIDE</span>':'')+'</h1>',
+  extra='<div class="mut sm" style="margin-top:12px;font-weight:600">The timer starts by itself — no extra tap</div>';
+ if(w.ld==='hold'){const{st,pe,ex}=cur();
+  return '<div class="full">'+topBar()+switchBody(hd,tile(CAT[ex][4],72),exLabel(pe),'Hold '+target(pe,st.s)+' s · set '+(st.s+1)+' of '+pe.sets,'',extra,rem,w)+'</div>'}
+ const b=w.blk,steps=gSteps(w,b),st=steps[w.gi],f=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0],sub=gItemNo(w,b,st)+(st.side?' · '+SIDE_NAME[st.side]:'')+' · '+gSecs(w,st.id)+' s',
+  top=st.side?sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[st.side],dotsFor(st.side,false),Math.round(w.gi/steps.length*100)):gTop(w,b,w.gi,steps.length);
+ return '<div class="full">'+top+switchBody(hd,tile(gSvg(w,st),72),esc(f),sub,'',extra,rem,w)+'</div>'}
 
 
 // ---------- Slice 3: Reports, Historical Graphs & Full Session History ----------
@@ -1422,14 +1457,16 @@ discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render(
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
 fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
 // Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
-gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;gStart(w);save();render()},
+// A timed item gets the 5 s lead-in first. (A per-side item's second side never comes through Ready: advanceSwitch starts it, so it has no lead-in.)
+gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;leadStart('g')},
 gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
 done:doneStep,
 // per-side pages
 srep(v){const w=S.wo;if(!sideActive()||w.sph==='sw')return;w.sv=clamp((w.sv==null?0:w.sv)+ +v,0,99);save();render()},
 swedit(){const w=S.wo;if(!sideActive())return;w.swEdit=1;render()},
 swgo(){advanceSwitch(false)},
-sw5(){const w=S.wo;if(!w||S.screen!=='switch')return;w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
+sw5(){const w=S.wo;if(!w||S.screen!=='switch'||w.ld)return;   // no +5 s on the lead-in
+ w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
 redit(){const w=S.wo;if(!w||S.screen!=='rest')return;w.rEdit=1;render()},
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
@@ -1441,7 +1478,8 @@ wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(i
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
 cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v).toFixed(1),0,100);w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
 next:nextStep,
-hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
+// Start tap on a main-set hold: 5 s lead-in first, then the real timer (leadEnd). Stop timer still stops it at once.
+hold(){if(S.screen!=='active')return;if(S.hold){S.hold=null;render()}else leadStart('hold')},
 quit(){S.modal='quit';S.qPause=clk();render()},
 // Keep going: the time spent in the quit dialog is given back to every running countdown, so nothing expires behind the dialog
 mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
@@ -1538,7 +1576,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.screen==='switch'&&w){const ms=w.swEnd-n,l=Math.ceil(ms/1000),e=$('#swn');if(e)e.firstChild.nodeValue=Math.max(0,l);
   const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S)*1000))))).toFixed(1))}
   const lv=$('#swlive');if(lv&&(l===10||l===5||l===0)&&w.swAnn!==l){w.swAnn=l;lv.textContent=l===0?'Go':l+' seconds'}
-  if(l<=0){beep();advanceSwitch(true)}}
+  if(l<=0){if(!w.ld)beep();advanceSwitch(true)}}   // the alert marks a real timer's 0 s; the lead-in ends silently
  if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb){const gs=gSteps(w,w.blk)[w.gi];if(gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%'}if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
