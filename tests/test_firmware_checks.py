@@ -146,5 +146,5 @@ def test_slice5_hud_followups_rest_slot_and_next_line():
     assert "portENTER_CRITICAL(&g_hud_mux)" in post
     ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
     line = _func_body(ino, "static void hudNextLine(")
-    assert "hudFitNext(restNext, HUD_NEXT_MAX_PX, &ell)" in line and "tft.setTextSize(2)" in line
+    assert "hudFitNext(nm, HUD_NEXT_MAX_PX, &ell)" in line and "tft.setTextSize(2)" in line
     assert '"Next: %s"' not in ino and ino.count("hudNextLine(") == 3
