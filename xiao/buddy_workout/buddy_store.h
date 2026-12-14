@@ -371,8 +371,7 @@ static int storeDeleteMonthOp(int idx, int write, CmpWorkoutDel *k, void *ctx) {
   char path[40];
   snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[idx]);
   int r = storeFilterMonthChecked(path, cmpDropWorkout, k, write != 0);
-  if (r < 0) Serial.printf("[fs] delete %s failed, original kept
-", path);
+  if (r < 0) Serial.printf("[fs] delete %s failed, original kept\n", path);
   return r;
 }
 static int storeDeleteWorkout(const char *id, int *primary, int *monthsTouched, bool *err) {
