@@ -285,7 +285,12 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
 // "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
 const switchNext=()=>{const w=S.wo;let sd,nm;
- if(w.ld)return 'GET READY - '+leadName(w);   // lead-in: firmware sw=3 (GET READY header, amber), same queued rest_start as the switch
+ if(w.ld){   // lead-in: firmware sw=3 (GET READY header, amber), same queued rest_start as the switch
+  // per-side lead-in: the footer ends in the side (" - R"), and the name is shortened first so the suffix survives the firmware's 24-char cut
+  if(w.ld==='g'){const st=gSteps(w,w.blk)[w.gi];if(st.side){const suf=' - '+st.side;let nm=hudAscii(leadName(w));
+   if(nm.length+suf.length>24)nm=nm.slice(0,24-suf.length-1).replace(/[\s.-]+$/,'')+'.';
+   return 'GET READY - '+nm+suf}}
+  return 'GET READY - '+leadName(w)}
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
  else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
  return 'Switch to '+sd+' - '+nm};

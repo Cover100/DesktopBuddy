@@ -1960,10 +1960,12 @@ T.api.buddy = function (ev) { sent.push(Object.assign({}, ev, typeof ev.next ===
 const lastEv = () => JSON.stringify(sent[sent.length - 1]);
 const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph + '/ld=' + S.wo.ld : '-');
 const tick = (ms) => { clock += ms; T.tick(); };
-const lead = (why, hdr, name) => {   // the lead-in screen is showing: switch-screen component, 5 s, Go now + free +5 s, GET READY copy
+const lead = (why, hdr, name) => {   // the lead-in screen is showing: switch-screen component, 5 s, Go now only (no +5 s), GET READY copy
   if (S.screen !== 'switch' || !S.wo.ld) return why + '-not-in-lead-in ' + g();
   if (q('#swn').textContent !== '5') return why + '-not-5s ' + q('#swn').textContent;
-  if (!q('[data-a=swgo]') || !q('.ring') || !q('[data-a=sw5]')) return why + '-switch-component';
+  if (!q('[data-a=swgo]') || !q('.ring')) return why + '-switch-component';
+  { const p = q('[data-a=sw5]'); if (p && p.getClientRects().length) return why + '-lead-in-shows-plus5'; }   // delivery lead: no +5 s on the lead-in
+  if (qa('.row2 button').length !== 1) return why + '-lead-in-buttons-' + qa('.row2 button').length;
   if (!/Get READY/i.test(txt()) || !txt().includes(name) || (hdr && !txt().includes(hdr))) return why + '-copy ' + txt().slice(0, 160);
   if (/Switch to/i.test(txt())) return why + '-says-switch';
   return '';
@@ -1975,6 +1977,7 @@ S.day = 'mon'; A.start(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'ready') return 'wu-ready ' + g();
 q('[data-a=gready]').click();
 if ((e = lead('wu', 'Warm-up 1 of 5', 'Arm circles'))) return e;
+if (q('h1 .sw2[role=status]')) return 'wu-lead-in-has-side-chip';   // non-per-side lead-in: no side chip
 if (S.wo.gEnd) return 'wu-real-timer-started-early';
 ev = sent[sent.length - 1];
 if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'wu-lcd-payload ' + lastEv();
@@ -2034,10 +2037,14 @@ A.swgo(); if (S.screen !== 'flex' || S.wo.gph !== 'run') return 'cd-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // dead hang done -> hip flexor, Right
 if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flexor ' + g();
 q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch'))) return e;
-ev = sent[sent.length - 1]; if (ev.s !== 5 || ev.next !== 'GET READY - Kneeling hip flexor stretch') return 'side-lcd ' + lastEv();
+ev = sent[sent.length - 1]; if (ev.s !== 5 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
+{ const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
+  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 10 s switch (NOT a lead-in)
 if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '10') return 'side-switch ' + g();
+{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the 10 s Switch keeps a visible +5 s
+  p.click(); if (q('#swn').textContent !== '15') return 'switch-plus5-not-working ' + q('#swn').textContent; }
 { const v1 = vib; clock = S.wo.swEnd; T.tick(); await idle();      // switch ends -> Left starts by itself: straight to its timer
   if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || S.wo.ld || !q('.sb.l') || q('[data-a=swgo]')) return 'left-has-lead-in ' + g();
   if (vib !== v1 + 1) return 'switch-alert ' + (vib - v1);
@@ -2090,10 +2097,27 @@ if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 
 { const ln = T.sessionLine(), db = ln.ex.find(x => x.ex === 'deadbug_hold'); if (!db || db.sets.length !== 1) return 'hold-quit-logged ' + JSON.stringify(ln.ex); }
 A.mdiscard(); await idle();
 
+// ---- 6b. Per-side lead-in with a long exercise name, and with SIDE_ORDER flipped (Left first): suffix and chip follow the actual first side
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+{ const nm0 = FX.cd_hip_flexor[0]; FX.cd_hip_flexor[0] = 'Kneeling hip flexor stretch with a very long custom name';
+  q('[data-a=gready]').click(); ev = sent[sent.length - 1];
+  if (S.screen !== 'switch' || !S.wo.ld || ev.next.slice(-4) !== ' - R' || ev.next.length > 12 + 24) { FX.cd_hip_flexor[0] = nm0; return 'long-side-lcd ' + lastEv(); }
+  A.swgo(); FX.cd_hip_flexor[0] = nm0; }
+A.mdiscard(); await idle();
+T.SIDE_ORDER.splice(0, 2, 'L', 'R');
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+q('[data-a=gready]').click(); ev = sent[sent.length - 1];
+{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Kneeling hip flexor. - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
+  T.SIDE_ORDER.splice(0, 2, 'R', 'L'); if (bad) return 'flip-side-lead-in ' + lastEv() + ' ' + (ch && ch.textContent); }
+A.mdiscard(); await idle();
+
 // ---- 7. Main-set plank (Sat) has the lead-in too
 S.day = 'sat'; A.start(); A.fnext(); await idle();
 { const pi = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'plank'); if (pi < 0) return 'no-plank-step'; S.wo.si = pi; T.render(); }
 q('[data-a=hold]').click(); if ((e = lead('plank', '', 'Plank'))) return e;
+if (q('h1 .sw2[role=status]')) return 'plank-lead-in-has-side-chip';
 if (sent[sent.length - 1].next !== 'GET READY - Plank') return 'plank-lcd ' + lastEv();
 A.mdiscard(); await idle();
 if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';

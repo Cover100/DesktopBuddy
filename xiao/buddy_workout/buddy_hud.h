@@ -131,11 +131,18 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
     out->type = HUD_EV_REST_START;
     out->seconds = (uint16_t)s;
     const char *nx = hudFindValue(body, "\"next\"");
-    char raw[HUD_NEXT_MAX + 15];
-    raw[0] = 0;   // room for the "Switch to L · " prefix (14 chars) in front of a full name
+    char raw[HUD_NEXT_MAX + 104];   // 128 B: a long name keeps its " - R"/" - L" suffix until the cut below
+    raw[0] = 0;   // room for the "Switch to L · " prefix (14 chars), or "GET READY - " + a long name + " - R", in front of / around a full name
     if (nx && !hudCopyText(nx, raw, sizeof(raw) - 1)) return 0;
     out->sw = nx ? hudSwitchSide(raw) : 0;
-    if (strlen(raw) > HUD_NEXT_MAX) { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+    if (strlen(raw) > HUD_NEXT_MAX) {
+      size_t rl = strlen(raw);
+      if (out->sw == 3 && rl >= 4 && raw[rl - 4] == ' ' && raw[rl - 3] == '-' && raw[rl - 2] == ' ' && (raw[rl - 1] == 'R' || raw[rl - 1] == 'L')) {
+        // per-side lead-in: the " - R"/" - L" suffix always shows: name cut to 19 + ".", then the suffix (24 chars)
+        raw[HUD_NEXT_MAX - 5] = '.';
+        memmove(raw + HUD_NEXT_MAX - 4, raw + rl - 4, 5);
+      } else { raw[HUD_NEXT_MAX - 1] = '.'; raw[HUD_NEXT_MAX] = 0; }   // names longer than 24: cut to 23 + "."
+    }
     memcpy(out->next, raw, strlen(raw) + 1);   // per-side pages: the 10 s switch step reuses rest_start
   } else {
     return 0;
