@@ -1308,16 +1308,45 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (vib !== v0 + 1) return 'wu-no-alert-at-0';
       T.tick(); T.tick(); if ((e = where('flex', 'warmup', 1, 'ready', 'wu-stray-tick'))) return e;
 
-      // 2. Rep items: show the target and a check; the check moves to the next item; a double tap moves one item only
-      if (!q('[data-a=gdone]') || !txt().includes("World's greatest stretch") || !txt().includes('5 / side')) return 'wu-rep-item ' + txt().slice(0, 100);
-      if (skips()) return 'skip-control-on-rep-item';
-      const chk = q('[data-a=gdone]'); chk.click(); chk.click();
-      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-rep-next'))) return e;
-      A.gdone('1');                                    // stale check for the previous item
-      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-stale-check'))) return e;
-      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 3, 'ready', 'wu-rep-3'))) return e;
-      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 4, 'ready', 'wu-rep-4'))) return e;
-      // 3. After the last warm-up item: straight into working set 1
+      // 2. Per-rep hold item (WGS): Ready -> single 5 s countdown -> holds; the check is always there and ends the side early; Right, 5 s switch, Left starts by itself
+      if (!q('[data-a=gready]') || !txt().includes("World's greatest stretch") || !txt().includes('5 per side')) return 'wu-wgs-ready ' + txt().slice(0, 100);
+      if (skips()) return 'skip-control-on-wgs';
+      if ((e = readyGo())) return e;
+      if ((e = where('flex', 'warmup', 1, 'run', 'wu-wgs-run'))) return e;
+      if (!q('[data-a=gdone]') || skips()) return 'wu-wgs-check-missing';
+      const chk = q('[data-a=gdone]'); chk.click(); chk.click();       // early check; the double tap moves one step only
+      if (S.screen !== 'switch' || !S.wo.gsw || S.wo.swTot !== 5) return 'wu-wgs-switch: ' + g() + ' ' + S.wo.swTot;
+      clock = S.wo.swEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 2, 'run', 'wu-wgs-left-auto'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 3, 'ready', 'wu-wgs-to-legs'))) return e;
+      A.gdone('2');                                    // stale check for the previous item
+      if ((e = where('flex', 'warmup', 3, 'ready', 'wu-stale-check'))) return e;
+      // 3. Rep items (leg swings): show the target and a check; the check goes through the 5 s switch to the second side, which waits for its check
+      if (!q('[data-a=gdone]') || !txt().includes('Leg swings') || !txt().includes('10 + 10')) return 'wu-rep-item ' + txt().slice(0, 100);
+      q('[data-a=gdone]').click();
+      if (S.screen !== 'switch' || S.wo.swTot !== 5) return 'wu-legs-switch: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 4, 'ready', 'wu-legs-left'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 5, 'ready', 'wu-to-primer'))) return e;
+      // 3b. Primer 4a (scap pull-ups 2 x 8 with 1 s holds): set 1 behind the countdown, then the normal 20 s rest, then set 2 starts without a second countdown
+      if ((e = readyGo())) return e;
+      if ((e = where('flex', 'warmup', 5, 'run', 'wu-primer-set1'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 6, 'rest', 'wu-primer-rest')) || S.wo.gRT !== 20) return e || 'wu-primer-rest-len';
+      clock = S.wo.gEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 6, 'ready', 'wu-primer-rest-auto'))) return e;
+      q('[data-a=gready]').click();
+      if ((e = where('flex', 'warmup', 6, 'run', 'wu-primer-set2-no-lead-in')) || S.wo.ld) return e || 'wu-primer-set2-countdown';
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 7, 'ready', 'wu-primer-b'))) return e;
+      // Primer 4b (plain reps 2 x 8): the check starts the 20 s rest, the check of set 2 leaves the warm-up
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 8, 'rest', 'wu-primer-b-rest'))) return e;
+      clock = S.wo.gEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 8, 'ready', 'wu-primer-b-set2'))) return e;
+      // After the last warm-up item: straight into working set 1
       q('[data-a=gdone]').click(); await idle();
       if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
 
@@ -1711,14 +1740,15 @@ S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.ren
 if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
 if (q('.chip') || q('[data-a=fs]')) return 'stretch-ready-empty-chip';
 q('[data-a=gready]').click();
-if (S.screen !== 'switch' || !S.wo.ld) return 'stretch-right-lead-in ' + S.screen;   // 5 s lead-in first (test_position_lead_in_e2e)
+if (S.screen !== 'switch' || !S.wo.ld || S.wo.swTot !== 8) return 'stretch-right-lead-in ' + S.screen + '/' + S.wo.swTot;   // the 8 s cool-down transition first (test_stretch_timings_e2e)
 A.swgo();
 if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
 if (q('.stage svg').classList.contains('mir') || getComputedStyle(q('.stage svg')).transform !== 'none') return 'stretch-right-mirrored';
 if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
 clock = S.wo.gEnd; T.tick(); await idle();
 if (S.screen !== 'switch' || !/Switch to LEFT/.test(txt()) || !/starts by itself/.test(txt())) return 'stretch-switch ' + g();
-q('[data-a=sw5]').click(); if (q('#swn').textContent !== '15') return 'stretch-plus5';
+if (S.wo.swTot !== 5 || q('#swn').textContent !== '5') return 'stretch-switch-not-5s ' + S.wo.swTot;   // stretch switch is 5 s (main sets keep 10 s)
+q('[data-a=sw5]').click(); if (q('#swn').textContent !== '10') return 'stretch-plus5';
 q('[data-a=swgo]').click(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || !q('.sb.l') || qa('[data-a=gready]').length) return 'stretch-left-not-auto ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
 if (!/Cool-down 2 of 5 · Left/.test(txt())) return 'stretch-left-header';
@@ -1837,7 +1867,7 @@ for (const [i, o] of cases) { const r = T.hudAscii(i); if (r !== o) return 'asci
 S.day = 'mon'; A.start(); await idle();
 if (q('.tgt') && q('.sheet .meta')) return 'wu-ready-small-dose-line-still-shown';
 for (let i = 0; i < 200 && S.screen !== 'result'; i++) {
-  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else { clock = S.wo.gEnd; T.tick(); } }
+  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else if (S.wo.gph === 'run' && q('[data-a=gdone]')) q('[data-a=gdone]').click(); else { clock = S.wo.gEnd; T.tick(); } }   // per-rep hold run: the check ends it
   else if (S.screen === 'switch') { clock += 1000; A.swgo(); }
   else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }
   else if (S.screen === 'active') A.done();
@@ -1912,7 +1942,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert "Incline DB press 30 deg" in nxt, nxt          # "°" mapped to " deg"
         assert "One-arm DB row - R" in nxt, nxt               # rest after Left
         assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert any(n.startswith("World's greatest stretch") for n in nxt), nxt   # straight apostrophe stays
+        assert any(n.startswith("World's greatest st") for n in nxt), nxt   # straight apostrophe stays (the LCD name is cut at 24 chars)
+        assert "WGS x5 - R" in nxt and "WGS x5 - L" in nxt, nxt   # per-rep hold item: one queued label with the side suffix, ASCII " - "
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1944,9 +1975,9 @@ T.api.buddy = function (ev) { sent.push(Object.assign({}, ev, typeof ev.next ===
 const lastEv = () => JSON.stringify(sent[sent.length - 1]);
 const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph + '/ld=' + S.wo.ld : '-');
 const tick = (ms) => { clock += ms; T.tick(); };
-const lead = (why, hdr, name) => {   // the lead-in screen is showing: switch-screen component, 5 s, Go now only (no +5 s), GET READY copy
+const lead = (why, hdr, name, secs = 5) => {   // the lead-in screen is showing: switch-screen component, 5 s (8 s before cool-down stretches), Go now only (no +5 s), GET READY copy
   if (S.screen !== 'switch' || !S.wo.ld) return why + '-not-in-lead-in ' + g();
-  if (q('#swn').textContent !== '5') return why + '-not-5s ' + q('#swn').textContent;
+  if (q('#swn').textContent !== String(secs) || S.wo.swTot !== secs) return why + '-not-' + secs + 's ' + q('#swn').textContent;
   if (!q('[data-a=swgo]') || !q('.ring')) return why + '-switch-component';
   { const p = q('[data-a=sw5]'); if (p && p.getClientRects().length) return why + '-lead-in-shows-plus5'; }   // delivery lead: no +5 s on the lead-in
   if (qa('.row2 button').length !== 1) return why + '-lead-in-buttons-' + qa('.row2 button').length;
@@ -2016,30 +2047,30 @@ A.mdiscard(); await idle();
 // ---- 4. Cool-down: Dead hang (timed, not per-side) and the per-side hip flexor: lead-in before Right only, none on Left after the switch
 S.day = 'mon'; A.start(); A.fnext();
 S.wo.blk = 'cooldown'; S.wo.gi = 0; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
-q('[data-a=gready]').click(); if ((e = lead('cd', 'Cool-down 1 of 5', 'Dead hang'))) return e;
+q('[data-a=gready]').click(); if ((e = lead('cd', 'Cool-down 1 of 5', 'Dead hang', 8))) return e;
 A.swgo(); if (S.screen !== 'flex' || S.wo.gph !== 'run') return 'cd-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // dead hang done -> hip flexor, Right
 if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flexor ' + g();
-q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch'))) return e;
-ev = sent[sent.length - 1]; if (ev.s !== 5 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
+q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch', 8))) return e;
+ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
 { const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
   const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
-clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 10 s switch (NOT a lead-in)
-if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '10') return 'side-switch ' + g();
-{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the 10 s Switch keeps a visible +5 s
-  p.click(); if (q('#swn').textContent !== '15') return 'switch-plus5-not-working ' + q('#swn').textContent; }
+clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 5 s stretch switch (NOT a lead-in)
+if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '5') return 'side-switch ' + g();
+{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the stretch Switch keeps a visible +5 s
+  p.click(); if (q('#swn').textContent !== '10') return 'switch-plus5-not-working ' + q('#swn').textContent; }
 { const v1 = vib; clock = S.wo.swEnd; T.tick(); await idle();      // switch ends -> Left starts by itself: straight to its timer
   if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || S.wo.ld || !q('.sb.l') || q('[data-a=swgo]')) return 'left-has-lead-in ' + g();
   if (vib !== v1 + 1) return 'switch-alert ' + (vib - v1);
-  ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 30 || /GET READY/.test(ev.next)) return 'left-lcd ' + lastEv(); }
+  ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 40 || /GET READY/.test(ev.next)) return 'left-lcd ' + lastEv(); }
 A.mdiscard(); await idle();
 
-// ---- 5. Rep items get no lead-in (guided warm-up rep item, main-set weighted item); a rep item's Left switch is still the plain 10 s Switch
+// ---- 5. Rep items get no lead-in (guided warm-up rep item = leg swings, main-set weighted item); its second side comes through the plain 5 s switch
 S.day = 'mon'; A.start(); A.fnext();
-S.wo.blk = 'warmup'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+S.wo.blk = 'warmup'; S.wo.gi = 3; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
 if (!q('[data-a=gdone]') || q('[data-a=gready]')) return 'rep-warmup-controls';
-q('[data-a=gdone]').click(); if (S.screen !== 'flex' || S.wo.gi !== 2 || S.wo.ld) return 'rep-warmup-lead-in ' + g();
+q('[data-a=gdone]').click(); if (S.screen !== 'switch' || S.wo.ld || !S.wo.gsw || S.wo.swTot !== 5) return 'rep-warmup-lead-in ' + g();
 A.mdiscard(); await idle();
 S.day = 'tue'; A.start(); A.fnext(); await idle();
 if (S.screen !== 'active' || S.wo.si !== 0 || q('[data-a=hold]')) return 'tue-set1 ' + g();
