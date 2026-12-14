@@ -294,7 +294,7 @@ def test_slice7_firmware_invariants():
     assert 'extern "C" bool verifyRollbackLater() { return true; }' in ota
     tick = _func_body(ota, "static void otaHealthTick(")
     assert "otaHealthOk(" in tick and "esp_ota_mark_app_valid_cancel_rollback()" in tick and "OTA_DEADLINE_MS" in tick
-    assert "otaRollback(" in _func_body(ota, "static void otaBootInit(")
+    assert "otaRollback(" in _func_body(ota, "static void otaBootInit()")
     assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaRollback(")
     assert "#define OTA_DEADLINE_MS 180000u" in core and "#define OTA_ARM_TTL_MS 120000u" in core
     # concurrency: voice wins, writes 503 while active, compaction stands down / aborts, LCD + voice in loop
@@ -470,10 +470,91 @@ def test_rollback_deadline_timer_armed_before_wifi_connect():
         assert i_init < setup.index(later), later
     assert setup.lstrip("{ \n").startswith("otaBootInit();")
     assert "otaBootInit()" not in _func_body(ino, "void loop()")
-    boot = _func_body(ota, "static void otaBootInit(")
+    boot = _func_body(ota, "static void otaBootInit()")
     assert "esp_timer_create(" in boot and "esp_timer_start_once(g_ota_deadline_timer" in boot
     assert "OTA_DEADLINE_MS - now" in boot                     # 180 s counted from reset
     cb = _func_body(ota, "static void otaDeadlineCb(")
     assert "g_ota_pending_verify" in cb and "otaRollback(" in cb   # fires independently of loop()
     assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaRollback(")
     assert "a.dispatch_method = ESP_TIMER_TASK;" in boot
+
+
+# ---------------- Hale PR #7 review: S1 + nits ----------------
+def test_s1_softap_does_not_satisfy_health_check():
+    ino = (FW_DIR / "buddy_workout.ino").read_text()
+    calls = [c for c in re.findall(r"otaHealthTick\(([^;]*)\);", ino) if "now" in c]
+    assert len(calls) == 1, calls
+    assert "g_softap_active" not in calls[0], calls[0]
+    assert "WiFi.status() == WL_CONNECTED" in calls[0]
+    tick = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static void otaHealthTick(")
+    assert "g_softap_active" not in tick
+
+
+def test_n1_flag_cleared_and_timer_stopped_before_mark_valid():
+    tick = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static void otaHealthTick(")
+    assert tick.index("g_ota_pending_verify = false;") < tick.index("esp_timer_stop(g_ota_deadline_timer)") \
+        < tick.index("esp_ota_mark_app_valid_cancel_rollback()")
+
+
+def test_n3_sequential_writes_erase():
+    up = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static esp_err_t hOtaUpload(")
+    assert "esp_ota_begin(next, OTA_WITH_SEQUENTIAL_WRITES, &h)" in up
+    assert up.index("otaCheckHeader(") < up.index("esp_ota_begin(")
+
+
+def test_n6_no_serial_output_before_serial_begin():
+    ota = (FW_DIR / "buddy_ota.h").read_text()
+    assert not re.search(r"Serial.(print|write)", _func_body(ota, "static void otaBootInit()"))
+    setup = _func_body((FW_DIR / "buddy_workout.ino").read_text(), "void setup()")
+    assert setup.index("otaBootInit();") < setup.index("Serial.begin(") < setup.index("otaLogBoot();")
+
+
+def test_n4_arm_while_pending_verify_is_409_pending(srv):
+    img = make_test_image(100_000)
+    srv.ota.state = "pending"
+    st, j, _ = _arm(srv, img)
+    assert (st, j["err"]) == (409, "pending")
+    assert not srv.ota.armed
+    srv.ota.state = "valid"
+    assert _arm(srv, img)[0] == 200
+
+
+def test_n4_firmware_arm_refuses_pending():
+    arm = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static esp_err_t hOtaArm(")
+    assert "if (g_ota_pending_verify)" in arm and "pending" in arm
+    assert arm.index("requireAuth(req)") < arm.index("g_ota_pending_verify") < arm.index("otaArmTry(")
+
+
+def _raw(s, path, headers):
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=20)
+    body = b'{"size":100000,"sha256":"' + b"0" * 64 + b'"}' if path.endswith("arm") else b"\xe9" * 100000
+    c.request("POST", path, body=body, headers=headers)
+    r = c.getresponse()
+    out = (r.status, r.read())
+    c.close()
+    return out
+
+
+@pytest.mark.parametrize("route", ["/api/ota/arm", "/api/ota"])
+@pytest.mark.parametrize("where", ["query", "other_header", "authorization"])
+def test_n5_key_in_query_or_other_header_is_rejected(srv, route, where):
+    img = make_test_image(100_000)
+    assert _arm(srv, img)[0] == 200          # a valid arm exists, so only auth can reject the upload
+    path, headers = route, {"Content-Type": "application/json"}
+    if where == "query":
+        path = route + "?X-Buddy-Key=" + KEY + "&key=" + KEY
+    elif where == "other_header":
+        headers["X-Api-Key"] = KEY
+    else:
+        headers["Authorization"] = "Bearer " + KEY
+    st, _ = _raw(srv, path, headers)
+    assert st == 401
+    assert srv.ota.armed                     # the arm was neither used nor replaced
+    assert not srv.ota.images
+
+
+def test_n2_spa_error_messages():
+    src = (REPO_ROOT / "workout" / "web" / "src" / "ota.js").read_text()
+    for k in ("bad_image", "short_body", "ota_begin", "recv", "pending"):
+        assert re.search(r"[,{]" + k + r":'", src), k

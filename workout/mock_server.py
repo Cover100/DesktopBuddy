@@ -612,7 +612,9 @@ class OtaSim:
             return "idle"
         return self.phase
 
-    def arm(self, size: int, sha: bytes, *, voice: bool, compacting: bool) -> tuple[int, dict]:
+    def arm(self, size: int, sha: bytes, *, voice: bool, compacting: bool, pending: bool = False) -> tuple[int, dict]:
+        if pending:   # N4: current image still pending verification
+            return 409, {"err": "pending"}
         if voice:
             return 503, {"err": "voice_listening"}
         if self.phase in ("receiving", "rebooting"):
@@ -1048,7 +1050,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                 return
             with self.server._state_lock:
                 code, obj = self.server.ota.arm(size, sha, voice=self.server.listening,
-                                                compacting=self.server.compacting)
+                                                compacting=self.server.compacting,
+                                                pending=self.server.ota.state == "pending")
             hdr = {"503": {"Retry-After": "6" if obj.get("err") == "voice_listening" else "3"},
                    "429": {"Retry-After": "10"}}.get(str(code))
             self._send_json(code, obj, hdr)

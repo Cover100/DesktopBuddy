@@ -38,6 +38,7 @@ __attribute__((used)) static const char g_ota_img_tag[] = OTA_IMG_TAG;
 #endif
 
 #define OTA_CHUNK 4096
+static bool g_ota_pending_verify = false;   // set by otaBootInit(), read by hOtaArm (N4) and otaHealthTick
 
 static void otaSetErr(const char *e) {
   strncpy(g_ota_last_err, e, sizeof(g_ota_last_err) - 1);
@@ -87,6 +88,11 @@ static esp_err_t hOtaArm(httpd_req_t *req) {
   if (!ok) { otaSendErr(req, OTA_E_BAD_BODY); return ESP_OK; }
   const esp_partition_t *next = esp_ota_get_next_update_partition(nullptr);
   if (!next) { sendJson(req, "500 Internal Server Error", "{\"err\":\"no_ota_slot\"}"); return ESP_OK; }
+  if (g_ota_pending_verify) {   // N4: esp_ota_begin refuses while this image is pending verify
+    httpd_resp_set_hdr(req, "Retry-After", "30");
+    sendJson(req, "409 Conflict", "{\"err\":\"pending\"}");
+    return ESP_OK;
+  }
   OtaGates g = {g_voice_listening ? 1 : 0, g_compacting ? 1 : 0, g_softap_active ? 1 : 0,
                 g_ota_phase >= OTA_PH_RECEIVING ? 1 : 0};
   // A running compaction sees this request's httpStamp() (requireAuth) and aborts within one chunk;
@@ -148,6 +154,8 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
   mbedtls_sha256_starts(&sh, 0);
 #endif
 
+  // N3: OTA_WITH_SEQUENTIAL_WRITES erases the inactive slot sector by sector as data is written, so the
+  // progress bar doesn't sit at 0% during a multi-second full erase. The write sequence is unchanged.
   // 1) first 512 bytes: header checks before anything touches flash
   size_t hdr = 0;
   while (hdr < 512) {
@@ -160,7 +168,7 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
     if (hc != OTA_IMG_OK) { err = otaImgErr(hc); status = "422 Unprocessable Entity"; }
   }
   if (!err) {
-    if (esp_ota_begin(next, size, &h) != ESP_OK) { err = "ota_begin"; status = "500 Internal Server Error"; }
+    if (esp_ota_begin(next, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) { err = "ota_begin"; status = "500 Internal Server Error"; }
     else begun = true;
   }
   // 2) stream: hash + tag scan + write, 4 KB at a time
@@ -232,7 +240,6 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
 // Tell the Arduino core NOT to mark a freshly booted OTA image valid by itself (esp32-hal-misc.c).
 extern "C" bool verifyRollbackLater() { return true; }
 
-static bool g_ota_pending_verify = false;
 static bool g_ota_rolled_back = false;   // the previous boot rolled back from a bad image
 static uint32_t g_ota_loop_beats = 0;
 
@@ -251,6 +258,16 @@ static void otaDeadlineCb(void *) {
 
 // Call once at the very start of setup(), BEFORE Wi-Fi connect begins (Sage check 2, PR #7):
 // detects PENDING_VERIFY, bumps the NVS try counter and arms the 180 s rollback deadline timer.
+static char g_ota_boot_slot[8] = "";
+static uint8_t g_ota_boot_tries = 0;
+static uint32_t g_ota_boot_left_ms = 0;
+// N6 (Hale PR #7): otaBootInit runs before Serial.begin, so its log lines are printed here instead.
+static void otaLogBoot() {
+  if (!g_ota_pending_verify) return;
+  Serial.printf("OTA: pending verify on %s (try %u)\n", g_ota_boot_slot, g_ota_boot_tries);
+  if (g_ota_deadline_timer) Serial.printf("OTA: rollback deadline armed (%lu ms left)\n", (unsigned long)g_ota_boot_left_ms);
+}
+
 static void otaBootInit() {
   const esp_partition_t *run = esp_ota_get_running_partition();
   esp_ota_img_states_t st;
@@ -259,7 +276,8 @@ static void otaBootInit() {
     Preferences p;
     uint8_t tries = 0;
     if (p.begin("buddy_ota", false)) { tries = p.getUChar("tries", 0) + 1; p.putUChar("tries", tries); p.end(); }
-    Serial.printf("OTA: pending verify on %s (try %u)\n", run->label, tries);
+    strncpy(g_ota_boot_slot, run->label, sizeof(g_ota_boot_slot) - 1);
+    g_ota_boot_tries = tries;   // N6: logged later by otaLogBoot(), after Serial.begin
     if (otaBootShouldRollback(tries)) otaRollback("too many boot tries");
     esp_timer_create_args_t a = {};
     a.callback = otaDeadlineCb;
@@ -269,7 +287,7 @@ static void otaBootInit() {
       uint32_t now = millis();
       uint32_t left = now < OTA_DEADLINE_MS ? OTA_DEADLINE_MS - now : 1;   // 180 s counted from reset
       esp_timer_start_once(g_ota_deadline_timer, (uint64_t)left * 1000ULL);
-      Serial.printf("OTA: rollback deadline armed (%lu ms left)\n", (unsigned long)left);
+      g_ota_boot_left_ms = left;
     }
   }
   const esp_partition_t *bad = esp_ota_get_last_invalid_partition();
@@ -285,12 +303,16 @@ static void otaHealthTick(uint32_t now, bool srOk, bool wifiOk) {
   if (!g_ota_pending_verify) return;
   OtaHealth hs = {g_fs_ok ? 1 : 0, g_httpd ? 1 : 0, srOk ? 1 : 0, wifiOk ? 1 : 0, g_ota_loop_beats, now};
   if (!BUDDY_OTA_FORCE_UNHEALTHY && otaHealthOk(&hs)) {
+    // N1: clear the flag and stop the deadline BEFORE marking valid, so a deadline firing at the
+    // same moment can't see "pending" and roll back a healthy image.
+    g_ota_pending_verify = false;
+    if (g_ota_deadline_timer) esp_timer_stop(g_ota_deadline_timer);
     if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-      g_ota_pending_verify = false;
       Preferences p;
-      if (g_ota_deadline_timer) esp_timer_stop(g_ota_deadline_timer);
       if (p.begin("buddy_ota", false)) { p.putUChar("tries", 0); p.putBool("rolled", false); p.end(); }
       Serial.println("OTA: new image marked valid");
+    } else {
+      g_ota_pending_verify = true;   // retry next loop; the loop() fallback deadline still applies
     }
     return;
   }

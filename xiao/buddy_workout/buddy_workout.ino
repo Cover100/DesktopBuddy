@@ -637,6 +637,7 @@ void setup() {
   otaBootInit();   // Slice 7: arm the 180 s rollback deadline before anything (Wi-Fi, SR, LCD) can hang
   Serial.begin(115200);
   delay(300);
+  otaLogBoot();   // Slice 7 N6: deferred boot lines from otaBootInit()
   Serial.println("\nbuddy_workout starting (" BUDDY_FW_VERSION ")");
   pinMode(BUTTON, INPUT_PULLUP);
   g_react_queue = xQueueCreate(8, sizeof(BuddyReactEvent));
@@ -848,7 +849,7 @@ void loop() {
   if (fpsT0 == 0) fpsT0 = now;
 
   pollNetwork();
-  otaHealthTick(now, srOk, g_softap_active || WiFi.status() == WL_CONNECTED);
+  otaHealthTick(now, srOk, WiFi.status() == WL_CONNECTED);   // S1 (Hale PR #7): SoftAP setup mode is NOT Wi-Fi OK (ota.md §5.3: STA + IP)
   if (srOk) handleVoice(now);
   if (otaLcdTick(now)) { delay(20); return; }   // Slice 7: "Updating..." owns the LCD
   handleReactions(now);
