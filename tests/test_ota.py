@@ -569,3 +569,41 @@ def test_n2_spa_error_messages():
     src = (REPO_ROOT / "workout" / "web" / "src" / "ota.js").read_text()
     for k in ("bad_image", "short_body", "ota_begin", "recv", "pending"):
         assert re.search(r"[,{]" + k + r":'", src), k
+
+
+# ---------------- OTA follow-ups ----------------
+def test_followup1_no_serial_print_before_serial_begin_on_third_boot_rollback():
+    """The 3rd-boot rollback runs inside otaBootInit(), before Serial.begin. otaRollback() may only
+    print once otaLogBoot() (called after Serial.begin) has marked Serial ready."""
+    ota = (FW_DIR / "buddy_ota.h").read_text()
+    rb = _func_body(ota, "static void otaRollback(")
+    prints = [m.start() for m in re.finditer(r"Serial\.(print|write)", rb)]
+    assert prints, "rollback line removed entirely? keep it for the post-Serial paths"
+    guard = rb.find("if (g_ota_serial_ready)")
+    assert guard != -1 and all(guard < i for i in prints), "Serial print in otaRollback not guarded by g_ota_serial_ready"
+    assert re.search(r"static bool g_ota_serial_ready = false;", ota)
+    # the guard adds no delay/blocking before the rollback itself
+    assert "delay(" not in rb and "flush(" not in rb
+    # ready flag is set in otaLogBoot, which setup() calls only after Serial.begin
+    log = _func_body(ota, "static void otaLogBoot()")
+    assert "g_ota_serial_ready = true;" in log
+    setup = _func_body((FW_DIR / "buddy_workout.ino").read_text(), "void setup()")
+    assert setup.index("otaBootInit();") < setup.index("Serial.begin(") < setup.index("otaLogBoot();")
+    assert "otaRollback(" in _func_body(ota, "static void otaBootInit()")
+    assert "g_ota_serial_ready" not in _func_body(ota, "static void otaBootInit()")
+
+
+def test_followup2_rearm_deadline_when_inactive_after_failed_mark_valid():
+    """If the one-shot deadline fired between clearing the flag and a failed mark-valid, the failure
+    path must re-arm it (it is no longer active) so the restored pending flag still has a deadline."""
+    tick = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static void otaHealthTick(")
+    mark = tick.index("esp_ota_mark_app_valid_cancel_rollback()")
+    fail = tick[tick.index("} else {", mark):tick.index("return;", tick.index("} else {", mark))]
+    restore = fail.index("g_ota_pending_verify = true;")
+    active = fail.index("!esp_timer_is_active(g_ota_deadline_timer)")
+    rearm = fail.index("esp_timer_start_once(g_ota_deadline_timer")
+    assert restore < active < rearm
+    assert "g_ota_deadline_timer &&" in fail          # never touch a timer that was not created
+    assert "otaDeadlineRearmMs(now)" in fail
+    core = (FW_DIR / "buddy_ota_core.h").read_text()
+    assert "static inline uint32_t otaDeadlineRearmMs(" in core and "#define OTA_REARM_MIN_MS 1000u" in core

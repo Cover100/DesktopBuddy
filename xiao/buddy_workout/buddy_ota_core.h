@@ -187,3 +187,11 @@ static inline int otaHealthOk(const OtaHealth *h) {
 // Boot of a PENDING_VERIFY image: the NVS try counter is incremented first; more than 2 tries => roll back.
 static inline int otaBootShouldRollback(uint32_t triesAfterIncrement) { return triesAfterIncrement > 2u; }
 #define OTA_DEADLINE_MS 180000u
+// Follow-up 2: delay for re-arming the one-shot rollback deadline after it fired unused. Keeps the
+// 180 s counted from reset; never 0 (a 0 timeout is rejected), and at least 1 s so a deadline that
+// has already passed (or is about to) still fires promptly instead of instantly inside this call.
+#define OTA_REARM_MIN_MS 1000u
+static inline uint32_t otaDeadlineRearmMs(uint32_t nowMs) {
+  uint32_t left = nowMs < OTA_DEADLINE_MS ? OTA_DEADLINE_MS - nowMs : 0u;
+  return left < OTA_REARM_MIN_MS ? OTA_REARM_MIN_MS : left;
+}

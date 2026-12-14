@@ -148,6 +148,14 @@ int main(void) {
   h.uptimeMs = 19999; CHECK(!otaHealthOk(&h));
   CHECK(!otaBootShouldRollback(1) && !otaBootShouldRollback(2) && otaBootShouldRollback(3));
 
+  // follow-up 2: re-arm delay keeps the 180 s from reset, floored at 1 s (never 0)
+  CHECK(otaDeadlineRearmMs(0) == OTA_DEADLINE_MS);
+  CHECK(otaDeadlineRearmMs(20000) == 160000);
+  CHECK(otaDeadlineRearmMs(OTA_DEADLINE_MS - OTA_REARM_MIN_MS) == OTA_REARM_MIN_MS);
+  CHECK(otaDeadlineRearmMs(OTA_DEADLINE_MS - 1) == OTA_REARM_MIN_MS);
+  CHECK(otaDeadlineRearmMs(OTA_DEADLINE_MS) == OTA_REARM_MIN_MS);
+  CHECK(otaDeadlineRearmMs(OTA_DEADLINE_MS + 60000) == OTA_REARM_MIN_MS);
+
   if (fails) { printf("%d failure(s)\n", fails); return 1; }
   printf("ota core: all checks passed\n");
   return 0;
