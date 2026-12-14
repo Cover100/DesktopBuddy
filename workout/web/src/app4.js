@@ -2,7 +2,7 @@
 // ---------- render ----------
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
- const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,result:vResult}[S.screen];
+ const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,result:vResult}[S.screen];
  APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
@@ -22,6 +22,12 @@ fs(v){const w=S.wo,c=w.fsecs[v]||30;w.fsecs[v]=c===30?45:30;render()},
 gready(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||!st.timed)return;gStart(w);save();render()},
 gdone(v){const w=S.wo;if(!w||S.screen!=='flex'||w.gph!=='ready'||+v!==w.gi)return;const st=gSteps(w,w.blk)[w.gi];if(!st||st.timed)return;gAdvance(w.gi,false)},
 done:doneStep,
+// per-side pages
+srep(v){const w=S.wo;if(!sideActive()||w.sph==='sw')return;w.sv=clamp((w.sv==null?0:w.sv)+ +v,0,99);save();render()},
+swedit(){const w=S.wo;if(!sideActive())return;w.swEdit=1;render()},
+swgo(){advanceSwitch(false)},
+sw5(){const w=S.wo;if(!w||S.screen!=='switch')return;w.swEnd+=5000;w.swTot=(w.swTot||SWITCH_S)+5;const l=Math.ceil((w.swEnd-clk())/1000);if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next:switchNext()});save();render()},
+redit(){const w=S.wo;if(!w||S.screen!=='rest')return;w.rEdit=1;render()},
 pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.dataset.sd;if(r.duration_sec!=null)r.duration_sec=+v;
  else if(sd){w.rt=w.rt||{};if(sd==='l'){r.reps_l=+v;if(!w.rt[i])r.reps_r=+v}else{w.rt[i]=1;r.reps_r=+v}r.reps=Math.min(r.reps_l,r.reps_r)}   // reps = min(L,R) (Sage §B)
  else r.reps=+v;save();render()},
@@ -34,8 +40,8 @@ cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],n=clamp(+(w.wt[e]+ +v
 next:nextStep,
 hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
 quit(){S.modal='quit';render()},mkeep(){S.modal=null;render()},
-mend(){hudRestEnd();if(gRunning())api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
-mdiscard(){hudRestEnd();if(gRunning())api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
+mend(){sidePartial();hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
+mdiscard(){hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
@@ -122,7 +128,11 @@ APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
  if(S.screen==='rest'&&w&&w.si<w.steps.length-1){const l=Math.ceil((w.restEnd-n)/1000),r=$('#rest');if(r)r.firstChild.nodeValue=Math.max(0,l);if(l<=0&&!w.beeped){w.beeped=1;beep();advanceRest(true)}else if(l>0)w.beeped=0}   // 0 s: alert, then move on by itself
  if(S.hold&&S.screen==='active'){const l=(S.hold-n)/1000,h=$('#hold');if(h)h.textContent=mmss(Math.max(0,l));if(l<=0){beep();doneStep()}}
- if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
+ if(S.screen==='switch'&&w){const ms=w.swEnd-n,l=Math.ceil(ms/1000),e=$('#swn');if(e)e.firstChild.nodeValue=Math.max(0,l);
+  const rp=$('#ringp');if(rp){const C=2*Math.PI*78;rp.setAttribute('stroke-dashoffset',(C*(1-Math.max(0,Math.min(1,ms/((w.swTot||SWITCH_S)*1000))))).toFixed(1))}
+  const lv=$('#swlive');if(lv&&(l===10||l===5||l===0)&&w.swAnn!==l){w.swAnn=l;lv.textContent=l===0?'Go':l+' seconds'}
+  if(l<=0){beep();advanceSwitch(true)}}
+ if(gRunning()){const l=Math.ceil((w.gEnd-n)/1000),g=$('#grest');if(g)g.firstChild.nodeValue=Math.max(0,l);const gb=$('#gbar');if(gb){const gs=gSteps(w,w.blk)[w.gi];if(gs)gb.style.width=Math.max(0,Math.min(100,(1-(w.gEnd-n)/(gSecs(w,gs.id)*1000)))*100)+'%'}if(l<=0){beep();gAdvance(w.gi,true)}}   // 0 s: alert, then next step by itself
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------

@@ -691,8 +691,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
       // Hale S2 / option (b): the final set has no rest; its check goes straight to cool-down step 1 (no rest_start)
-      S.wo.si = S.wo.steps.length - 1; S.screen = 'active';
-      A.done(); await idle();
+      S.wo.si = S.wo.steps.length - 1; S.screen = 'active'; S.wo.sph = T.SIDE_ORDER[0];
+      var sideDone0 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone0(); await idle();
       if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'last-set-screen-' + S.screen + '-' + S.wo.blk;
       A.mdiscard(); await idle();
       // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
@@ -769,11 +769,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SLICE4_E2E_OK" in res.stdout
         ev = srv.buddy_events
-        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "set_done"]
+        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "rest_start", "rest_end", "set_done"]   # final per-side set: switch countdown (rest_start), Go now (rest_end), Left done
         if deload:
             expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
         assert [e["event"] for e in ev] == expected, ev
-        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start
+        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start after Left
+        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to LEFT"}   # switch step drives the LCD countdown
         assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
@@ -842,7 +843,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await shot('spa-week-preview-next-deload-360x800');
     await step('lr', "A.mkeep(); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; A.start(); A.fnext();" +
       "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; for (let i = 0; i < 40 && cx().ex !== 'db_bulgarian_split_squat'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
-      "A.done(); if (S.screen !== 'rest') return 'no-rest'; if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
+      "A.done(); if (S.screen !== 'switch') return 'no-switch'; A.swgo(); A.done(); if (S.screen !== 'rest') return 'no-rest'; if (!/Set 1 logged/.test($('.sheet').textContent)) return 'no-rl-summary'; $('[data-a=redit]').click(); if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
       "if ($('[data-a=lrtg]').getAttribute('aria-pressed') !== 'true') return 'chip-not-pressed';" +
       "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-sd=l][data-v=\"9\"]').click(); if (r().reps_l !== 9 || r().reps_r !== 9 || r().reps !== 9) return 'r-follow ' + JSON.stringify(r());" +
       "$('[data-sd=r][data-v=\"7\"]').click(); $('[data-sd=l][data-v=\"10\"]').click(); if (r().reps_l !== 10 || r().reps_r !== 7 || r().reps !== 7) return 'r-independent ' + JSON.stringify(r());" +
@@ -851,7 +852,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('lr-collapse', "const st = S.wo.steps[S.wo.si], r = () => S.wo.log[st.e][st.s]; $('[data-a=lrtg]').click(); if ($$('.lrr').length || 'reps_l' in r() || r().reps !== 7) return 'collapse ' + JSON.stringify(r());" +
       "const d = JSON.parse(localStorage.getItem('bd_draft')); if (d.wo.lr.db_bulgarian_split_squat !== false) return 'lr-not-in-draft';" +
       "$('[data-a=lrtg]').click(); if ($$('.lrr').length !== 2 || r().reps_l !== 7 || r().reps_r !== 7) return 'expand ' + JSON.stringify(r()); return 'ok';");
-    await step('no-ladder', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && cx().ex !== 'deadbug_hold'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
+    await step('no-ladder', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && cx().ex !== 'deadbug_hold'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); }" +
       "if (cx().ex !== 'deadbug_hold' || S.wo.exs.some(e => e.lad)) return 'tue-ladder ' + JSON.stringify(S.wo.exs.map(e => e.ex));" +
       "A.done(); if ($('.seg.cl')) return 'clean-toggle-left'; return over() ? 'overflow' : 'ok';");
     await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
@@ -1149,8 +1150,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.wo.steps[2].e !== 1 || S.wo.log[0][1].reps !== 8) return 'next-exercise-or-reps ' + JSON.stringify(S.wo.log[0]);
       if (vib !== 2) return 'alert-vib-' + vib;
 
-      // 3. L/R entry saved exactly as NEXT SET would: L=9, R=7 picked on the rest screen
-      A.done(); await idle();
+      // 3. Per-side set: Right page, switch, Left page, then rest; L=9, R=7 edited through the summary's Edit
+      sideDone1 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone1(); await idle();
+      if (S.screen !== 'rest') return 'no-rest-after-left';
+      if (!/Set 1 logged/.test(document.body.innerText)) return 'no-rl-summary';
+      document.querySelector('[data-a=redit]').click();
       if (document.querySelectorAll('.lrr').length !== 2) return 'no-lr-rows';
       document.querySelector('[data-sd=l][data-v="9"]').click();
       document.querySelector('[data-sd=r][data-v="7"]').click();
@@ -1160,8 +1164,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (lr.reps_l !== 9 || lr.reps_r !== 7) return 'lr-not-saved-' + JSON.stringify(lr);
 
       // 4. Final set of the final exercise (option b): no rest at all; the check goes straight to cool-down step 1,
-      //    and the L/R reps picked... (no picker exists on the final set, so the defaults are logged)
-      A.done(); await idle();
+      //    Right, switch, Left; the side steppers' values are logged
+      sideDone2 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone2(); await idle();
       if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-to-cooldown: got ' + S.screen + '/' + S.wo.blk;
       const fin = S.wo.log[1][1];
       if (fin.reps_l == null || fin.reps_r == null) return 'final-lr-not-saved-' + JSON.stringify(fin);
@@ -1180,7 +1184,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       A.next(); await idle();
       if ((e = at(2, 'active', 'tick-then-tap'))) return e;
       // SKIP REST with time left, then the old deadline passing: one advance only
-      A.done(); await idle();
+      sideDone3 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone3(); await idle();
       const oldEnd = S.wo.restEnd;
       A.next(); await idle();
       if ((e = at(3, 'active', 'skip'))) return e;
@@ -1203,8 +1207,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         # (the firmware shows GO! itself); rest_end appears only for the manual NEXT SET at 0 s and the SKIP REST tap, and
         # the late tap after an auto-advance and the tick after a SKIP send nothing.
         ev = [e["event"] for e in srv.buddy_events if e["event"] not in ("pr", "set_done")]
-        assert ev == ["workout_start", "rest_start", "rest_start", "rest_start",
-                      "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end"], ev
+        # per-side sets add the switch countdown (rest_start 10 s) and, when the test taps Go now, its rest_end
+        assert ev == ["workout_start", "rest_start", "rest_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end",
+                      "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end", "rest_start", "rest_end"], ev
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1320,7 +1325,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
 
       // 4. Work through the sets; the final set's check goes straight to cool-down step 1 (option b)
-      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
       if ((e = where('flex', 'cooldown', 0, 'ready', 'final-to-cooldown'))) return e;
       if (skips()) return 'skip-control-on-cooldown';
       if (!txt().includes('Dead hang')) return 'cd-first-' + txt().slice(0, 80);
@@ -1330,13 +1335,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       // 5. Per-side stretch follows SIDE_ORDER (Left then Right at this stage)
       const sides = () => T.gSteps(S.wo, 'cooldown').filter(s => s.id === 'cd_hip_flexor').map(s => s.side).join('');
       if (sides() !== T.SIDE_ORDER.join('')) return 'side-order-' + sides();
-      if (!txt().includes('Left')) return 'cd-side-label-' + txt().slice(0, 120);
-      q('[data-a=gready]').click(); toEnd(); await idle();     // first side ends -> second side starts by itself
+      if (!txt().includes('Right')) return 'cd-side-label-' + txt().slice(0, 120);
+      q('[data-a=gready]').click(); toEnd(); await idle();     // first side ends -> switch step
+      if (S.screen !== 'switch') return 'cd-switch-step: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();              // switch ends -> second side starts by itself
       if ((e = where('flex', 'cooldown', 2, 'run', 'cd-second-side-auto'))) return e;
-      if (!txt().includes('Right')) return 'cd-second-side-label';
+      if (!txt().includes('Left')) return 'cd-second-side-label';
       toEnd(); await idle();
       if ((e = where('flex', 'cooldown', 3, 'ready', 'cd-after-sides'))) return e;
-      for (let n = 0; n < 12 && S.screen === 'flex'; n++) { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else toEnd(); await idle(); }
+      for (let n = 0; n < 24 && (S.screen === 'flex' || S.screen === 'switch'); n++) { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); b.click(); } else if (S.screen === 'switch') { clock = S.wo.swEnd; T.tick(); } else toEnd(); await idle(); }
       // 6. After the last cool-down item: the normal finish (result screen)
       if (S.screen !== 'result') return 'cd-to-finish: ' + g();
       const ln = T.sessionLine();
@@ -1351,6 +1358,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (sides() !== flip.join('')) return 'side-order-flip-' + sides();
       if (!txt().includes(flip[0] === 'R' ? 'Right' : 'Left')) return 'flip-first-side-label';
       q('[data-a=gready]').click(); toEnd(); await idle();
+      if (S.screen !== 'switch') return 'flip-switch-step: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();
       if ((e = where('flex', 'cooldown', 2, 'run', 'flip-second-side'))) return e;
       if (!txt().includes(flip[1] === 'R' ? 'Right' : 'Left')) return 'flip-second-side-label';
       T.SIDE_ORDER.splice(0, 2, ...flip.slice().reverse());
@@ -1379,7 +1388,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       T.DB.plan = plan;
       S.day = 'mon'; A.start(); await idle();
       if (S.screen !== 'active' || S.wo.si !== 0) return 'empty-warmup: ' + S.screen + '/' + S.wo.si;
-      S.wo.si = S.wo.steps.length - 1; A.done(); await idle();
+      S.wo.si = S.wo.steps.length - 1; S.wo.sph = T.SIDE_ORDER[0]; sideDone4 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone4(); await idle();
       if (S.screen !== 'result') return 'empty-cooldown: ' + S.screen + '/' + S.wo.blk;
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
       return 'ok';
@@ -1532,6 +1541,214 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert "MILESTONES_GONE_OK" in res.stdout
         plan = json.loads(store.read_file(store.plan_path)[0])
         assert "milestones" in plan   # the restored plan kept the block; the app just ignores it
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_side_pages_e2e(built_spa: Path, tmp_path: Path):
+    """Side pages: Right page, 10 s switch (Go now / +5 s), Left page pre-filled from Right, one shared weight, rest only
+    after Left with the R/L summary, per-side stretches (one Ready, Right then Left by itself), SIDE_ORDER default R,L and
+    flip, old per-side logs still render."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10
+    store = BuddyStore(tmp_path / "data")
+    for n, st in enumerate([[{"reps": 9, "reps_l": 10, "reps_r": 9, "weight_kg": 20, "completed": True}], [{"reps": 10, "weight_kg": 20, "completed": True}]]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 2}-upper_a", "date": f"2026-12-0{n + 2}", "day": "mon", "session": "upper_a", "duration_min": 30,
+            "warmup": {"status": "done", "items": []}, "cooldown": {"status": "done", "items": []},
+            "ex": [{"ex": "db_row_1arm", "sets": st}]}).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const txt = () => document.body.innerText;
+let clock = 1797386400000; T.now = () => clock;
+let vib = 0; navigator.vibrate = () => { vib++; return true; };
+const g = () => S.screen + '/' + (S.wo ? S.wo.sph + '/' + S.wo.si : '-');
+const toRow = () => { S.day = 'mon'; A.start(); A.fnext(); const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e].ex; for (let i = 0; i < 40 && cx() !== 'db_row_1arm'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); } return cx() === 'db_row_1arm'; };
+let e;
+if (T.SIDE_ORDER.join('') !== 'RL') return 'default-order-not-RL-' + T.SIDE_ORDER.join('');
+
+// 1. RIGHT SIDE page first
+if (!toRow()) return 'no-row';
+const st0 = S.wo.steps[S.wo.si], rec = () => S.wo.log[st0.e][st0.s];
+if (S.screen !== 'active' || !/Set 1 of 3 · Right/.test(txt())) return 'right-header ' + g() + ' ' + txt().slice(0, 80);
+if (!q('.sb.r') || !/RIGHT SIDE/.test(q('.sb.r').textContent) || q('.sb.r').getBoundingClientRect().height < 55) return 'right-banner';
+if (!q('.stage.r') || q('.stage.r svg.mir')) return 'right-stage';
+if (/Each side/.test(txt())) return 'old-each-side-badge';
+if (!q('[data-a=wt]')) return 'right-weight-pills-missing';
+if (q('.wro')) return 'right-has-readonly-weight';
+if (q('#sv').textContent !== '10') return 'right-stepper-start-' + q('#sv').textContent;
+
+// 2. one shared weight: set on Right; Left shows it read-only
+q('[data-a=wt][data-v="15"]').click();
+q('[data-a=srep][data-v="-1"]').click(); q('[data-a=srep][data-v="-1"]').click();
+if (q('#sv').textContent !== '8') return 'stepper-minus-' + q('#sv').textContent;
+q('[data-a=done]').click(); await idle();
+// 3. 10 s switch with Go now and +5 s, no rest yet
+if (S.screen !== 'switch') return 'no-switch ' + g();
+if (rec()) return 'set-recorded-before-left';
+if (!/Switch to LEFT/.test(txt()) || !q('[data-a=swgo]') || !q('[data-a=sw5]')) return 'switch-controls';
+if (q('#swn').textContent !== '10') return 'switch-not-10s-' + q('#swn').textContent;
+if (/SECONDS REST|SKIP REST/.test(txt())) return 'rest-during-switch';
+q('[data-a=sw5]').click();
+if (q('#swn').textContent !== '15') return 'plus5-' + q('#swn').textContent;
+clock = S.wo.swEnd - 1000; T.tick();
+if (S.screen !== 'switch') return 'switch-advanced-early ' + g();
+const v0 = vib;
+q('[data-a=swgo]').click(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'go-now-no-left ' + g();
+A.swgo(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L') return 'stale-go-now-moved ' + g();
+// 4. LEFT SIDE page: pre-filled from Right, weight read-only
+if (!/Set 1 of 3 · Left/.test(txt()) || !q('.sb.l') || !/LEFT SIDE/.test(q('.sb.l').textContent)) return 'left-banner';
+if (!q('.stage.l svg.mir')) return 'left-stage-not-mirrored';
+if (q('#sv').textContent !== '8' || !/Matched to right: 8/.test(txt())) return 'left-not-prefilled-' + q('#sv').textContent;
+if (q('[data-a=wt]') || !q('.wro') || !/15 kg · same as right/.test(q('.wro').textContent)) return 'left-weight-not-shared';
+q('[data-a=srep][data-v="1"]').click();
+q('[data-a=done]').click(); await idle();
+// 5. rest only after Left, with the R/L summary and no post-set picker
+if (S.screen !== 'rest') return 'no-rest-after-left ' + g();
+const r1 = rec();
+if (!r1 || r1.reps_r !== 8 || r1.reps_l !== 9 || r1.reps !== 8 || r1.weight_kg !== 15 || r1.completed !== true) return 'log-' + JSON.stringify(r1);
+const sh = q('.sheet').textContent;
+if (!/Set 1 logged/.test(sh) || !/R 8/.test(sh) || !/L 9/.test(sh)) return 'summary-' + sh.slice(0, 120);
+if (q('.picker') || qa('.lrr').length) return 'picker-still-shown';
+if (q('[data-a=wt]')) return 'rest-weight-pills-still-shown';
+if (!/Right first/.test(txt()) || !/Set 2 of 3/.test(txt())) return 'next-line-' + txt().slice(0, 200);
+q('[data-a=redit]').click();
+if (qa('.lrr').length !== 2) return 'edit-not-lr-picker';
+// 6. rest ends by itself -> set 2 starts on Right; the weight carries over
+clock = S.wo.restEnd; T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'R' || !/Set 2 of 3 · Right/.test(txt())) return 'set2-right-page ' + g();
+if (q('[data-a=wt][aria-pressed=true]').dataset.v !== '15') return 'weight-not-carried';
+// 7. switch at 0: auto to Left, one advance only (Go now tapped after the tick does nothing more)
+q('[data-a=done]').click(); await idle();
+clock = S.wo.swEnd; T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'auto-switch ' + g();
+if (vib <= v0) return 'switch-no-alert';
+A.swgo(); T.tick(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L' || S.wo.si !== 10) return 'double-advance ' + g();
+if (S.screen === 'active' && !/Matched to right: 10/.test(txt())) return 'set2-left-prefill';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'rest') return 'set2-no-rest';
+// 8. Go now tapped at the same tick as the countdown hits 0: still one advance
+clock = S.wo.restEnd; A.next(); T.tick(); await idle();
+q('[data-a=done]').click(); await idle();
+clock = S.wo.swEnd; A.swgo(); T.tick(); T.tick(); await idle();
+if (S.screen !== 'active' || S.wo.sph !== 'L') return 'go-now-at-0 ' + g();
+// 9. Final set: Left done goes straight to cool-down, no rest
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-not-cooldown ' + g();
+A.mdiscard(); await idle();
+
+// 10. Quitting at the switch keeps Right as a partial set (no schema change)
+if (!toRow()) return 'no-row-2';
+q('[data-a=done]').click(); await idle();
+if (S.screen !== 'switch') return 'quit-no-switch';
+A.mend();
+{ const ln = T.sessionLine(), row = ln.ex.find(x => x.ex === 'db_row_1arm'); if (!row || row.sets.length !== 1 || row.sets[0].reps_r !== 10 || row.sets[0].reps_l != null || row.sets[0].completed !== false) return 'partial-' + JSON.stringify(row); }
+A.mdiscard(); await idle();
+
+// 11. Flipping SIDE_ORDER to L,R reverses the pages (single source of truth)
+T.SIDE_ORDER.splice(0, 2, 'L', 'R');
+if (!toRow()) return 'no-row-3';
+if (!/Set 1 of 3 · Left/.test(txt()) || !q('.sb.l')) return 'flip-first-not-left';
+q('[data-a=done]').click(); await idle();
+if (!/Switch to RIGHT/.test(txt())) return 'flip-switch-label';
+A.swgo(); if (!/Set 1 of 3 · Right/.test(txt()) || !q('.sb.r')) return 'flip-second-not-right';
+T.SIDE_ORDER.splice(0, 2, 'R', 'L'); A.mdiscard(); await idle();
+
+// 12. Per-side stretch: one Ready tap, Right then Left by itself, switch step between, no skip
+S.day = 'mon'; A.start(); A.fnext();
+S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
+q('[data-a=gready]').click();
+if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
+if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
+clock = S.wo.gEnd; T.tick(); await idle();
+if (S.screen !== 'switch' || !/Switch to LEFT/.test(txt()) || !/starts by itself/.test(txt())) return 'stretch-switch ' + g();
+q('[data-a=sw5]').click(); if (q('#swn').textContent !== '15') return 'stretch-plus5';
+q('[data-a=swgo]').click(); await idle();
+if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || !q('.sb.l') || qa('[data-a=gready]').length) return 'stretch-left-not-auto ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
+if (!/Cool-down 2 of 5 · Left/.test(txt())) return 'stretch-left-header';
+A.swgo(); A.swgo(); T.tick(); if (S.wo.gi !== 2 || S.wo.gph !== 'run') return 'stretch-stale-go-now-advanced ' + S.wo.gi + '/' + S.wo.gph;
+clock = S.wo.gEnd; T.tick(); await idle();
+if (S.screen !== 'flex' || S.wo.gi !== 3 || S.wo.gph !== 'ready' || !S.wo.cooldown.cd_hip_flexor) return 'stretch-after-left ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
+A.mdiscard(); await idle();
+
+// 13. Old per-side logs (and legacy single-number ones) still render in History and Reports
+A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
+['session:20261202-upper_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
+if (!/L 10 · R 9/.test(txt())) return 'history-old-lr-missing ' + txt().slice(0, 200);
+if (T.volume({ ex: [{ ex: 'db_row_1arm', sets: [{ reps: 9, reps_l: 10, reps_r: 9, weight_kg: 20 }, { reps: 10, weight_kg: 20 }] }] }) !== 380 + 400) return 'old-volume';
+A.rpv('overview'); await idle(); if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'reports-overflow';
+return 'ok';
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
+    if (flow !== 'ok') throw new Error('Side pages failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('SIDE_PAGES_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "SIDE_PAGES_OK" in res.stdout
+        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to LEFT"; Go now sends rest_end
+        sw = [e for e in srv.buddy_events if e.get("next") == "Switch to LEFT"]
+        assert sw and sw[0]["event"] == "rest_start" and sw[0]["s"] == 10, srv.buddy_events
+        assert any(e["s"] == 15 for e in sw), sw
+        assert any(e.get("next") == "Switch to RIGHT" for e in srv.buddy_events)
     finally:
         srv.shutdown()
         srv.server_close()

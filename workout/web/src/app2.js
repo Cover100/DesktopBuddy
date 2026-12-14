@@ -26,7 +26,7 @@ function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.
 function topBar(){const{w,st,pe}=cur(),n=w.steps.length,d=S.screen==='rest'?w.si+1:w.si,pct=Math.round(d/n*100);
  return '<div class="top"><span class="setc" aria-label="Set">'+(st.s+1)+'/'+pe.sets+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b><span class="tile" style="left:max('+pct+'%,84px)">'+ic(CAT[pe.ex][4],16,'ic')+'</span></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
 const wpills=(sel,ix)=>'<div class="wts" role="group" aria-label="Weight in kg">'+[5,10,15,20,25].map(v=>'<button data-a="wt" data-v="'+v+'" data-i="'+ix+'" aria-pressed="'+(sel===v)+'">'+v+'</button>').join('')+'<button data-a="cust" data-i="'+ix+'" aria-label="Custom weight" aria-pressed="'+([5,10,15,20,25].indexOf(sel)<0)+'">…</button></div>'+((S.wo.cust[ix]||[5,10,15,20,25].indexOf(sel)<0)?'<div class="cust"><button data-a="cw" data-v="-0.5" data-i="'+ix+'" aria-label="Minus 0.5 kg">'+ic('i-minus',24)+'</button><span>'+fk(sel)+' kg</span><button data-a="cw" data-v="0.5" data-i="'+ix+'" aria-label="Plus 0.5 kg">'+ic('i-plus',24)+'</button></div>':'');
-function vActive(){const{w,st,pe,ex}=cur(),c=CAT[ex],t=c[1],tg=target(pe,st.s),bp=bump(pe),wk=w.wt[st.e],pb=best(ex);
+function vActive(){if(sideActive())return vSide();const{w,st,pe,ex}=cur(),c=CAT[ex],t=c[1],tg=target(pe,st.s),bp=bump(pe),wk=w.wt[st.e],pb=best(ex);
  let ss='';if(pe.ss){const o=w.exs.filter(e=>e.ss===pe.ss);ss='<div class="ss"><span class="pill" style="background:#fff">'+ic('i-bolt',14)+'Superset '+(pe.ex===o[0].ex?'A':'B')+' ⇄ '+(pe.ex===o[0].ex?'B':'A')+'</span></div>'}
  const big=t==='rw'?'<span>'+fk(wk)+'</span><small>kg</small><span style="font-size:36px;color:#9CA3AF">×</span><span>'+tg+'</span>':t==='hold'?'<span id="hold">'+(S.hold?mmss(Math.max(0,(S.hold-clk())/1000)):tg)+'</span><small>s</small>':'<span>'+tg+'</span><small>x</small>';
  const rg=pe.reps[0]===pe.reps[1]?pe.reps[0]:pe.reps[0]+'–'+pe.reps[1];
@@ -49,15 +49,16 @@ const lrRows=i=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],r=w.log[st.e][st.s],[
 const setTxt=(t,s)=>(t==='hold'?s.duration_sec+'s':lrTxt(s)||s.reps+'x')+(s.clean===false?' <i class="mut">form broke</i>':'');
 function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si+1],npe=nx&&w.exs[nx.e],nex=npe&&npe.ex,pend=w.pend;
  let nxt;if(fin)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+PL().blocks.cooldown.length+' stretches · 5–10 min</div></div></div>';
- else nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin:8px 0 14px">'+tile(CAT[nex][4],72)+'<div class="sp"><h1 style="margin:0;font-size:26px">'+CAT[nex][0]+'</h1><div class="mut">'+(nx.e===st.e?'Set '+(nx.s+1)+' of '+npe.sets:'Set 1 of '+npe.sets)+' · '+(npe.reps[0]===npe.reps[1]?npe.reps[0]:npe.reps.join('–'))+(CAT[nex][1]==='hold'?' s':' reps')+'</div></div></div><div class="row" style="gap:20px;font-weight:700"><span>'+ic('i-star',20)+' '+pbTxt(nex)+'</span><span class="mut">'+ic('i-redo',18)+' '+lastTxt(nex)+'</span></div>';
- const prompt=pend.length>1?'How many did you do?':'How '+(CAT[pe.ex][1]==='hold'?'long did you hold the ':'many ')+CAT[pe.ex][0]+(CAT[pe.ex][1]==='hold'?'':' did you do')+'?';
- return '<div class="full">'+topBar()+'<div class="nx">'+nxt+'</div><div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
+ else nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin:8px 0 14px">'+tile(CAT[nex][4],72)+'<div class="sp"><h1 style="margin:0;font-size:26px">'+CAT[nex][0]+'</h1><div class="mut">'+(nx.e===st.e?'Set '+(nx.s+1)+' of '+npe.sets:'Set 1 of '+npe.sets)+' · '+(sideMode(w,npe)?'<b style="color:'+(SIDE_ORDER[0]==='R'?'#0B6E9E':'#92610A')+'">'+SIDE_NAME[SIDE_ORDER[0]]+'</b> first · ':'')+(npe.reps[0]===npe.reps[1]?npe.reps[0]:npe.reps.join('–'))+(CAT[nex][1]==='hold'?' s':' reps')+'</div></div></div><div class="row" style="gap:20px;font-weight:700"><span>'+ic('i-star',20)+' '+pbTxt(nex)+'</span><span class="mut">'+ic('i-redo',18)+' '+lastTxt(nex)+'</span></div>';
+ const prompt=pend.length&&pend.every(i=>sideMode(w,w.exs[w.steps[i].e]))&&!w.rEdit?'':pend.length>1?'How many did you do?':'How '+(CAT[pe.ex][1]==='hold'?'long did you hold the ':'many ')+CAT[pe.ex][0]+(CAT[pe.ex][1]==='hold'?'':' did you do')+'?';
+ const sideRest=pend.some(i=>sideMode(w,w.exs[w.steps[i].e]));const rdots={R:'done',L:'done'};
+ return '<div class="full">'+(sideRest?sideTop('Set '+(st.s+1)+' of '+pe.sets+' · Rest',rdots,Math.round((w.si+1)/w.steps.length*100)):topBar())+'<div class="nx">'+nxt+'</div><div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
  (fin?'<div class="cd" style="font-size:44px;margin:6px 0 14px">Last set done<small>NICE WORK</small></div><button class="skip go" data-a="next">COOL-DOWN</button>':
  '<div class="cd" id="rest" style="margin-top:0">'+Math.max(0,Math.ceil((w.restEnd-clk())/1000))+'<small>SECONDS REST</small></div><button class="skip'+(w.restEnd<=clk()?' go':'')+'" id="skip" data-a="next">'+(w.restEnd<=clk()?'NEXT SET':'SKIP REST')+'</button>')+
- '<div class="pr">'+esc(prompt)+'</div>'+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(CAT[e2.ex][1]==='rw'?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
+ (prompt?'<div class="pr">'+esc(prompt)+'</div>':'')+pend.map(i=>{const s2=w.steps[i],e2=w.exs[s2.e];return (pend.length>1?'<div class="lbl">'+CAT[e2.ex][0]+' · set '+(s2.s+1)+'</div>':'')+(sideMode(w,e2)&&!w.rEdit?sideSummary(i):isLR(e2.ex)&&CAT[e2.ex][1]!=='hold'?lrRows(i):picker(i))+(CAT[e2.ex][1]==='rw'&&!(sideMode(w,e2)&&!w.rEdit)?wpills(w.log[s2.e][s2.s].weight_kg,s2.e+'.'+s2.s):'')}).join('')+'</div></div>'}
 // ---------- guided warm-up / cool-down (hardware item 3) ----------
 // One ordered list of steps per block; a per-side timed item becomes one step per side, in SIDE_ORDER.
-const SIDE_ORDER=['L','R'];   // the ONLY place the side order is defined (Left then Right)
+const SIDE_ORDER=['R','L'];   // the ONLY place the side order is defined (Right then Left)
 const SIDE_NAME={L:'Left',R:'Right'};
 function gSteps(w,b){const out=[];blockItems(w,b).forEach(id=>{const f=FX[id];if(f[2]&&f[4])SIDE_ORDER.forEach(side=>out.push({id,side,timed:1}));else out.push({id,side:null,timed:!!f[2]})});return out}
 const gAlt=(w,id)=>{const al=ALT[id];return al&&w.alt[id]};
@@ -67,7 +68,7 @@ const gSecs=(w,id)=>w.fsecs[id]||FX[id][2];
 function gTop(w,b,k,n){const pct=Math.round(k/n*100);
  return '<div class="top"><span class="setc" aria-label="Item">'+(k+1)+'/'+n+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
 // Running countdown: the rest screen's layout (Next: … + big countdown), without any skip button
-function vGuideRun(w,b,steps){const nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
+function vGuideRun(w,b,steps){if(steps[w.gi]&&steps[w.gi].side)return vGuideSideRun(w,b,steps);const nx=steps[w.gi+1],last=b==='warmup'?'First set':'Finish';
  const nm=nx?gName(w,nx):last,svg=nx?gSvg(w,nx):(b==='warmup'?CAT[w.exs[0].ex][4]:'');
  return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="nx"><div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+(svg?tile(svg,72):'')+'<div class="sp"><h1 style="margin:0">'+esc(nm)+'</h1><div class="mut">'+(b==='warmup'?'Warm-up':'Cool-down')+'</div></div></div></div>'+
  '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
@@ -77,7 +78,9 @@ function vGuideRun(w,b,steps){const nx=steps[w.gi+1],last=b==='warmup'?'First se
 function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
  if(!steps.length)return '<div class="full"></div>';
  if(w.gph==='run')return vGuideRun(w,b,steps);
- const st=steps[w.gi]||steps[0],f=FX[st.id],al=ALT[st.id],k=w.gi+'';
+ const st=steps[w.gi]||steps[0];
+ if(st.side)return vGuideSide(w,b,steps);
+ const f=FX[st.id],al=ALT[st.id],k=w.gi+'';
  const chips=(al?'<button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!gAlt(w,st.id)+'">Dead hang</button><button class="chip" data-a="alt" data-v="'+st.id+'" aria-pressed="'+!!gAlt(w,st.id)+'">Lat / chest</button>':'')+
   (st.timed&&f[1].indexOf('30–45')>=0?'<button class="chip" data-a="fs" data-v="'+st.id+'" aria-label="Hold length">'+gSecs(w,st.id)+' s</button>':'');
  const big=st.timed?'<span>'+gSecs(w,st.id)+'</span><small>s</small>':'<span style="font-size:40px">'+esc(f[1])+'</span>';
@@ -95,3 +98,61 @@ function vResult(){const w=S.wo,ln=sessionLine(),done=ln.ex.reduce((a,e)=>a+e.se
  '<div class="sec">'+resRows()+'</div><div class="sec"><div class="cap" style="margin-bottom:8px">Effort (RPE 1–5)</div>'+rt('rpe',w.rpe)+'<div class="cap" style="margin:14px 0 8px">Energy (1–5)</div>'+rt('energy',w.energy)+'</div>'+
  '<div class="sec row" style="flex-wrap:wrap"><span class="pill">Warm-up: '+ln.warmup.status+'</span><span class="pill">Cool-down: '+ln.cooldown.status+'</span></div><details class="sec"><summary class="mut sm" style="min-height:44px;display:flex;align-items:center">Log line (JSON)</summary><pre>'+esc(JSON.stringify(ln))+'</pre></details></div>'+
  '<div class="cta"><button class="btn" data-a="finish">Save &amp; Close</button></div></div>'}
+
+// ---------- per-side pages (side-pages/rationale.md) ----------
+const sdL=sd=>sd.toLowerCase();
+// Header "Set N of M · Right|Left|Switch|Rest" + R/L dots + slim progress bar
+function sideTop(title,dots,pct){const ck=ic('i-check',16);
+ const dot=(sd)=>'<span class="sd '+sdL(sd)+' '+dots[sd]+'">'+(dots[sd]==='done'?ck:sd)+'</span>';
+ return '<div class="top top2"><span class="hd1">'+title+'</span><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'+
+ '<div class="sub" aria-label="Side progress">'+dot('R')+dot('L')+'<div class="sbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div><span class="spc">'+pct+'%</span></div>'}
+const sideBanner=sd=>sd==='R'?'<div class="sb r" role="status" aria-label="Right side"><span>RIGHT SIDE</span><i aria-hidden="true">R</i></div>':'<div class="sb l" role="status" aria-label="Left side"><i aria-hidden="true">L</i><span>LEFT SIDE</span></div>';
+const sideStage=(svg,sd)=>'<div class="stage '+sdL(sd)+'"><svg class="ic'+(sd==='L'?' mir':'')+'" style="width:auto;height:min(30dvh,230px);aspect-ratio:1"><use href="#'+svg+'"/></svg></div>';
+const dotsFor=(sd,sw)=>{const d={R:'todo',L:'todo'};if(sw){d[SIDE_ORDER[0]]='done';d[SIDE_ORDER[1]]='cur'}else{if(sd===SIDE_ORDER[1])d[SIDE_ORDER[0]]='done';d[sd]='cur'}return d};
+function vSide(){const{w,st,pe,ex}=cur(),c=CAT[ex],sd=sideCur(w),first=sd===SIDE_ORDER[0],tg=target(pe,st.s),wk=w.wt[st.e],pb=best(ex);
+ const n=w.steps.length,pct=Math.round(w.si/n*100),v=w.sv==null?tg:w.sv;
+ const stepper='<div class="stp"><button data-a="srep" data-v="-1" aria-label="Fewer reps">'+ic('i-minus',26)+'</button><div class="tgt"><span id="sv">'+v+'</span><small>x</small></div><button data-a="srep" data-v="1" aria-label="More reps">'+ic('i-plus',26)+'</button></div>';
+ const cap=first?'Target '+tg+' reps · this side only':'Matched to '+SIDE_NAME[SIDE_ORDER[0]].toLowerCase()+': '+w.s1;
+ const wt=!first&&!w.swEdit?'<button class="wro" data-a="swedit" aria-label="Weight '+fk(wk)+' kilograms, same as '+SIDE_NAME[SIDE_ORDER[0]].toLowerCase()+'. Tap to edit"><span>'+fk(wk)+' kg · same as '+SIDE_NAME[SIDE_ORDER[0]].toLowerCase()+'</span><u>Edit</u></button>':(c[1]==='rw'?wpills(wk,st.e):'');
+ return '<div class="full">'+sideTop('Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[sd],dotsFor(sd,false),pct)+sideStage(c[4],sd)+
+ '<div class="sheet"><h2>'+exLabel(pe)+'</h2>'+sideBanner(sd)+stepper+'<div class="cap2">'+cap+'</div>'+
+ '<div class="meta">'+(pb?'<span class="pb">'+ic('i-star',18)+' '+pbTxt(ex)+'</span>':'')+'<span>'+ic('i-redo',16)+' '+lastTxt(ex)+'</span>'+(c[2]==='hand'?'<span>per hand</span>':'')+'</div>'+wt+
+ '<button class="btn" data-a="done" aria-label="Complete '+SIDE_NAME[sd].toLowerCase()+' side">'+ic('i-check',34)+'</button></div></div>'}
+const ringSvg=(rem,tot)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/tot));
+ return '<div class="ring"><svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="'+r+'" fill="none" stroke="#2C2C2E" stroke-width="10"/><circle id="ringp" cx="88" cy="88" r="'+r+'" fill="none" stroke="#F5B43C" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(1)+'"/></svg><div><span id="swn">'+Math.max(0,Math.ceil(rem))+'</span><small>SECONDS</small></div></div>'};
+const swLive='<div class="sr" id="swlive" aria-live="polite"></div>';
+// Switch step: working sets (between the sides) and guided per-side stretches (w.gsw)
+function vSwitch(){const w=S.wo,rem=(w.swEnd-clk())/1000;
+ let title,tl,name,sub,pill,extra='',dots,pct;
+ if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi],nx=steps[w.gi+1],b=w.blk,items=blockItems(w,b),k=items.indexOf(st.id);
+  const ns=nx.side;title=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · Switch';
+  tl=tile(gSvg(w,nx),72);name=esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]);sub=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · '+SIDE_NAME[ns]+' · '+gSecs(w,st.id)+' s';
+  pill=SIDE_NAME[st.side]+' done · '+gSecs(w,st.id)+' s';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+' starts by itself — no Ready tap</div>';
+  dots={R:'todo',L:'todo'};dots[st.side]='done';dots[ns]='cur';pct=Math.round(w.gi/steps.length*100);
+  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,tl,name,sub,pill,extra,rem,w)+'</div>'}
+ const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e];
+ title='Set '+(st.s+1)+' of '+pe.sets+' · Switch';tl=tile(CAT[ex][4],72);name=exLabel(pe);
+ sub='Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[ns]+' · '+w.s1+' reps';
+ pill=SIDE_NAME[SIDE_ORDER[0]]+' logged · '+w.s1+(CAT[ex][1]==='rw'?' × '+fk(wk)+' kg':'');
+ dots=dotsFor(null,true);pct=Math.round(w.si/w.steps.length*100);
+ return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
+function switchBody(ns,tl,name,sub,pill,extra,rem,w){
+ return '<div class="nx"><div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1><div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div><div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>'+extra+'</div>'+
+ '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+ringSvg(rem,w.swTot||SWITCH_S)+swLive+
+ '<div class="row2"><button class="btn" data-a="swgo">Go now</button><button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button></div></div>'}
+const sideSummary=i=>{const w=S.wo,st=w.steps[i],r=w.log[st.e][st.s];return '<div class="pr">Set '+(st.s+1)+' logged'+(r.weight_kg?' · '+fk(r.weight_kg)+' kg':'')+'</div><div class="row" style="justify-content:center;gap:10px"><span class="chp" style="background:#56BDF0">R '+(r.reps_r!=null?r.reps_r:'–')+'</span><span class="chp" style="background:#F5B43C">L '+(r.reps_l!=null?r.reps_l:'–')+'</span><button class="chp" style="background:#2C2C2E;color:#fff" data-a="redit" aria-label="Edit logged reps">Edit</button></div>'};
+// Guided per-side stretch: Right ready/countdown, switch, Left countdown (starts by itself)
+const gItemNo=(w,b,st)=>{const items=blockItems(w,b);return (b==='warmup'?'Warm-up ':'Cool-down ')+(items.indexOf(st.id)+1)+' of '+items.length};
+function vGuideSide(w,b,steps){const st=steps[w.gi],sd=st.side,f=FX[st.id],k=w.gi+'';
+ return '<div class="full">'+sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100))+sideStage(gSvg(w,st),sd)+
+ '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:f[0])+'</h2>'+sideBanner(sd)+
+ (f[1].indexOf('30–45')>=0?'<div style="margin-top:8px;display:flex;gap:6px"><button class="chip" data-a="fs" data-v="'+st.id+'" aria-label="Hold length">'+gSecs(w,st.id)+' s</button></div>':'')+
+ '<div class="tgt" style="margin:10px 0 2px"><span>'+gSecs(w,st.id)+'</span><small>s each side</small></div><div class="cap2" style="margin-bottom:14px">Get in position, then tap Ready</div><div style="height:12px"></div>'+
+ '<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start '+gSecs(w,st.id)+' second hold">Ready</button></div></div>'}
+function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+1],sec=gSecs(w,st.id),left=Math.max(0,Math.ceil((w.gEnd-clk())/1000));
+ const col=sd==='R'?'#56BDF0':'#F5B43C',pct=Math.max(0,Math.min(100,Math.round((1-(w.gEnd-clk())/(sec*1000))*100)));
+ const nxt=nx&&nx.side&&nx.id===st.id?'Next: switch to '+SIDE_NAME[nx.side]+' automatically':'Next: '+(nx?(gAlt(w,nx.id)?ALT[nx.id][0]:FX[nx.id][0]):(b==='warmup'?'First set':'Finish'))+', automatically';
+ return '<div class="full">'+sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100))+sideStage(gSvg(w,st),sd)+
+ '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+
+ '<div class="cdn" id="grest">'+left+'<small>SECONDS LEFT</small></div><div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%;background:'+col+'"></i></div>'+
+ '<div class="hint">'+ic('i-redo',20)+' '+esc(nxt)+'</div></div></div>'}
