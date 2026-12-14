@@ -123,23 +123,27 @@ const ringSvg=(rem,tot)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/t
 const swLive='<div class="sr" id="swlive" aria-live="polite"></div>';
 // Switch step: working sets (between the sides) and guided per-side stretches (w.gsw)
 function vSwitch(){const w=S.wo,rem=(w.swEnd-clk())/1000;
+ if(w.ld)return vLead(w,rem);
  let title,tl,name,sub,pill,extra='',dots,pct;
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi],nx=steps[w.gi+1],b=w.blk,items=blockItems(w,b),k=items.indexOf(st.id);
   const ns=nx.side;title=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · Switch';
   tl=tile(gSvg(w,nx),72);name=esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]);sub=(b==='warmup'?'Warm-up ':'Cool-down ')+(k+1)+' of '+items.length+' · '+SIDE_NAME[ns]+' · '+gSecs(w,st.id)+' s';
   pill=SIDE_NAME[st.side]+' done · '+gSecs(w,st.id)+' s';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+' starts by itself — no Ready tap</div>';
   dots={R:'todo',L:'todo'};dots[st.side]='done';dots[ns]='cur';pct=Math.round(w.gi/steps.length*100);
-  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,tl,name,sub,pill,extra,rem,w)+'</div>'}
+  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),tl,name,sub,pill,extra,rem,w)+'</div>'}
  const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e];
  title='Set '+(st.s+1)+' of '+pe.sets+' · Switch';tl=tile(CAT[ex][4],72);name=exLabel(pe);
  sub='Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[ns]+' · '+w.s1+' reps';
  pill=SIDE_NAME[SIDE_ORDER[0]]+' logged · '+w.s1+(CAT[ex][1]==='rw'?' × '+fk(wk)+' kg':'');
  dots=dotsFor(null,true);pct=Math.round(w.si/w.steps.length*100);
- return '<div class="full">'+sideTop(title,dots,pct)+switchBody(ns,'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
-function switchBody(ns,tl,name,sub,pill,extra,rem,w){
- return '<div class="nx"><div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1><div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div><div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>'+extra+'</div>'+
+ return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
+const swHead=ns=>'<div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1>';
+// head = the heading block; pill = optional "done" pill (the lead-in has none)
+// lead-in (w.ld): Go now only, no +5 s (delivery lead, 14 Dec 2026); the 10 s Switch keeps +5 s
+function switchBody(head,tl,name,sub,pill,extra,rem,w){
+ return '<div class="nx">'+head+'<div class="row" style="gap:16px;margin:0 0 14px">'+tl+'<div class="sp"><h1 style="margin:0;font-size:24px">'+name+'</h1><div class="mut">'+sub+'</div></div></div>'+(pill?'<div><span class="pill ok">'+ic('i-check',16)+pill+'</span></div>':'')+extra+'</div>'+
  '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+ringSvg(rem,w.swTot||SWITCH_S)+swLive+
- '<div class="row2"><button class="btn" data-a="swgo">Go now</button><button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button></div></div>'}
+ '<div class="row2"><button class="btn" data-a="swgo">Go now</button>'+(w.ld?'':'<button class="p5" data-a="sw5" aria-label="Add 5 seconds">+5 s</button>')+'</div></div>'}
 const sideSummary=i=>{const w=S.wo,st=w.steps[i],r=w.log[st.e][st.s];return '<div class="pr">Set '+(st.s+1)+' logged'+(r.weight_kg?' · '+fk(r.weight_kg)+' kg':'')+'</div><div class="row" style="justify-content:center;gap:10px"><span class="chp" style="background:#56BDF0">R '+(r.reps_r!=null?r.reps_r:'–')+'</span><span class="chp" style="background:#F5B43C">L '+(r.reps_l!=null?r.reps_l:'–')+'</span><button class="chp" style="background:#2C2C2E;color:#fff" data-a="redit" aria-label="Edit logged reps">Edit</button></div>'};
 // Guided per-side stretch: Right ready/countdown, switch, Left countdown (starts by itself)
 const gItemNo=(w,b,st)=>{const items=blockItems(w,b);return (b==='warmup'?'Warm-up ':'Cool-down ')+(items.indexOf(st.id)+1)+' of '+items.length};
@@ -155,3 +159,12 @@ function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+
  '<div class="sheet"><h2>'+esc(gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0])+'</h2>'+sideBanner(sd)+
  '<div class="cdn" id="grest">'+left+'<small>SECONDS LEFT</small></div><div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%;background:'+col+'"></i></div>'+
  '<div class="hint">'+ic('i-redo',20)+' '+esc(nxt)+'</div></div></div>'}
+// "Get into position" lead-in: the Switch screen's body (ring, Go now only) under a "Get READY" heading, for a main-set hold or a guided stretch
+function vLead(w,rem){const gs=w.ld==='g'?gSteps(w,w.blk)[w.gi]:null,sd=gs&&gs.side;   // per-side lead-in: small side chip in the Switch screen's side style (Sky Blue for Right)
+ const hd='<div class="cap">Get into position</div><h1 style="margin:2px 0 16px;font-size:34px">Get <span class="sw2">READY</span>'+(sd?' <span class="sw2'+(sd==='R'?' r':'')+'" style="font-size:15px;vertical-align:middle;padding:3px 8px" role="status" aria-label="'+SIDE_NAME[sd]+' side">'+SIDE_NAME[sd].toUpperCase()+' SIDE</span>':'')+'</h1>',
+  extra='<div class="mut sm" style="margin-top:12px;font-weight:600">The timer starts by itself — no extra tap</div>';
+ if(w.ld==='hold'){const{st,pe,ex}=cur();
+  return '<div class="full">'+topBar()+switchBody(hd,tile(CAT[ex][4],72),exLabel(pe),'Hold '+target(pe,st.s)+' s · set '+(st.s+1)+' of '+pe.sets,'',extra,rem,w)+'</div>'}
+ const b=w.blk,steps=gSteps(w,b),st=steps[w.gi],f=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0],sub=gItemNo(w,b,st)+(st.side?' · '+SIDE_NAME[st.side]:'')+' · '+gSecs(w,st.id)+' s',
+  top=st.side?sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[st.side],dotsFor(st.side,false),Math.round(w.gi/steps.length*100)):gTop(w,b,w.gi,steps.length);
+ return '<div class="full">'+top+switchBody(hd,tile(gSvg(w,st),72),esc(f),sub,'',extra,rem,w)+'</div>'}

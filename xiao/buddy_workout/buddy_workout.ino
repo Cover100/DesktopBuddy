@@ -289,7 +289,7 @@ static uint32_t restEnd = 0, restTotal = 0, goUntil = 0;
 static char restNext[HUD_NEXT_MAX + 1] = "";
 static int restDrawnN = 0, restDrawnDig[3] = {-1, -1, -1}, restDrawnBar = -1;
 static bool restDrawnAmber = false;
-static uint8_t restSwitch = 0;             // switch-sides step: 1 = to LEFT, 2 = to RIGHT (header "SWITCH TO LEFT", amber digits and bar)
+static uint8_t restSwitch = 0;             // switch-sides step: 1 = to LEFT, 2 = to RIGHT (header "SWITCH TO LEFT", amber digits and bar); 3 = "GET READY" lead-in (same amber look)
 // cheers
 static int cheerKind = 0;                    // 0 none, 1 set done, 2 PR
 static uint32_t cheerT0 = 0;
@@ -351,9 +351,9 @@ static void hudRestBar(int w, uint16_t col) {
 static void hudNextLine(int cy, bool go) {
   if (!restNext[0]) return;
   char nm[HUD_NEXT_MAX + 10];
-  if (restSwitch) snprintf(nm, sizeof(nm), "%s - %s", restNext, go ? (restSwitch == 2 ? "RIGHT" : "LEFT") : (restSwitch == 2 ? "R" : "L"));
+  if (restSwitch == 1 || restSwitch == 2) snprintf(nm, sizeof(nm), "%s - %s", restNext, go ? (restSwitch == 2 ? "RIGHT" : "LEFT") : (restSwitch == 2 ? "R" : "L"));
   else snprintf(nm, sizeof(nm), "%s", restNext);
-  bool pfx = !(go && restSwitch);             // "Next: " prefix, except on the switch GO! frame
+  bool pfx = !(go && restSwitch) && restSwitch != 3;   // "Next: " prefix, except on the switch GO! frame and the lead-in (just the exercise name)
   int ell = 0, k;
   if (pfx) k = hudFitNext(nm, HUD_NEXT_MAX_PX, &ell);
   else { k = (int)strlen(nm); const int avail = (HUD_NEXT_MAX_PX + 2) / 12;   // no "Next: " prefix: all 26 cells are free
@@ -380,7 +380,7 @@ static void hudRestDraw(uint32_t now, bool full) {
   if (amber != restDrawnAmber || n != restDrawnN) full = true;   // colour/width change: redraw once
   if (full) {
     tft.fillScreen(C_BG);
-    hudText(!restSwitch ? "REST" : restSwitch == 2 ? "SWITCH TO RIGHT" : "SWITCH TO LEFT", 160, 17, 2, amber ? C_AMBER : C_MIST);
+    hudText(!restSwitch ? "REST" : restSwitch == 3 ? "GET READY" : restSwitch == 2 ? "SWITCH TO RIGHT" : "SWITCH TO LEFT", 160, 17, 2, amber ? C_AMBER : C_MIST);
     hudNextLine(220, false);
     for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
     hudRestBar(bar, amber ? C_AMBER : C_TEAL);
@@ -398,7 +398,7 @@ static void hudRestDraw(uint32_t now, bool full) {
 
 static void hudGoDraw() {
   tft.fillScreen(C_BG);
-  hudText(restSwitch ? "SWITCHED" : "REST OVER", 160, 18, 2, C_TEAL);
+  hudText(restSwitch == 3 ? "HOLD NOW" : restSwitch ? "SWITCHED" : "REST OVER", 160, 18, 2, C_TEAL);
   // "GO!" as 90 px segment glyphs with 16 px strokes (G = a,c,d,e,f; O = 0; ! = bar + dot)
   hudSegGlyph(77, 68, 60, 90, 16, 0x3D, -1, C_TEAL);
   tft.fillRoundRect(77 + 30, 68 + 45 - 8, 30, 16, 5, C_TEAL);   // G's inner bar
