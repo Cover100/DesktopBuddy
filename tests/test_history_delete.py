@@ -143,7 +143,11 @@ def test_delete_requires_paired_key_like_ota(srv):
 def test_delete_bad_args_unknown_id_and_months_not_deletable(srv):
     s, url = srv
     before = _put_month(s.store, "2026-12", [REAL14])
-    for q in ("", "?t=session", "?id=20261214-upper_a", "?t=body&id=20261213-body", "?t=session&id=a%20b", "?t=milestone&id=x"):
+    # N5b: ids with "." or "/" (path-like) are rejected with 400, as are other characters outside [A-Za-z0-9_-]
+    for q in ("", "?t=session", "?id=20261214-upper_a", "?t=body&id=20261213-body", "?t=session&id=a%20b", "?t=milestone&id=x",
+              "?t=session&id=a.b", "?t=session&id=a/b", "?t=session&id=..%2Fx", "?t=session&id=%2e%2e", "?t=cardio&id=../../etc"):
+        code, _, body = _req(url, "DELETE", "/api/log" + q, headers=AUTH)
+        assert code == 400, (q, code)
         assert _req(url, "DELETE", "/api/log" + q, headers=AUTH)[0] == 400, q
     code, _, body = _req(url, "DELETE", "/api/log?t=session&id=20261215-upper_a", headers=AUTH)
     assert code == 404 and json.loads(body)["err"] == "not_found"
@@ -364,6 +368,31 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     assert "if (g_hud_rescan) { g_hud_rescan = false; scannedYmd = 0; }" in ino
 
 
+def test_firmware_delete_args_reject_dot_and_slash(tmp_path: Path):
+    # N5b: the firmware id rule is [A-Za-z0-9_-]{1,40}; checked on the host.
+    core = (FW / "buddy_compact_core.h").read_text()
+    fn = _body(core, "static inline int cmpDeleteArgsOk(")
+    assert "c == '_' || c == '-'" in fn and "'.'" not in fn and "'/'" not in fn
+    src = r'''
+#include <stdio.h>
+#include "FWDIR/buddy_compact_core.h"
+int main(void) {
+  int bad = 0;
+  const char *ok[] = { "20261214-upper_a", "a_b-9", "0123456789012345678901234567890123456789" };
+  const char *no[] = { "a.b", "a/b", "../x", "..", ".", "/", "20261214-upper_a.", "a b", "01234567890123456789012345678901234567890", "" };
+  for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) if (!cmpDeleteArgsOk("session", ok[i])) { printf("rejected ok id %s\n", ok[i]); bad++; }
+  for (unsigned i = 0; i < sizeof(no) / sizeof(no[0]); i++) if (cmpDeleteArgsOk("session", no[i]) || cmpDeleteArgsOk("cardio", no[i])) { printf("accepted bad id %s\n", no[i]); bad++; }
+  return bad ? 1 : 0;
+}
+'''.replace("FWDIR", str(FW))
+    c = tmp_path / "args.c"
+    c.write_text(src)
+    exe = tmp_path / "args"
+    subprocess.run([_gcc(), "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", str(exe), str(c)], check=True)
+    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+
+
 def test_spa_seed_gone_and_delete_wiring():
     src = {p.name: p.read_text() for p in (REPO_ROOT / "workout" / "web" / "src").glob("*.js")}
     allsrc = "".join(src.values())
@@ -576,6 +605,133 @@ def test_history_delete_long_press_recompute_and_restore_e2e(built_spa_hd: Path,
             assert (shots / n).stat().st_size > 5000
         final = store.month_path("2026-12").read_bytes()
         assert REAL14 in final and REAL28 not in final
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+NITS_E2E = r"""
+const { spawn } = require('child_process');
+const fs = require('fs');
+const baseUrl = process.argv[1], SHOTS = process.argv[2], PIN_MS = Number(process.argv[3]);
+const REAL14_STR = process.argv[4], SEED_STR = process.argv[5];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const m = JSON.parse(ev.data);
+    if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled') console.log(m.params.args.map(a => a.value).join(' '));
+    if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async e => { const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  const shot = async name => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(SHOTS + '/' + name, Buffer.from(r.data, 'base64')); };
+  const PRE = 'const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms)); const txt = () => document.body.innerText;' +
+    'const q = async () => { for (let i = 0; i < 160 && (T.api.q.length || T.api.busy); i++) await wait(25); };' +
+    'const month = async m => (await fetch("/api/log/" + m, { headers: { "X-Buddy-Key": T.api.key() } })).text();';
+  const step = async (label, code) => { const v = await evalJs('(async () => {' + PRE + code + '})()'); if (v !== 'ok') throw new Error(label + ': ' + v); };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const ok = await evalJs('(async () => { const pin = document.querySelector("#pin"); pin.value = "482913"; pin.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#pairgo").click();' +
+      'for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!ok) throw new Error('logs not loaded');
+
+
+    const run = async (label, code) => { const v = await evalJs('(async () => {' + PRE + code + '})()'); if (v !== 'ok') throw new Error(label + ': ' + v); };
+    const lp = k => "await (async () => { const el = document.querySelector('[data-lp=\"" + k + "\"]'), r = el.getBoundingClientRect(), o = { bubbles: true, clientX: r.x + 40, clientY: r.y + 20, pointerId: 1, pointerType: 'touch', isPrimary: true }; el.dispatchEvent(new PointerEvent('pointerdown', o)); await wait(700); el.dispatchEvent(new PointerEvent('pointerup', o)); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await wait(50); })()";
+
+    // N5a: a real, UNMARKED line dated 13 Dec stays visible (isSeed must not match by date)
+    await run('N5a', [
+      "A.tab('progress'); A.rpv('history'); await wait(150);",
+      "if (!T.DB.logs.some(l => l.id === '20261213-upper_a')) return 'unmarked-13dec-missing';",
+      "if (!document.querySelector('[data-v=\"session:20261213-upper_a\"]')) return 'unmarked-13dec-row-missing ' + txt().slice(0, 300);",
+      "if (T.isSeed({ t: 'session', id: '20261213-upper_a', date: '2026-12-13' }) || T.isSeed({ t: 'body', id: '20261213-body', date: '2026-12-13' })) return 'isSeed-by-date';",
+      "return 'ok';"].join('\n'));
+
+    // N3: 13 Dec is the earliest session with pull-ups, but its pull-up sets are all 0 / incomplete, so the
+    // pull-up baseline is 14 Dec; 13 Dec logged dips, so it is the dip baseline and keeps the badge.
+    await run('N3', [
+      "const bp = T.baseFor('pullup'); if (!bp || bp.date !== '2026-12-14') return 'pullup-baseline ' + JSON.stringify(bp);",
+      "const bd = T.baseFor('dip_parallel'); if (!bd || bd.date !== '2026-12-13') return 'dip-baseline ' + JSON.stringify(bd);",
+      "A.rpv('charts'); S.rp.ex = 'pullup'; T.render(); await wait(80);",
+      "const bl = [...document.querySelectorAll('svg text')].map(t => t.textContent).filter(x => /^baseline /.test(x));",
+      "if (!bl.some(x => /^baseline 10( |$)/.test(x)) || bl.some(x => /^baseline 0( |$)/.test(x))) return 'chart-baseline ' + bl.join('|');",
+      "const bench = txt(); if (/baseline 0·0|baseline 0 /.test(bench)) return 'bench-zero-baseline';",
+      "if (!/baseline 10·9·9/.test(bench)) return 'bench-baseline ' + bench.slice(bench.indexOf('Benchmarks'), bench.indexOf('Benchmarks') + 300);",
+      "A.rpv('history'); await wait(80);",
+      "if (document.querySelector('[data-v=\"session:20261213-upper_a\"]').innerText.includes('Baseline') !== true) return 'badge-13dec-dips';",
+      "if (document.querySelector('[data-v=\"session:20261214-upper_a\"]').innerText.includes('Baseline') !== true) return 'badge-14dec-pullup';",
+      "if (document.querySelector('[data-v=\"session:20261221-upper_a\"]').innerText.includes('Baseline')) return 'badge-21dec';",
+      "return 'ok';"].join('\n'));
+
+    // N4: focus goes to Cancel only when the confirm opens; a re-render leaves focus where the user put it
+    await run('N4 focus', [
+      await lp("session:20261221-upper_a"),
+      "if (S.modal !== 'hmenu') return 'no-menu';",
+      "A.hdelask();",
+      "if (S.modal !== 'hdel' || document.activeElement.dataset.a !== 'mkeep') return 'cancel-not-default';",
+      "const del = document.querySelector('[data-a=\"hdelgo\"]'); del.focus();",
+      "T.render(); await wait(30); T.render();",
+      "if (document.activeElement !== document.querySelector('[data-a=\"hdelgo\"]')) return 'refocused ' + document.activeElement.outerHTML;",
+      "A.mkeep(); if (S.modal) return 'cancel';",
+      "return 'ok';"].join('\n'));
+
+    // N4: the target row vanishes while the menu (or confirm) is open -> the menu closes and long-press still works
+    for (const [which, tgt, other] of [['hmenu', '20261221-upper_a', '20261228-upper_a'], ['hdel', '20261228-upper_a', '20261214-upper_a']]) {
+      await run('N4 vanish ' + which, [
+        await lp('session:' + tgt),
+        which === 'hdel' ? "A.hdelask();" : "",
+        "if (S.modal !== '" + which + "') return 'not-open ' + S.modal;",
+        "const r = await fetch('/api/log?t=session&id=" + tgt + "', { method: 'DELETE', headers: { 'X-Buddy-Key': T.api.key() } });",
+        "if (r.status !== 200) return 'device-delete ' + r.status;",
+        "await T.api.loadAll(true); await wait(100);",
+        "if (T.histItem('session:" + tgt + "')) return 'row-still-there';",
+        "if (S.modal !== null || S.hk) return 'stale-modal ' + S.modal;",
+        "if (document.querySelector('.md')) return 'stale-dialog';",
+        await lp('session:' + other),
+        "if (S.modal !== 'hmenu') return 'longpress-blocked ' + S.modal;",
+        "A.mkeep();",
+        "return 'ok';"].join('\n'));
+    }
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('NITS_E2E_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+def test_history_nits_n3_n4_n5a_e2e(built_spa_hd: Path, tmp_path: Path):
+    """Hale PR #12 nits: N5a an unmarked real 13 Dec line stays visible; N3 the baseline skips an earliest
+    session whose sets are all 0 / incomplete (chart, Benchmarks and badge agree); N4 Cancel is focused only
+    when the confirm opens, and a vanished target row closes the menu/confirm."""
+    if not shutil.which("google-chrome"):
+        pytest.skip("google-chrome not available")
+    store = BuddyStore(tmp_path / "data")
+    zero13 = _j({"t": "session", "id": "20261213-upper_a", "date": "2026-12-13", "day": "sun", "session": "upper_a",
+                 "started_at": "2026-12-13T17:00:00+10:00", "duration_min": 20, "effort_rpe": None, "energy": None, "notes": "",
+                 "ex": [{"ex": "pullup", "sets": [{"reps": 0, "completed": True}, {"reps": 5, "completed": False}]},
+                        {"ex": "dip_parallel", "sets": [{"reps": 6, "completed": True}]}], "week_start": "2026-12-07"})
+    _put_month(store, "2026-12", [zero13, REAL14, REAL21, REAL28])
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa_hd, pin="482913", api_key=KEY)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        res = subprocess.run(["node", "-e", NITS_E2E, f"http://127.0.0.1:{srv.server_address[1]}", str(tmp_path), "1798527600000"],
+                             capture_output=True, text=True, timeout=90)
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "NITS_E2E_OK" in res.stdout
     finally:
         srv.shutdown()
         srv.server_close()

@@ -3,8 +3,11 @@
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
  const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,result:vResult}[S.screen];
+ if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
+ const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
  APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
- const af=APP.querySelector('[data-af]');if(af)af.focus({preventScroll:true});   // dialog default focus (history delete: Cancel)
+ const af=APP.querySelector('[data-af]');if(af&&S.afFor!==S.modal)af.focus({preventScroll:true});S.afFor=af?S.modal:null;   // default focus (Cancel) only when the dialog opens
+ if(fA&&document.activeElement===document.body){const f2=[...APP.querySelectorAll('[data-a]')].find(e=>e.dataset.a===fA&&e.dataset.k===fK);if(f2)f2.focus({preventScroll:true})}   // re-render replaced it: put focus back
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------

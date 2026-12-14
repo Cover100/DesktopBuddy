@@ -259,8 +259,9 @@ function vCharts(){
   });
   const exPts=allExPts.filter(p=>p.date>=rg.startIso&&p.date<=rg.endIso);
   const hl=[];
-  // Baseline line = this exercise's earliest real logged session (all time, not just the range)
-  if(allExPts.length)hl.push({y:allExPts[0].v,t:'baseline '+allExPts[0].vf});
+  // Baseline line = baseFor(ex) (all time, not just the range), the same helper as Benchmarks and the badge
+  const b0=baseFor(ex),b0p=b0&&allExPts.find(p=>p.date===b0.date);
+  if(b0p)hl.push({y:b0p.v,t:'baseline '+b0p.vf});
   let prPt=null;
   exPts.forEach(p=>{if(!prPt||p.v>prPt.v)prPt=p});
   h+='<div class="card sec"><h2>Exercise progression</h2><select class="in" style="margin:10px 0 8px" data-c="rpex" aria-label="Exercise">'+exList.map(k=>'<option value="'+esc(k)+'"'+(k===ex?' selected':'')+'>'+esc(CAT[k][0])+'</option>').join('')+'</select>'+
@@ -430,7 +431,7 @@ function vHistory(){
   }
   h+=hint;   // below the filters, above the rows
   const shown=rows.slice(0,R.n);
-  let lastM='';const baseId=(sess()[0]||{}).id;   // Baseline badge: the earliest real strength session
+  let lastM='';   // Baseline badge: see isBaseSess (baseFor)
   shown.forEach(it=>{
     const mKey=(it.date||'').slice(0,7);
     if(mKey!==lastM){
@@ -439,7 +440,7 @@ function vHistory(){
       h+='<div class="cap mhdr">'+esc(MNF[d.getMonth()]+' '+d.getFullYear())+'</div>';
     }
     const key=it.t+':'+it.id,open=!!R.open[key];
-    const isBase=it.t==='session'&&it.id===baseId;
+    const isBase=isBaseSess(it);
     const ico=it.t==='session'?(it.ex&&it.ex[0]&&CAT[it.ex[0].ex]?CAT[it.ex[0].ex][4]:'i-bolt'):it.t==='cardio'?(it.mode==='intervals'?'ex-treadmill-run':'ex-treadmill'):'i-chart';
     const title=it.t==='session'?(SN[it.session]||it.session||'Workout'):it.t==='cardio'?(CM[it.mode]||it.mode||'Cardio'):'Body check-in';
     const sub=fd(it.date)+' · '+(it.t==='session'?'Strength':it.t==='cardio'?'Cardio':'Body');

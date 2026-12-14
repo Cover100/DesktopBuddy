@@ -177,7 +177,14 @@ const isSeed=l=>!!l&&(l.src==='baseline'||(l.t==='session'&&l.id==='20261213-bas
 const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
 const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
 // Baseline per exercise = its earliest real logged session (sess() is date-sorted); moves on when that one is deleted
-const baseFor=ex=>{const a=sess().find(s=>s.ex.some(e=>e&&e.ex===ex));return a&&{date:a.date,sets:a.ex.find(e=>e&&e.ex===ex).sets}};
+// N3: only sets that were completed and logged something (reps, hold seconds, per-side reps or weight > 0)
+const baseLogged=e=>(e.sets||[]).some(x=>x&&x.completed!==false&&[x.reps,x.duration_sec,x.reps_l,x.reps_r,x.weight_kg].some(v=>Number(v)>0));
+const baseEntry=(s,ex)=>(s.ex||[]).find(e=>e&&e.ex===ex&&baseLogged(e));
+// Baseline per exercise = its earliest real logged session with actual logged values. The chart line,
+// Benchmarks and the History badge all use this, so they agree.
+const baseFor=ex=>{const a=sess().find(s=>baseEntry(s,ex));return a&&{id:a.id,date:a.date,sets:baseEntry(a,ex).sets}};
+// History badge: a strength session that is the baseline of at least one of its exercises
+const isBaseSess=s=>s.t==='session'&&(s.ex||[]).some(e=>e&&e.ex&&(baseFor(e.ex)||{}).id===s.id);
 const lastFor=ex=>{const a=sess().filter(s=>!s.deload&&s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
 // ab roller bests key on (level, reps) (Sage §A3): the level plays the role of the weight
 const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
