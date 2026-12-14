@@ -625,6 +625,7 @@ static bool hudUpdate(uint32_t now) {
     HudSettings cfg = hudCfgSnapshot();
     if (g_time_ok && cfg.nudge) {
       HudLocal lt = hudLocalFromEpoch((int64_t)time(nullptr));
+      if (g_hud_rescan) { g_hud_rescan = false; scannedYmd = 0; }   // a workout was deleted: re-read today
       bool scanBusy = false;   // N2/N5: lock busy -> no stale-date decision this tick, retry next second
       if (hudNudgeSlot(lt.minutes) >= 0 && scannedYmd != lt.ymd) { if (hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd; else scanBusy = true; }
       HudNudgeIn in = {1, 1, lt.minutes, lt.wday, lt.ymd, cfg.days, cfg.quiet_ymd, g_last_workout_ymd,

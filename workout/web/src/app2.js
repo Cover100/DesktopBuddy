@@ -4,13 +4,13 @@ const planStr=pe=>{const c=CAT[pe.ex],u=c[1]==='hold'?' s':'',r=pe.reps[0]===pe.
  const w=pe.weight_kg!=null?(Array.isArray(pe.weight_kg)?pe.weight_kg.join('–'):pe.weight_kg)+' kg'+(c[2]==='hand'?'/hand':'')+(c[1]==='rw'&&c[2]==='total'?' total':''):'BW';return pe.sets+' × '+r+u+' · '+w+(pe.per_side?' · each side':'')};
 // Exercise name with the ab roller variant label (Sage §A2)
 const exLabel=e=>CAT[e.ex][0]+(e.var&&ABVAR[e.var]?' · '+ABVAR[e.var]:'');
-const dayDone=ds=>{const a=sess().find(s=>s.date===ds&&s.session!=='baseline'),c=kind('cardio').find(x=>x.date===ds);return a||c};
+const dayDone=ds=>{const a=sess().find(s=>s.date===ds),c=kind('cardio').find(x=>x.date===ds);return a||c};
 function weekCells(){const m=nowDate();m.setDate(m.getDate()-((m.getDay()+6)%7));const wk=planFor(iso(m));return Array.from({length:7},(_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);const ds=iso(d),k=DOW[d.getDay()],x=dayDone(ds),today=ds===iso(nowDate());let st='';
  if(x){st='done';const day=wk.days[k]||{};if(x.ex&&day.exercises&&x.ex.reduce((a,e)=>a+e.sets.length,0)<day.exercises.reduce((a,e)=>a+e.sets,0))st='part';if(x.duration_min&&x.duration_min<24&&x.mode)st='part'}
  return{ds,l:DN[d.getDay()][0],st,today,fl:x&&x.warmup&&x.warmup.status==='done'}})}
 function streak(){let n=0;const d=nowDate();if(dayDone(iso(d)))n++;for(d.setDate(d.getDate()-1);;d.setDate(d.getDate()-1)){if(iso(d)<'2026-12-14')break;if(dayDone(iso(d)))n++;else break}return n}
 const weekHtml=()=>'<div class="week" role="list" aria-label="This week">'+weekCells().map(c=>'<div class="wd '+c.st+(c.today?' today':'')+'" role="listitem" aria-label="'+c.ds+' '+(c.st||'none')+'"><span>'+c.l+'</span><i>'+(c.st==='done'?ic('i-check',20):'')+'</i>'+(c.fl?'<b></b>':'')+'</div>').join('')+'</div>';
-function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],last=sess().filter(s=>s.session!=='baseline').pop();
+function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],last=sess().pop();
  let h='<div class="scr">'+hdr('Today',fd(iso(nowDate())),conn());
  if(wk.weekNo)h+='<button class="chip wk" data-a="wkopen" aria-haspopup="dialog">'+esc(wkTxt(wk))+ic('i-chev',16)+'</button>';
  const rir=wk.deload?'<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>':'';

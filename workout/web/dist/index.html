@@ -146,7 +146,7 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .empty{min-height:120px;background:var(--soft);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:var(--mut);font-size:14px;font-weight:600;margin-top:8px}
 .empty .btn{width:auto;height:48px;padding:0 20px;font-size:15px}
 .hrow{border:1px solid var(--line);border-radius:16px;margin-bottom:10px;background:#fff;overflow:hidden}
-.hbtn{width:100%;min-height:64px;padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left}
+.hbtn{width:100%;min-height:64px;padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .hbtn .chev{flex:none;color:var(--mut);transition:transform .15s}
 .hbtn[aria-expanded=true] .chev{transform:rotate(180deg)}
 .hdet{padding:8px 12px 12px;border-top:1px solid var(--line)}
@@ -205,6 +205,7 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .cdn small{display:block;font-size:14px;letter-spacing:.1em;color:#9CA3AF;font-weight:700;margin-top:4px}
 .sw2.r{background:#56BDF0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hhint{margin:10px 2px 0}
 </style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ex-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M22 6L26 15L28 24M42 6L38 15L36 24"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-chinup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M27 6L21 15L27 24M37 6L43 15L37 24"/><circle cx="32" cy="13" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-dip" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 30H20M44 30H60"/><path d="M26 22L19 24L13 29M38 22L45 24L51 29"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 23V42"/><path d="M32 42L27 52L22 58M32 42L37 52L42 58"/></symbol><symbol id="ex-pushup-bars" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="3" opacity=".55" d="M36 48H52M38 48V59M50 48V59"/><path stroke-width="7" d="M8 55L44 33"/><circle cx="51" cy="29" r="4.5" fill="currentColor" stroke="none"/><path d="M44 33V48"/><path d="M8 55L6 58"/></symbol><symbol id="ex-pushup-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M46 38H60M48 38V59M58 38V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 55L42 31"/><circle cx="49" cy="27" r="4.5" fill="currentColor" stroke="none"/><path d="M42 31L48 36"/></symbol><symbol id="ex-bodyrow" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M26 20H60M28 20V59M58 20V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 54L36 35"/><circle cx="41" cy="32" r="4.5" fill="currentColor" stroke="none"/><path d="M36 35L40 20"/></symbol><symbol id="ex-db-incline-press" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 47H27L51 30M10 47V59M24 47V59M45 34V59"/><circle cx="47" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 43L41 29"/><path d="M20 43L10 49L12 58"/><path d="M41 29V15"/><path stroke-width="6" d="M36 12h10"/></symbol><symbol id="ex-db-bench" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H46M8 47V59M42 47V59"/><circle cx="46" cy="40" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 41H38"/><path d="M14 41L10 50L16 58"/><path d="M34 40V18"/><path stroke-width="6" d="M29 16h10"/></symbol><symbol id="ex-db-ohp" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M14 46H32M16 46V59"/><circle cx="24" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M24 21V40"/><path d="M24 40H40V58"/><path d="M24 24L34 18V7"/><path stroke-width="6" d="M29 5h10"/></symbol><symbol id="ex-db-lateral" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 24M38 21L52 24"/><path stroke-width="6" d="M9 18v12"/><path stroke-width="6" d="M55 18v12"/></symbol><symbol id="ex-db-row-1arm" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H32M7 47V59M29 47V59"/><circle cx="16" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M44 31L24 26"/><path d="M28 28V45"/><path d="M36 29L42 36L38 41"/><path stroke-width="6" d="M33 44h10"/><path d="M44 31L50 45L48 58"/></symbol><symbol id="ex-db-row-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 57L42 43M14 57V59"/><circle cx="45" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M39 38L21 47"/><path d="M31 42L29 52"/><path stroke-width="6" d="M24 55h10"/><path d="M21 47L15 58"/></symbol><symbol id="ex-db-hammer" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M27 21L25 36"/><path stroke-width="6" d="M25 37v10"/><path d="M37 21L38 33L42 22"/><path stroke-width="6" d="M43 13v10"/></symbol><symbol id="ex-goblet" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V34"/><path d="M30 34L18 44L24 58M34 34L46 44L40 58"/><path d="M27 22L23 29L32 27M37 22L41 29L32 27"/><path stroke-width="6" d="M25 27h14"/></symbol><symbol id="ex-bulgarian" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 41H18M5 41V59M16 41V59"/><circle cx="34" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M34 19V36"/><path d="M34 36L26 49L13 39"/><path d="M34 36L47 44L43 58"/><path d="M34 22L36 36"/><path stroke-width="6" d="M32 38h8"/></symbol><symbol id="ex-rdl" viewBox="0 0 64 64"><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30V46"/><path stroke-width="6" d="M35 49h10"/></symbol><symbol id="ex-lunge" viewBox="0 0 64 64"><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V36"/><path d="M32 36L45 41L45 58"/><path d="M32 36L22 49L11 55"/><path d="M32 22L33 35"/><path stroke-width="6" d="M29 38h8"/></symbol><symbol id="ex-hipthrust" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 40H20M6 40V59M17 40V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 37L36 35"/><path d="M36 35L50 42V58"/><path stroke-width="6" d="M28 27h12"/></symbol><symbol id="ex-knee-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M12 5H52"/><path d="M40 5L36 23"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M33 25L31 40"/><path d="M31 40L47 36L45 52"/><path d="M31 40L44 31"/></symbol><symbol id="ex-deadbug" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="49" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 51H30"/><path d="M16 48V28M21 48L26 36"/><path d="M30 51L34 38L47 38"/><path d="M30 51H56"/></symbol><symbol id="ex-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="41" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M7 52L46 44"/><path d="M46 44V54H55"/><path d="M7 52V58"/></symbol><symbol id="ex-ab-roller" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 50L40 36"/><path d="M12 50L8 58"/><path d="M38 38L50 50"/><circle cx="52" cy="52" r="6"/></symbol><symbol id="ex-treadmill" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 57L52 53M52 53V20M46 20H60"/><circle cx="26" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L27 38"/><path d="M27 38L35 47L33 52M27 38L18 47L12 53"/><path d="M26 22L34 30M26 22L18 30"/></symbol><symbol id="ex-treadmill-run" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 58H54M2 20H12M0 28H8"/><circle cx="30" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L31 38"/><path d="M31 38L42 44L36 56M31 38L22 48L10 52"/><path d="M27 22L36 28L42 22M27 22L18 28L12 36"/></symbol><symbol id="fx-armcircle" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 18M38 21L52 18"/><circle cx="9" cy="14" r="6" stroke-width="2.5" opacity=".6"/><circle cx="55" cy="14" r="6" stroke-width="2.5" opacity=".6"/></symbol><symbol id="fx-wgs" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="37" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 41L34 26"/><path d="M28 41L8 54"/><path d="M28 41L42 43V57"/><path d="M34 28L45 56"/><path d="M34 28L25 9"/></symbol><symbol id="fx-legswing" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6V59"/><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V38"/><path d="M32 38L30 58"/><path d="M32 38L54 31"/><path d="M32 22L12 26"/></symbol><symbol id="fx-scap-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M23 6L27 20M41 6L37 20"/><circle cx="32" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 33V46"/><path d="M32 46L28 58M32 46L36 58"/><path stroke-width="3" d="M54 30V20M50 24L54 20L58 24"/></symbol><symbol id="fx-bwsquat" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="38" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M22 40L34 22"/><path d="M22 40L40 44L37 58"/><path d="M34 24L48 27"/></symbol><symbol id="fx-hinge" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30L46 38"/></symbol><symbol id="fx-deadhang" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M24 6L28 24M40 6L36 24"/><circle cx="32" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 28V44"/><path d="M32 44L29 59M32 44L35 59"/></symbol><symbol id="fx-latstretch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M9 4V59M55 4V59"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M26 23L11 15M38 23L53 15"/></symbol><symbol id="fx-hipflexor" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="30" cy="14" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M30 42V23"/><path d="M30 42L44 43V58"/><path d="M30 42L20 56L6 56"/><path d="M30 25L37 10"/></symbol><symbol id="fx-hamstring" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="44" cy="34" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 53L36 39"/><path d="M18 53H53"/><path d="M18 53L26 46L31 53"/><path d="M34 41L48 51"/></symbol><symbol id="fx-fig4" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="6" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 53H28"/><path d="M28 53L36 38L46 53"/><path d="M30 52L44 40L34 40"/></symbol><symbol id="fx-calf" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M54 4V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 36L40 23"/><path d="M28 36L16 58"/><path d="M28 36L38 47L36 58"/><path d="M40 25L52 29"/></symbol><symbol id="ex-walkout" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="30" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 50L38 36"/><path d="M14 50L10 58H4"/><path d="M38 37L47 48"/><circle cx="50" cy="53" r="5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/></symbol><symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/></symbol><symbol id="i-cardio" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4M4 4l16 16"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol></svg><div class="app" id="app"></div><script>'use strict';
 const DOW=['sun','mon','tue','wed','thu','fri','sat'],DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const clk=()=>(window.__BUDDY_TEST__&&typeof window.__BUDDY_TEST__.now==='function')?window.__BUDDY_TEST__.now():Date.now();
@@ -230,7 +231,7 @@ wu_primer_upper_a:['Scapular pull-ups','2 × 8',0,'fx-scap-pullup',0],wu_primer_
 cd_deadhang:['Dead hang','30–45 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','30–45 s / side',30,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','30–45 s / side',30,'fx-hamstring',1],
 cd_figure4:['Figure-four glute stretch','30–45 s / side',30,'fx-fig4',1],cd_calf:['Calf stretch','30–45 s / side',30,'fx-calf',1]};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
-const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B',baseline:'Baseline'};
+const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
 const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
 const E=(ex,sets,reps,rest_s,o)=>Object.assign({ex,sets,reps,rest_s},o||{});
@@ -243,16 +244,10 @@ fri:{session:'upper_pull',type:'upper',exercises:[E('chinup',4,[5,7],90,{load:'b
 sat:{session:'lower_b',type:'lower',exercises:[E('db_rdl',4,[8,10],90,{weight_kg:[20,25]}),E('db_reverse_lunge',3,[10,10],90,{weight_kg:15,per_side:true}),E('hip_thrust_bench',3,[12,12],90,{weight_kg:[20,25]}),E('plank',3,[40,40],60)]},
 sun:{session:'cardio_b',type:'cardio',cardio:{mode:'intervals',duration_min:30,speed_kmh:[8,8],incline_pct:[1,1]}}},
 cycle:{start:'2026-12-14',pattern:['prog','prog','prog','deload'],deload:{set_factor:.5,min_sets:1,rir:'2-3',cardio_easy:{mode:'easy_walk',speed_kmh:[5,6],incline_pct:[6,10]}}},
-blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']},
-baselines:{'2026-12-13':{pullup:[7,6,6],dip_parallel:[10,8,7],pushup_deficit:[10,8,8],body_row:[5,5,5]}}};
+blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']}};
 const primer=t=>t==='upper'?['wu_primer_upper_a','wu_primer_upper_b']:['wu_primer_lower_a','wu_primer_lower_b'];
 const mid=a=>Array.isArray(a)?Math.round((a[0]+a[1])/2*10)/10:a;
 const wlo=x=>Array.isArray(x)?x[0]:x;
-// Real 13 Dec 2026 baseline records (imported once if device log is empty; architecture.md §8)
-function seed(){return[
- {t:'session',id:'20261213-baseline',date:'2026-12-13',day:'sun',session:'baseline',src:'baseline',ex:Object.entries(PLAN.baselines['2026-12-13']).map(([ex,a])=>({ex,sets:a.map(n=>({reps:n,completed:true}))}))},
- {t:'body',id:'20261213-body',date:'2026-12-13',weight_kg:71.7,body_fat_pct:18.3,subcutaneous_fat_kg:11.8,lean_mass_kg:58.6,visceral_fat:5.0,src:'baseline'}
-]}
 
 
 // ---------- Slice 5: plan v2 (Sage phase2/plan-v2.md §A–§C, Wren plan-v2-ui.md) ----------
@@ -395,7 +390,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
-const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:seed(),etags:{},months:new Map(),logsLoaded:false};
+const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
 function loadQ(){try{const raw=JSON.parse(lsGet('bd_q')||'[]');if(Array.isArray(raw))raw.forEach(x=>api.q.push({m:x.m,u:x.u,b:x.b,h:x.h||{},res:()=>{},rej:()=>{}}))}catch(e){}S.q=api.q.length}
@@ -418,9 +413,8 @@ const api={
   },
   rebuildLogs(){
     const merged=new Map();
-    seed().forEach(l=>merged.set(l.t+':'+l.id,l));
     [...DB.months.keys()].sort().forEach(m=>{
-      (DB.months.get(m).lines||[]).forEach(l=>merged.set(l.t+':'+l.id,l));
+      (DB.months.get(m).lines||[]).forEach(l=>{if(!isSeed(l))merged.set(l.t+':'+l.id,l)});   // old seed: never part of the history
     });
     DB.logs=[...merged.values()];
   },
@@ -444,6 +438,15 @@ const api={
     const h={'Content-Type':'application/json'};
     if(DB.etags.meta)h['If-Match']=DB.etags.meta;
     return api.enqueue('PUT','/api/meta',JSON.stringify(meta),h);
+  },
+  // History delete: drop the record from every cached month now (charts, PRs, targets and the baseline
+  // are all derived from DB.logs, so they recompute on the next render), then queue the device delete
+  // behind any pending writes (FIFO), so a queued POST of the same record can never land after it.
+  del(t,id){
+    const k=t+':'+id,gone=l=>l&&(l.t+':'+l.id===k||(t==='session'&&l.t==='cardio'&&l.id===id));   // a workout takes its attached cardio (same id) with it
+    DB.months.forEach(c=>{if(c.lines.some(gone)){c.lines=c.lines.filter(l=>!gone(l));c.bytes=-1}});
+    DB.logs=DB.logs.filter(l=>!gone(l));
+    return api.enqueue('DELETE','/api/log?t='+encodeURIComponent(t)+'&id='+encodeURIComponent(id),null,{});
   },
   putMonth(month,ndjson){
     api.invalidateMonth(month);
@@ -538,7 +541,7 @@ function pump(){
     if(et&&it.u==='/api/plan')DB.etags.plan=et;
     if(et&&it.u==='/api/meta')DB.etags.meta=et;
     api.q.shift();S.q=api.q.length;saveQ();api.busy=false;S.online=true;
-    if(!r.ok){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
+    if(!r.ok&&!(r.status===404&&it.m==='DELETE')){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
     else{it.res(true)}
     pump();
     if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
@@ -550,8 +553,20 @@ function pump(){
   });
 }
 // ---------- history helpers ----------
+// The old 13 Dec seed (removed): ignored by its explicit markers only, never by date. Current firmware
+// lines never carry "src" and session ids are YYYYMMDD-<plan session>, so a real workout cannot match.
+const isSeed=l=>!!l&&(l.src==='baseline'||(l.t==='session'&&l.id==='20261213-baseline'));
 const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
 const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
+// Baseline per exercise = its earliest real logged session (sess() is date-sorted); moves on when that one is deleted
+// N3: only sets that were completed and logged something (reps, hold seconds, per-side reps or weight > 0)
+const baseLogged=e=>(e.sets||[]).some(x=>x&&x.completed!==false&&[x.reps,x.duration_sec,x.reps_l,x.reps_r,x.weight_kg].some(v=>Number(v)>0));
+const baseEntry=(s,ex)=>(s.ex||[]).find(e=>e&&e.ex===ex&&baseLogged(e));
+// Baseline per exercise = its earliest real logged session with actual logged values. The chart line,
+// Benchmarks and the History badge all use this, so they agree.
+const baseFor=ex=>{const a=sess().find(s=>baseEntry(s,ex));return a&&{id:a.id,date:a.date,sets:baseEntry(a,ex).sets}};
+// History badge: a strength session that is the baseline of at least one of its exercises
+const isBaseSess=s=>s.t==='session'&&(s.ex||[]).some(e=>e&&e.ex&&(baseFor(e.ex)||{}).id===s.id);
 const lastFor=ex=>{const a=sess().filter(s=>!s.deload&&s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
 // ab roller bests key on (level, reps) (Sage §A3): the level plays the role of the weight
 const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
@@ -709,13 +724,13 @@ const planStr=pe=>{const c=CAT[pe.ex],u=c[1]==='hold'?' s':'',r=pe.reps[0]===pe.
  const w=pe.weight_kg!=null?(Array.isArray(pe.weight_kg)?pe.weight_kg.join('–'):pe.weight_kg)+' kg'+(c[2]==='hand'?'/hand':'')+(c[1]==='rw'&&c[2]==='total'?' total':''):'BW';return pe.sets+' × '+r+u+' · '+w+(pe.per_side?' · each side':'')};
 // Exercise name with the ab roller variant label (Sage §A2)
 const exLabel=e=>CAT[e.ex][0]+(e.var&&ABVAR[e.var]?' · '+ABVAR[e.var]:'');
-const dayDone=ds=>{const a=sess().find(s=>s.date===ds&&s.session!=='baseline'),c=kind('cardio').find(x=>x.date===ds);return a||c};
+const dayDone=ds=>{const a=sess().find(s=>s.date===ds),c=kind('cardio').find(x=>x.date===ds);return a||c};
 function weekCells(){const m=nowDate();m.setDate(m.getDate()-((m.getDay()+6)%7));const wk=planFor(iso(m));return Array.from({length:7},(_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);const ds=iso(d),k=DOW[d.getDay()],x=dayDone(ds),today=ds===iso(nowDate());let st='';
  if(x){st='done';const day=wk.days[k]||{};if(x.ex&&day.exercises&&x.ex.reduce((a,e)=>a+e.sets.length,0)<day.exercises.reduce((a,e)=>a+e.sets,0))st='part';if(x.duration_min&&x.duration_min<24&&x.mode)st='part'}
  return{ds,l:DN[d.getDay()][0],st,today,fl:x&&x.warmup&&x.warmup.status==='done'}})}
 function streak(){let n=0;const d=nowDate();if(dayDone(iso(d)))n++;for(d.setDate(d.getDate()-1);;d.setDate(d.getDate()-1)){if(iso(d)<'2026-12-14')break;if(dayDone(iso(d)))n++;else break}return n}
 const weekHtml=()=>'<div class="week" role="list" aria-label="This week">'+weekCells().map(c=>'<div class="wd '+c.st+(c.today?' today':'')+'" role="listitem" aria-label="'+c.ds+' '+(c.st||'none')+'"><span>'+c.l+'</span><i>'+(c.st==='done'?ic('i-check',20):'')+'</i>'+(c.fl?'<b></b>':'')+'</div>').join('')+'</div>';
-function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],last=sess().filter(s=>s.session!=='baseline').pop();
+function vToday(){const k=S.day,wk=planFor(iso(nowDate())),day=wk.days[k]||PLAN.days[k],isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],last=sess().pop();
  let h='<div class="scr">'+hdr('Today',fd(iso(nowDate())),conn());
  if(wk.weekNo)h+='<button class="chip wk" data-a="wkopen" aria-haspopup="dialog">'+esc(wkTxt(wk))+ic('i-chev',16)+'</button>';
  const rir=wk.deload?'<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>':'';
@@ -1092,7 +1107,7 @@ function allPRs(){
 
 function vCharts(){
   const R=S.rp,rg=makeRange(R.r);
-  const allS=sess(),realS=allS.filter(s=>s.session!=='baseline'&&s.src!=='baseline');
+  const allS=sess(),realS=allS;   // the old seed never reaches DB.logs (isSeed)
   const allC=kind('cardio'),allB=kind('body');
   const inS=realS.filter(s=>s.date>=rg.startIso&&s.date<=rg.endIso);
   const inC=allC.filter(c=>c.date>=rg.startIso&&c.date<=rg.endIso);
@@ -1135,9 +1150,9 @@ function vCharts(){
   });
   const exPts=allExPts.filter(p=>p.date>=rg.startIso&&p.date<=rg.endIso);
   const hl=[];
-  const blArr=PLAN.baselines&&PLAN.baselines['2026-12-13']&&PLAN.baselines['2026-12-13'][ex];
-  if(blArr&&CAT[ex]&&CAT[ex][1]==='bw'&&m==='maxr'){hl.push({y:Math.max(...blArr),t:'baseline '+Math.max(...blArr)})}
-  else if(allExPts.length){hl.push({y:allExPts[0].v,t:'start '+allExPts[0].vf})}
+  // Baseline line = baseFor(ex) (all time, not just the range), the same helper as Benchmarks and the badge
+  const b0=baseFor(ex),b0p=b0&&allExPts.find(p=>p.date===b0.date);
+  if(b0p)hl.push({y:b0p.v,t:'baseline '+b0p.vf});
   let prPt=null;
   exPts.forEach(p=>{if(!prPt||p.v>prPt.v)prPt=p});
   h+='<div class="card sec"><h2>Exercise progression</h2><select class="in" style="margin:10px 0 8px" data-c="rpex" aria-label="Exercise">'+exList.map(k=>'<option value="'+esc(k)+'"'+(k===ex?' selected':'')+'>'+esc(CAT[k][0])+'</option>').join('')+'</select>'+
@@ -1214,9 +1229,11 @@ function vCharts(){
   // Ready to bump + Benchmarks (kept at bottom of Charts)
   h+=readyCard();
   h+='<h2 style="margin:20px 0 10px">Benchmarks</h2><div class="g2">'+BENCH.map(b=>{
-    const l=lastFor(b),bs=best(b),bl2=PLAN.baselines['2026-12-13'][b],t2=CAT[b][1];let big,d='';
-    if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
-    return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
+    const l=lastFor(b),bs=best(b),b0=baseFor(b),t2=CAT[b][1];let big,d='',bt='';
+    const br=b0?b0.sets.map(s=>Number(s.reps)).filter(Number.isFinite):[];   // baseline = earliest real session
+    if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–';const w0=b0?Math.max(0,...b0.sets.map(s=>Number(s.weight_kg)||0)):0;if(b0&&br.length)bt=fk(w0)+' kg × '+Math.max(...br)}
+    else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(br.length){bt=br.join('·');if(bs)d='+'+(bs.v-Math.max(...br))+' vs baseline'}}
+    return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bt?'<small>baseline '+esc(bt)+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
   }).join('')+'</div>';
   return h;
 }
@@ -1284,6 +1301,8 @@ function histDetail(it,hiEx){
   return '<div class="g2" style="margin-top:4px">'+cells.map(c=>'<div class="big"><div><b>'+esc(c[1])+'</b><small>'+c[0]+'</small></div></div>').join('')+'</div>';
 }
 
+// History row by its key (t:id), for the delete menu
+const histItem=k=>[...sess(),...kind('cardio')].find(x=>x.t+':'+x.id===k);
 function vHistory(){
   const R=S.rp,fl=R.fl;
   const all=[...sess(),...kind('cardio'),...kind('body')].sort((a,b)=>a.date>b.date?-1:a.date<b.date?1:String(a.id)>String(b.id)?-1:1);
@@ -1293,6 +1312,7 @@ function vHistory(){
   if((fl.t==='all'||fl.t==='session')&&fl.ex)rows=rows.filter(x=>x.t==='session'&&(x.ex||[]).some(e=>e.ex===fl.ex));
 
   let h='<div class="chips" role="group" aria-label="Filter by type">'+[['all','All'],['session','Strength'],['cardio','Cardio'],['body','Body']].map(([k,l])=>'<button class="chip" data-a="rpft" data-v="'+k+'" aria-pressed="'+(fl.t===k)+'">'+l+'</button>').join('')+'</div>';
+  const hint=all.some(x=>x.t!=='body')?'<div class="mut sm hhint">Hold a workout to delete it</div>':'';   // long-press hint
   if(fl.t==='all'||fl.t==='session'){
     h+='<select class="in" style="margin-top:10px" data-c="rpfex" aria-label="Filter by exercise"><option value="">All exercises</option>'+allEx.map(k=>'<option value="'+esc(k)+'"'+(fl.ex===k?' selected':'')+'>'+esc(CAT[k]?CAT[k][0]:k)+'</option>').join('')+'</select>';
   }
@@ -1300,8 +1320,9 @@ function vHistory(){
     const msg=!all.length?'No history yet':(fl.ex?'Nothing matches':'No '+(fl.t==='session'?'strength':fl.t)+' sessions yet');
     return h+'<div class="empty"><span>'+esc(msg)+'</span>'+((fl.t!=='all'||fl.ex)?'<button class="btn sec" data-a="rpclear">Clear filters</button>':'')+'</div>';
   }
+  h+=hint;   // below the filters, above the rows
   const shown=rows.slice(0,R.n);
-  let lastM='';
+  let lastM='';   // Baseline badge: see isBaseSess (baseFor)
   shown.forEach(it=>{
     const mKey=(it.date||'').slice(0,7);
     if(mKey!==lastM){
@@ -1310,11 +1331,11 @@ function vHistory(){
       h+='<div class="cap mhdr">'+esc(MNF[d.getMonth()]+' '+d.getFullYear())+'</div>';
     }
     const key=it.t+':'+it.id,open=!!R.open[key];
-    const isBase=it.src==='baseline'||it.session==='baseline';
+    const isBase=isBaseSess(it);
     const ico=it.t==='session'?(it.ex&&it.ex[0]&&CAT[it.ex[0].ex]?CAT[it.ex[0].ex][4]:'i-bolt'):it.t==='cardio'?(it.mode==='intervals'?'ex-treadmill-run':'ex-treadmill'):'i-chart';
     const title=it.t==='session'?(SN[it.session]||it.session||'Workout'):it.t==='cardio'?(CM[it.mode]||it.mode||'Cardio'):'Body check-in';
     const sub=fd(it.date)+' · '+(it.t==='session'?'Strength':it.t==='cardio'?'Cardio':'Body');
-    h+='<div class="hrow"><button class="hbtn" data-a="rphopen" data-v="'+esc(key)+'" aria-expanded="'+open+'">'+tile(ico,32)+
+    h+='<div class="hrow"><button class="hbtn" data-a="rphopen" data-v="'+esc(key)+'"'+(it.t!=='body'?' data-lp="'+esc(key)+'"':'')+' aria-expanded="'+open+'">'+tile(ico,32)+
       '<div class="sp" style="min-width:0"><div class="row" style="gap:8px;justify-content:space-between"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(title)+'</b><b style="font-size:13px;white-space:nowrap;flex:none">'+esc(histHeadline(it))+'</b></div><div class="row" style="gap:6px;margin-top:2px"><span class="mut sm">'+esc(sub)+'</span>'+(isBase?'<span class="badge" style="height:20px;font-size:11px;padding:0 6px">Baseline</span>':'')+'</div></div>'+
       '<span class="chev">'+ic('i-chev',18)+'</span></button>'+
       (open?'<div class="hdet">'+histDetail(it,fl.ex)+'</div>':'')+'</div>';
@@ -1360,6 +1381,10 @@ function modal(){const m=S.modal,w=S.wo;if(!m)return'';
   return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
   (same?'<p class="mut">Same as base plan</p>':'')+'<div class="wkl">'+ks.map(k=>{const d=wk.days[k]||{},df=wk.diff[k];return '<div class="wkd"><b>'+DN[DOW.indexOf(k)]+'</b><div class="sp"><div>'+esc(SN[d.session]||d.session||'Rest')+'</div>'+(df.length?df.map(x=>'<div class="sm">'+esc(x.t)+' <span class="tag">Changed</span></div>').join(''):'<div class="sm mut">Same as base</div>')+'</div></div>'}).join('')+'</div><p class="mut sm" style="margin-top:12px">Plan changes come from an imported plan file (Backup).</p>')}
  if(m==='quit')return sheet('<h2>Leave workout?</h2><p>Your sets so far are kept on this phone until you save or discard.</p>'+'<button class="btn" data-a="mkeep">Keep going</button>'+(S.screen!=='result'?'<button class="btn sec" data-a="mend">End now &amp; see result</button>':'<button class="btn sec" data-a="mkeep">Back to result</button>')+'<button class="btn red" data-a="mdiscard">Discard workout</button>');
+ if(m==='hmenu'||m==='hdel'){const it=histItem(S.hk);if(!it)return'';   // history long-press menu, then the confirm (Cancel focused)
+  const nm=esc(it.t==='session'?snm(it.session)||'Workout':CM[it.mode]||it.mode||'Cardio')+' · '+esc(fd(it.date));
+  return m==='hmenu'?sheet('<h2>'+nm+'</h2><p>Strength and cardio workouts can be removed from your history.</p><button class="btn red" data-a="hdelask">Delete workout</button><button class="btn sec" data-a="mkeep">Cancel</button>')
+   :sheet('<h2 id="hdt">Delete this workout?</h2><p>'+nm+'. '+(it.t==='session'&&kind('cardio').some(c=>c.id===it.id)?'Its cardio entry is deleted too. ':'')+'This can\'t be undone.</p><button class="btn" data-a="mkeep" data-af="1">Cancel</button><button class="btn red" data-a="hdelgo">Delete workout</button>')}
  if(m==='replace')return sheet('<h2>Replace everything?</h2><p>All logs and the plan on the Buddy will be overwritten by the file. A backup of the current data downloads first.</p><button class="btn red" data-a="impreplace">Download backup &amp; replace</button><button class="btn sec" data-a="mkeep">Cancel</button>');
  if(m==='body'){const b=kind('body').pop()||{},fl=[['weight_kg','Weight','kg'],['body_fat_pct','Body fat','%'],['subcutaneous_fat_kg','Subcut. fat','kg'],['lean_mass_kg','Lean mass','kg'],['visceral_fat','Visceral','']];return sheet('<h2>Log body stats</h2>'+fl.map(f=>'<div class="fld"><label for="b-'+f[0]+'">'+f[1]+'</label><input class="in" id="b-'+f[0]+'" inputmode="decimal" value="'+esc(b[f[0]]??'')+'"><small>'+f[2]+'</small></div>').join('')+'<button class="btn" style="margin-top:18px" data-a="bsave">Save</button><button class="btn sec" data-a="mkeep">Cancel</button>')}return''}
 
@@ -1439,7 +1464,11 @@ const OTA_ACT={otago(){otaGo()}};
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
  const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,result:vResult}[S.screen];
+ if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
+ const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
  APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ const af=APP.querySelector('[data-af]');if(af&&S.afFor!==S.modal)af.focus({preventScroll:true});S.afFor=af?S.modal:null;   // default focus (Cancel) only when the dialog opens
+ if(fA&&document.activeElement===document.body){const f2=[...APP.querySelectorAll('[data-a]')].find(e=>e.dataset.a===fA&&e.dataset.k===fK);if(f2)f2.focus({preventScroll:true})}   // re-render replaced it: put focus back
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
@@ -1503,6 +1532,9 @@ rppr(){S.rp.prAll=!S.rp.prAll;render()},
 rpft(v){S.rp.fl.t=v;if(v==='cardio'||v==='body')S.rp.fl.ex='';S.rp.n=20;render()},
 rpclear(){S.rp.fl={t:'all',ex:''};S.rp.n=20;render()},
 rphopen(v){S.rp.open[v]=!S.rp.open[v];render()},
+hdelask(){S.modal='hdel';render()},
+hdelgo(){const k=S.hk,it=histItem(k);S.modal=null;S.hk=null;if(!it)return render();delete S.rp.open[k];
+ api.del(it.t,it.id).then(()=>toast('Workout deleted')).catch(err=>{toast('Delete failed ('+err.message+') — reloading from Buddy','t503',5000);api.loadAll(true)});toast('Deleting…');render()},
 rpmore(){S.rp.n+=20;render()},
 bodyopen(){S.modal='body';render()},
 bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved')).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Body stats save failed ('+err.message+')','t503',5000);render()});render()},
@@ -1557,7 +1589,8 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
  const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
  S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge',warn:pv.warn,nov:pv.n,cyc:pv.cyc};render()}
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
- if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
+ const lines=im.lines.filter(l=>!isSeed(l));   // an old backup's seed records are never written back
+ if(im.mode==='replace'){DB.logs=lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
  const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
@@ -1565,6 +1598,15 @@ function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,pre
 Object.assign(act,OTA_ACT);   // Slice 7
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
+// History long-press (550 ms, finger still) opens the delete menu; contextmenu (right-click, Android
+// long-press, Shift+F10) does too. The click that ends a long-press is swallowed so the row doesn't toggle.
+let lpT=null,lpXY=null,lpFired=false;
+const lpOpen=(k,press)=>{lpFired=!!press;S.hk=k;S.modal='hmenu';render()};   // press: a finger is still down, its click follows
+APP.addEventListener('pointerdown',e=>{lpFired=false;clearTimeout(lpT);lpT=null;const el=e.target.closest('[data-lp]');if(!el||S.modal)return;lpXY=[e.clientX,e.clientY];lpT=setTimeout(()=>{lpT=null;lpOpen(el.dataset.lp,1)},550)});
+['pointerup','pointercancel'].forEach(t=>APP.addEventListener(t,()=>{clearTimeout(lpT);lpT=null}));
+APP.addEventListener('pointermove',e=>{if(lpT&&Math.hypot(e.clientX-lpXY[0],e.clientY-lpXY[1])>10){clearTimeout(lpT);lpT=null}});
+APP.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-lp]');if(!el)return;e.preventDefault();clearTimeout(lpT);lpT=null;if(S.modal!=='hmenu')lpOpen(el.dataset.lp)});
+APP.addEventListener('click',e=>{if(lpFired){lpFired=false;e.stopImmediatePropagation();return}},true);
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
 APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
@@ -1581,7 +1623,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

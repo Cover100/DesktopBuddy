@@ -21,7 +21,7 @@ typedef struct { uint64_t key; uint32_t off; uint16_t len; uint32_t date; } CmpE
 
 // ---- line validation / field extraction ----
 typedef struct { const char *s; size_t n, i; int depth; } CmpP;
-typedef struct { size_t tb, te, ib, ie, db, de; int hasT, hasId, hasDate, del, esc; } CmpInfo;
+typedef struct { size_t tb, te, ib, ie, db, de, sb, se; int hasT, hasId, hasDate, del, esc, hasSrc; } CmpInfo;
 
 static inline void cmpWs(CmpP *p) {   // JSON whitespace; '\r' allowed (the SPA trims it, see notes)
   while (p->i < p->n && (p->s[p->i] == ' ' || p->s[p->i] == '\t' || p->s[p->i] == '\r')) p->i++;
@@ -117,6 +117,7 @@ static inline int cmpObj(CmpP *p, CmpInfo *o) {
       else if (cmpKeyIs(p, kb, ke, "id")) { o->hasId = isStr; o->ib = vb; o->ie = ve; if (isStr && vesc) o->esc = 1; }
       else if (cmpKeyIs(p, kb, ke, "date")) { o->hasDate = isStr && !vesc; o->db = vb; o->de = ve; }
       else if (cmpKeyIs(p, kb, ke, "deleted")) { o->del = isTrue; }
+      else if (cmpKeyIs(p, kb, ke, "src")) { o->hasSrc = isStr && !vesc; o->sb = vb; o->se = ve; }   // seed marker (history delete)
     } else if (o && kesc) {
       o->esc = 1;   // an escaped key could spell "t"/"id": too ambiguous to judge, skip the file
     }
@@ -310,4 +311,124 @@ static inline int cmpCompactBuf(const char *in, uint32_t n, char *out, uint32_t 
   uint32_t k = 0;
   for (uint32_t i = 0; i < m; i++) { memcpy(out + k, in + idx[i].off, idx[i].len); k += idx[i].len; out[k++] = '\n'; }
   return CMP_RES_REWRITE;
+}
+
+// ---- History delete + seed cleanup (Cody, feat/history-delete) ----
+// Both rewrite a month file by dropping whole lines; every other line is copied byte-for-byte.
+// Matching only looks at TOP-LEVEL string fields of a line that validates as one JSON object, so
+// user text (notes) or nested objects that happen to contain "src":"baseline" can never match.
+
+// Top-level fields of one line. 1 = valid single object without escaped keys / t / id, else 0.
+static inline int cmpTopFields(const char *s, size_t n, CmpInfo *o) {
+  memset(o, 0, sizeof(*o));
+  if (n == 0 || n > CMP_MAX_LINE) return 0;
+  CmpP p = { s, n, 0, 0 };
+  cmpWs(&p);
+  if (p.i >= n || s[p.i] != '{' || !cmpObj(&p, o)) return 0;
+  cmpWs(&p);
+  return p.i == n && !o->esc;
+}
+static inline int cmpFieldIs(const char *s, size_t b, size_t e, const char *v) {
+  size_t L = strlen(v);
+  return e - b == L && !memcmp(s + b, v, L);
+}
+
+// The record a History row stands for: one (t, id) pair, the same key rebuildLogs() and compaction use.
+typedef struct { const char *t; const char *id; } CmpKeyMatch;
+static inline int cmpDropKey(const char *s, size_t n, void *ctx) {
+  const CmpKeyMatch *k = (const CmpKeyMatch *)ctx;
+  CmpInfo o;
+  if (!cmpTopFields(s, n, &o) || !o.hasT || !o.hasId) return 0;
+  return cmpFieldIs(s, o.tb, o.te, k->t) && cmpFieldIs(s, o.ib, o.ie, k->id);
+}
+// Cardio attached to a workout (Reports update, Delivery Lead decision): current main writes a cardio line
+// {t:"cardio", id:<YYYYMMDD-session>[x], date, session, ...}; its "id" is the workout's session id (the same
+// YYYYMMDD-<session> the strength session gets), with "x" appended when it was logged for another weekday.
+// So a cardio entry belongs to a strength session when its id equals the session id exactly. There is no
+// other link field. Deleting t=session drops the session's lines AND the cardio lines with the same id,
+// in the same locked pass; t=cardio deletes only that cardio entry.
+typedef struct { const char *id; uint32_t primary; int tally; } CmpWorkoutDel;   // tally: count session lines (pass 1 only)
+static inline int cmpDropWorkout(const char *s, size_t n, void *ctx) {
+  CmpWorkoutDel *k = (CmpWorkoutDel *)ctx;
+  CmpInfo o;
+  if (!cmpTopFields(s, n, &o) || !o.hasT || !o.hasId) return 0;
+  if (!cmpFieldIs(s, o.ib, o.ie, k->id)) return 0;
+  if (cmpFieldIs(s, o.tb, o.te, "session")) { if (k->tally) k->primary++; return 1; }
+  return cmpFieldIs(s, o.tb, o.te, "cardio");
+}
+
+// DELETE /api/log arguments: a workout row (strength session or cardio entry) and a plain SPA id.
+static inline int cmpDeleteArgsOk(const char *t, const char *id) {
+  if (!t || !id || (strcmp(t, "session") != 0 && strcmp(t, "cardio") != 0)) return 0;
+  size_t n = strlen(id);
+  if (n == 0 || n > 40) return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = id[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-')) return 0;
+  }
+  return 1;
+}
+
+// Old seeded baseline (13 Dec 2026 import, removed from the SPA): identified ONLY by its explicit
+// markers, never by date. Both seed records carry top-level "src":"baseline"; the seed session also has
+// the fixed id "20261213-baseline". The current firmware never writes "src" and its session ids are
+// YYYYMMDD-<plan session> (upper_a, lower_a, ...), so a real workout can never match.
+#define CMP_SEED_SESSION_ID "20261213-baseline"
+static inline int cmpIsSeedLine(const char *s, size_t n, void *ctx) {
+  (void)ctx;
+  CmpInfo o;
+  if (!cmpTopFields(s, n, &o)) return 0;
+  if (o.hasSrc && cmpFieldIs(s, o.sb, o.se, "baseline")) return 1;
+  return o.hasT && o.hasId && cmpFieldIs(s, o.tb, o.te, "session") && cmpFieldIs(s, o.ib, o.ie, CMP_SEED_SESSION_ID);
+}
+
+// Streaming line filter. Kept lines go to emit() unchanged (a missing final '\n' is added); blank and
+// unparsable lines are kept too (they are not ours to drop). A line over 8 KB cannot be copied verbatim
+// through the line buffer, so it sets err and the caller leaves the file untouched.
+typedef int (*CmpDropFn)(const char *l, size_t n, void *ctx);
+typedef int (*CmpEmitFn)(const char *l, size_t n, void *ctx);   // write l[0..n) + '\n'; 0 = failed
+typedef struct {
+  CmpDropFn drop; void *dctx;
+  CmpEmitFn emit; void *ectx;                  // emit NULL = count only (pass 1)
+  char *buf; uint32_t len; int over;           // buf >= CMP_MAX_LINE bytes
+  uint32_t kept, dropped, outBytes; int err;
+} CmpFilter;
+static inline void cmpFilterLine(CmpFilter *f) {
+  if (f->err) return;
+  if (f->over) { f->err = 1; return; }
+  if (f->len && f->drop(f->buf, f->len, f->dctx)) { f->dropped++; return; }
+  if (f->emit && !f->emit(f->buf, f->len, f->ectx)) { f->err = 1; return; }
+  f->kept++;
+  f->outBytes += f->len + 1u;
+}
+static inline void cmpFilterFeed(CmpFilter *f, const char *c, size_t n) {
+  for (size_t i = 0; i < n && !f->err; i++) {
+    if (c[i] == '\n') { cmpFilterLine(f); f->len = 0; f->over = 0; }
+    else if (f->len < CMP_MAX_LINE) f->buf[f->len++] = c[i];
+    else f->over = 1;
+  }
+}
+static inline void cmpFilterEnd(CmpFilter *f) {
+  if (f->len || f->over) cmpFilterLine(f);
+  f->len = 0; f->over = 0;
+}
+
+// Whole-buffer version for the host tests (the firmware streams the same filter from LittleFS).
+typedef struct { char *out; uint32_t cap, n; } CmpBufOut;
+static inline int cmpBufEmit(const char *l, size_t n, void *ctx) {
+  CmpBufOut *b = (CmpBufOut *)ctx;
+  if (b->n + n + 1 > b->cap) return 0;
+  memcpy(b->out + b->n, l, n); b->n += (uint32_t)n;
+  b->out[b->n++] = '\n';
+  return 1;
+}
+// Returns lines dropped (out filled with the kept lines), or -1 on error (output must be ignored).
+static inline int cmpFilterBuf(const char *in, uint32_t n, char *out, uint32_t cap, uint32_t *outLen,
+                               char *lineBuf, CmpDropFn drop, void *ctx) {
+  CmpBufOut b = { out, cap, 0 };
+  CmpFilter f; memset(&f, 0, sizeof(f));
+  f.drop = drop; f.dctx = ctx; f.emit = cmpBufEmit; f.ectx = &b; f.buf = lineBuf;
+  cmpFilterFeed(&f, in, n); cmpFilterEnd(&f);
+  *outLen = b.n;
+  return f.err ? -1 : (int)f.dropped;
 }

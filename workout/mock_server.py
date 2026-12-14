@@ -43,14 +43,6 @@ DEFAULT_PLAN: dict[str, Any] = {
         "warmup": ["wu_arm_circles_passthru", "wu_wgs", "wu_leg_swings"],
         "cooldown": ["cd_deadhang", "cd_hip_flexor", "cd_hamstring", "cd_figure4", "cd_calf"],
     },
-    "baselines": {
-        "2026-12-13": {
-            "pullup": [7, 6, 6],
-            "dip_parallel": [10, 8, 7],
-            "pushup_deficit": [10, 8, 8],
-            "body_row": [5, 5, 5],
-        }
-    },
 }
 
 DEFAULT_META: dict[str, Any] = {
@@ -76,6 +68,72 @@ def normalize_etag(raw: str | None) -> str | None:
     return s
 
 
+# ---- History delete + seed cleanup (mirror of buddy_compact_core.h cmpDropKey / cmpIsSeedLine) ----
+SEED_SESSION_ID = "20261213-baseline"
+DELETE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+def _top_fields(raw: bytes) -> dict[str, Any] | None:
+    """Top-level object of one NDJSON line, or None when it is not one valid object (never matched)."""
+    if not raw or len(raw) > CMP_MAX_LINE_BYTES:
+        return None
+    try:
+        o = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None
+    return o if isinstance(o, dict) else None
+
+
+def is_seed_line(raw: bytes) -> bool:
+    """Old 13 Dec seed: explicit markers only (top-level src == "baseline", or the seed session id), never by date."""
+    o = _top_fields(raw)
+    if o is None:
+        return False
+    if o.get("src") == "baseline":
+        return True
+    return o.get("t") == "session" and o.get("id") == SEED_SESSION_ID
+
+
+def workout_matcher(rid: str, primary: list[int]):
+    """Session lines with this id plus the cardio attached to the workout (cardio id == session id), as cmpDropWorkout."""
+    def drop(raw: bytes) -> bool:
+        o = _top_fields(raw)
+        if o is None or o.get("id") != rid:
+            return False
+        if o.get("t") == "session":
+            primary[0] += 1
+            return True
+        return o.get("t") == "cardio"
+    return drop
+
+
+def key_matcher(t: str, rid: str):
+    def drop(raw: bytes) -> bool:
+        o = _top_fields(raw)
+        return o is not None and o.get("t") == t and o.get("id") == rid
+    return drop
+
+
+def filter_ndjson(data: bytes, drop) -> tuple[int, bytes]:
+    """Drop whole lines; every kept line is copied byte-for-byte (a missing final newline is added).
+    Raises ValueError on a line over 8 KB (the firmware leaves such a file untouched)."""
+    parts = data.split(b"\n")
+    if parts and parts[-1] == b"":
+        parts.pop()
+    out, dropped = [], 0
+    for ln in parts:
+        if len(ln) > CMP_MAX_LINE_BYTES:
+            raise ValueError("line too long")
+        if ln and drop(ln):
+            dropped += 1
+        else:
+            out.append(ln + b"\n")
+    return dropped, b"".join(out)
+
+
+CMP_MAX_LINE_BYTES = 8192
+
+
 class BuddyStore:
     """Atomic file store mirroring LittleFS layout and boot recovery in architecture.md §4."""
 
@@ -88,6 +146,7 @@ class BuddyStore:
         self.cmp_done: dict[str, int] = {}     # Slice 6: NVS cmp_YYYYMM mirror
         self.cmp_skipped: dict[str, int] = {}  # Slice 6: NVS skp_YYYYMM mirror (escaped t/id skip)
         self.recover_at_boot()
+        self.seed_cleanup = self.drop_seed_lines()   # boot: as storeInit() -> storeDropSeedLines()
         if seed_defaults:
             if not self.plan_path.exists():
                 self.write_whole(self.plan_path, json.dumps(DEFAULT_PLAN, separators=(",", ":")).encode("utf-8"))
@@ -170,6 +229,52 @@ class BuddyStore:
                 f.write((b"\n" if need_nl else b"") + line_bytes + b"\n")
             data = path.read_bytes()
             return len(data), crc32_etag(data)
+
+    def filter_month(self, month: str, drop) -> int:
+        """Atomic, locked line-filter rewrite of one month (storeFilterMonth). 0 = untouched."""
+        with self._lock:
+            path = self.month_path(month)
+            if not path.exists():
+                return 0
+            dropped, out = filter_ndjson(path.read_bytes(), drop)
+            if dropped:
+                self.write_whole(path, out)
+            return dropped
+
+    def filter_all_months(self, drop, write: bool = True) -> tuple[int, int]:
+        """(lines removed, months touched) over every month file, under the store lock (storeFilterAllMonths).
+        write=False: count only."""
+        with self._lock:
+            removed = touched = 0
+            for item in self.list_months():
+                if write:
+                    n = self.filter_month(item["m"], drop)
+                else:
+                    p = self.month_path(item["m"])
+                    n = filter_ndjson(p.read_bytes(), drop)[0] if p.exists() else 0
+                if n:
+                    removed += n
+                    touched += 1
+            return removed, touched
+
+    def delete_record(self, t: str, rid: str) -> tuple[int, int, int]:
+        """(lines removed, months touched, attached cardio lines removed)."""
+        if t != "session":
+            removed, months = self.filter_all_months(key_matcher(t, rid))
+            return removed, months, 0
+        # session + attached cardio in one locked operation (storeDeleteWorkout): pass 1 counts the
+        # session's own lines; if there are none nothing is written (404), so cardio never goes alone.
+        with self._lock:
+            primary = [0]
+            self.filter_all_months(workout_matcher(rid, primary), write=False)
+            if primary[0] == 0:
+                return 0, 0, 0
+            primary = [0]
+            removed, months = self.filter_all_months(workout_matcher(rid, primary))
+            return removed, months, removed - primary[0]
+
+    def drop_seed_lines(self) -> tuple[int, int]:
+        return self.filter_all_months(is_seed_line)
 
     def compaction_eligible(self, month: str) -> bool:
         """Marker bookkeeping like the firmware task: a month whose size equals its done marker, or equals
@@ -1198,7 +1303,27 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
         self._send_err(404, "not found")
 
     def do_DELETE(self) -> None:
-        self._send_err(405, "delete not allowed; append tombstone instead")
+        # History delete: DELETE /api/log?t=session|cardio&id=<id> (hLogDelete). Same auth as OTA, same write gate.
+        if self._path() != "/api/log":
+            self._send_err(405, "delete not allowed; append tombstone instead")
+            return
+        if not self._check_auth() or not self._check_write_gate():
+            return
+        from urllib.parse import parse_qs, urlsplit
+        q = parse_qs(urlsplit(self.path).query)
+        t, rid = (q.get("t") or [""])[0], (q.get("id") or [""])[0]
+        if t not in ("session", "cardio") or not DELETE_ID_RE.match(rid):
+            self._send_err(400, "bad_record")
+            return
+        try:
+            removed, months, cardio = self.server.store.delete_record(t, rid)
+        except ValueError:
+            self._send_err(500, "write_failed")
+            return
+        if not removed:
+            self._send_err(404, "not_found")
+            return
+        self._send_json(200, {"ok": True, "removed": removed, "months": months, "cardio": cardio})
 
 
 def main(argv: list[str] | None = None) -> int:
