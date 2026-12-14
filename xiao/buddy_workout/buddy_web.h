@@ -8,17 +8,20 @@
 #include <DNSServer.h>
 #include <Preferences.h>
 #include <esp_http_server.h>
+#include <esp_ota_ops.h>
 #include <esp_random.h>
 #include <sys/time.h>
 #include "buddy_store.h"
 #include "web_bundle.h"
 #include "buddy_hud.h"
+#include "buddy_ota_core.h"
 
 #if __has_include("../wifi_secrets.h")
 #include "../wifi_secrets.h"
 #endif
 
-#define BUDDY_FW_VERSION "buddy_workout-1.1.0"
+// Slice 7: build stamp so a re-flashed image of the same version is still distinguishable in /api/status
+#define BUDDY_FW_VERSION "buddy_workout-1.2.0+" __DATE__ " " __TIME__
 
 // Reaction events pushed from HTTP handler to loop() (lock-free FreeRTOS queue)
 enum BuddyReactEvent : uint8_t {
@@ -43,6 +46,18 @@ static volatile bool g_compacting = false;
 static volatile uint32_t g_last_http_ms = 0, g_http_seq = 0;   // stamped by every request (requireAuth/hRoot/hPing)
 static volatile uint32_t g_last_wake_ms = 0, g_wake_seq = 0;   // stamped by handleVoice() on a wake word
 static volatile uint32_t g_cmp_last_epoch = 0, g_cmp_saved_bytes = 0;
+// Slice 7 OTA state, shared by the httpd handlers (buddy_ota.h) and loop() (LCD, voice, compaction).
+enum { OTA_PH_IDLE = 0, OTA_PH_ARMED = 1, OTA_PH_RECEIVING = 2, OTA_PH_DONE = 3 };
+static volatile uint8_t g_ota_phase = OTA_PH_IDLE;
+static volatile uint32_t g_ota_bytes = 0, g_ota_size = 0, g_ota_fail_at = 0;
+static OtaArm g_ota_arm;                 // httpd task only (single-threaded handlers)
+static char g_ota_last_err[24] = "";
+// True while an update is armed (unexpired) or being written/rebooted: other writes, reactions and
+// compaction stand down (ota.md §6). Voice still wins over an arm; it only loses once bytes flow.
+static inline bool otaActive() {
+  uint8_t p = g_ota_phase;
+  return p >= OTA_PH_RECEIVING || (p == OTA_PH_ARMED && otaArmValid(&g_ota_arm, millis()));
+}
 static inline void httpStamp() { g_last_http_ms = millis(); g_http_seq = g_http_seq + 1; }
 
 static Preferences g_prefs;
@@ -255,6 +270,11 @@ static bool checkWriteGate(httpd_req_t *req, bool fsWriter = true) {
     sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}");
     return false;
   }
+  if (otaActive()) {                 // Slice 7: no log/plan/HUD writes while an update is armed or running
+    httpd_resp_set_hdr(req, "Retry-After", "30");
+    sendJson(req, "503 Service Unavailable", "{\"err\":\"ota\"}");
+    return false;
+  }
   // N1: /api/buddy POST/PUT only touch the HUD queue / NVS, never LittleFS: exempt from busy
   if (fsWriter && g_compacting) {   // Slice 6: a month file is being rewritten; GETs simply wait on g_fs_mutex
     httpd_resp_set_hdr(req, "Retry-After", "3");
@@ -431,14 +451,19 @@ static esp_err_t hPair(httpd_req_t *req) {
   return sendJson(req, "401 Unauthorized", "{\"err\":\"invalid_pin\"}");
 }
 
+static const char *otaStateName();
+static const char *otaPhaseName();
 static esp_err_t hStatus(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  char buf[400];
+  char buf[640];
+  const esp_partition_t *run = esp_ota_get_running_partition();
+  const esp_partition_t *nxt = esp_ota_get_next_update_partition(nullptr);
   IPAddress ip = WiFi.localIP();
   snprintf(buf, sizeof(buf),
            "{\"fw\":\"%s\",\"uptime_s\":%lu,\"heap_internal\":%u,\"heap_psram\":%u,"
            "\"fs\":{\"used\":%u,\"total\":%u},\"rssi\":%d,\"time_ok\":%s,\"ip\":\"%u.%u.%u.%u\","
-           "\"compact\":{\"last_epoch\":%lu,\"saved_bytes\":%lu}}",
+           "\"compact\":{\"last_epoch\":%lu,\"saved_bytes\":%lu},"
+           "\"ota\":{\"state\":\"%s\",\"slot\":\"%s\",\"next\":\"%s\",\"phase\":\"%s\",\"bytes\":%lu,\"size\":%lu,\"last_err\":\"%s\"}}",
            BUDDY_FW_VERSION,
            (unsigned long)(millis() / 1000),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -448,7 +473,9 @@ static esp_err_t hStatus(httpd_req_t *req) {
            (int)WiFi.RSSI(),
            g_time_ok ? "true" : "false",
            ip[0], ip[1], ip[2], ip[3],
-           (unsigned long)g_cmp_last_epoch, (unsigned long)g_cmp_saved_bytes);
+           (unsigned long)g_cmp_last_epoch, (unsigned long)g_cmp_saved_bytes,
+           otaStateName(), run ? run->label : "?", nxt ? nxt->label : "?", otaPhaseName(),
+           (unsigned long)g_ota_bytes, (unsigned long)g_ota_size, g_ota_last_err);
   return sendJson(req, "200 OK", buf);
 }
 
@@ -640,7 +667,7 @@ static esp_err_t hReactPost(httpd_req_t *req) {
     else if (strstr((char *)body, "\"chirp\"")) ev = REACT_CHIRP;
     free(body);
   }
-  if (g_react_queue) xQueueSend(g_react_queue, &ev, 0);
+  if (g_react_queue && !otaActive()) xQueueSend(g_react_queue, &ev, 0);   // Slice 7: no reactions during OTA
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
 
@@ -700,6 +727,8 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
   return sendJson(req, "200 OK", buf);
 }
 
+#include "buddy_ota.h"   // Slice 7 handlers + rollback-safe boot (needs the helpers above)
+
 static void startHttpServer() {
   if (g_httpd) return;
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
@@ -710,7 +739,7 @@ static void startHttpServer() {
   cfg.recv_wait_timeout = 5;
   cfg.send_wait_timeout = 5;
   cfg.stack_size = 8192;
-  cfg.max_uri_handlers = 24;
+  cfg.max_uri_handlers = 24;       // 21 routes registered (Slice 7), 3 spare
   cfg.uri_match_fn = httpd_uri_match_wildcard;
 
   if (httpd_start(&g_httpd, &cfg) != ESP_OK) {
@@ -738,7 +767,10 @@ static void startHttpServer() {
     {"/api/buddy",  HTTP_POST, hBuddyPost,    nullptr},
     {"/api/buddy",  HTTP_GET,  hBuddyGet,     nullptr},
     {"/api/buddy",  HTTP_PUT,  hBuddyPut,     nullptr},
+    {"/api/ota/arm", HTTP_POST, hOtaArm,      nullptr},   // Slice 7, paired key
+    {"/api/ota",    HTTP_POST, hOtaUpload,    nullptr},   // Slice 7, paired key + valid arm
   };
+  static_assert(sizeof(routes) / sizeof(routes[0]) <= 24, "raise cfg.max_uri_handlers");
   for (const auto &r : routes) httpd_register_uri_handler(g_httpd, &r);
   Serial.println("[http] esp_http_server started on Core 1 (prio 2, 4 sockets)");
 }

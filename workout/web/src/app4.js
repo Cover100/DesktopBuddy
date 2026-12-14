@@ -119,10 +119,11 @@ function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,pre
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
  Promise.all(ps).then(()=>{toast(warn?'Imported · '+warn+' override'+(warn>1?'s':'')+' ignored':'Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
+Object.assign(act,OTA_ACT);   // Slice 7
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
-APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}});
+APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
@@ -131,7 +132,7 @@ function tick(){const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=m
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,abState,setVol,volume,PLAN,snm,sha256,otaCheck});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

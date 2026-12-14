@@ -2,7 +2,7 @@ import fs from 'fs';
 import zlib from 'zlib';
 import {sprite, SYM, ICO} from './sprite.mjs';
 const r = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-let js = ['data.js', 'plan.js', 'app1.js', 'app2.js', 'app3.js', 'app4.js'].map(r).join('\n');
+let js = ['data.js', 'plan.js', 'app1.js', 'app2.js', 'app3.js', 'ota.js', 'app4.js'].map(r).join('\n');
 js = js.replace('//@TEST@', '');
 const css = r('style.css');
 const sp = sprite();

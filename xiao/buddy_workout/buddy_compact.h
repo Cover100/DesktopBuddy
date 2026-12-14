@@ -19,7 +19,8 @@ static volatile uint8_t g_cmp_failures = 0;   // verify/commit failures this boo
 enum { CMPR_DONE = 0, CMPR_ABORT = 1, CMPR_FAIL = 2 };
 
 static bool cmpAbortNow(uint32_t http0, uint32_t wake0) {
-  return cmpShouldAbort(g_voice_listening, g_softap_active, http0, g_http_seq, wake0, g_wake_seq);
+  // Slice 7: an OTA arm (or upload) also aborts a running compaction
+  return otaActive() || cmpShouldAbort(g_voice_listening, g_softap_active, http0, g_http_seq, wake0, g_wake_seq);
 }
 
 // Pass 2 + verify. Caller holds g_fs_mutex. Returns CMPR_*.
@@ -115,7 +116,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
       File r = LittleFS.open(rejp, "a");
       if (r) {
         size_t have = r.size();
-        if (have < CMP_REJ_CAP) { size_t room = CMP_REJ_CAP - have; r.write((const uint8_t *)rej, s.rejLen < room ? s.rejLen : room); }
+        if (have < CMP_REJ_CAP) { uint32_t k = cmpRejFit(rej, s.rejLen, (uint32_t)(CMP_REJ_CAP - have)); if (k) r.write((const uint8_t *)rej, k); }   // N7: whole lines
         r.close();
       }
     }
@@ -180,6 +181,7 @@ static void compactTaskFn(void *) {
 
 // Called from loop(); checks the trigger at most once a minute and starts the one-shot task.
 static void compactTick(uint32_t now, bool overlay, bool reactPending) {
+  if (otaActive()) return;   // Slice 7: never start compaction while an update is armed or running
   static uint32_t last = 0;
   if (now - last < CMP_TICK_MS) return;
   last = now;

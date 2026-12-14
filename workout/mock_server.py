@@ -198,8 +198,17 @@ class BuddyStore:
                 self.write_whole(path, out)
                 self.cmp_done[month] = len(out)
                 if stats["rejected"]:
-                    rej = b"".join(r + b"\n" for r in stats["rejected"])[:4096]
-                    path.with_name(month + ".rej").write_bytes(rej)
+                    # N3/N7: append to the quarantine, whole lines only, <= 4 KB in total (as the firmware)
+                    rp = path.with_name(month + ".rej")
+                    have = rp.stat().st_size if rp.exists() else 0
+                    add = b""
+                    for r in stats["rejected"]:
+                        if have + len(add) + len(r) + 1 > 4096:
+                            break
+                        add += r + b"\n"
+                    if add:
+                        with open(rp, "ab") as f:
+                            f.write(add)
             return res, stats
 
     def list_months(self) -> list[dict[str, Any]]:
@@ -515,6 +524,160 @@ def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) 
     return True
 
 
+# ---- Slice 7 OTA: Python reference of buddy_ota_core.h + the hOtaArm / hOtaUpload flow ----
+OTA_ARM_TTL_S = 120.0
+OTA_ARM_GAP_S = 10.0
+OTA_MIN_SIZE = 64 * 1024
+OTA_SLOT_SIZE = 0x300000           # esp_sr_16: app0/app1 are 3 MB each
+OTA_CHIP_ESP32S3 = 0x0009
+OTA_DESC_MAGIC = 0xABCD5432
+OTA_PROJECT = b"arduino-lib-builder"   # Arduino's generic esp_app_desc_t.project_name
+OTA_IMG_TAG = b"DBUDDY-IMG:buddy_workout:v1"
+
+
+def ota_check_header(b: bytes, running_project: bytes = OTA_PROJECT) -> str:
+    """Mirror of otaCheckHeader(): returns "ok" or the firmware's err string."""
+    if len(b) < 112:
+        return "short_image"
+    if b[0] != 0xE9:
+        return "bad_magic"
+    if b[12] | b[13] << 8 != OTA_CHIP_ESP32S3:
+        return "wrong_chip"
+    if int.from_bytes(b[32:36], "little") != OTA_DESC_MAGIC:
+        return "bad_descriptor"
+    if b[80:112].split(b"\0", 1)[0] != running_project:
+        return "wrong_project"
+    return "ok"
+
+
+def make_test_image(size: int = 200_000, *, magic: int = 0xE9, chip: int = OTA_CHIP_ESP32S3,
+                    desc: int = OTA_DESC_MAGIC, project: bytes = OTA_PROJECT, tag: bool = True, seed: int = 7) -> bytes:
+    """A fake app image that passes (or, by argument, fails) the same checks the firmware does."""
+    import random as _r
+    rnd = _r.Random(seed)
+    b = bytearray(rnd.getrandbits(8) for _ in range(size))
+    b[0] = magic
+    b[12:14] = chip.to_bytes(2, "little")
+    b[32:36] = desc.to_bytes(4, "little")
+    b[80:112] = project.ljust(32, b"\0")[:32]
+    if tag:
+        at = size // 2
+        b[at:at + len(OTA_IMG_TAG)] = OTA_IMG_TAG
+    return bytes(b)
+
+
+def ota_tag_scan(chunks: list[bytes], tag: bytes = OTA_IMG_TAG) -> bool:
+    """Python reference of otaTagFeed()/otaTagComplete(): carries the last len(tag)-1 bytes across chunks."""
+    k = len(tag) - 1
+    carry = b""
+    for c in chunks:
+        if tag in carry + c[:k] or tag in c:
+            return True
+        carry = (carry + c)[-k:] if k else b""
+    return False
+
+
+class OtaSim:
+    """Arm state machine + rollback-boot simulation (mirrors otaArmTry / otaUploadGate / otaHealthTick)."""
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self.clock = clock
+        self.armed = False
+        self.size = 0
+        self.sha = b""
+        self.armed_at = 0.0
+        self.last_arm_at: float | None = None
+        self.phase = "idle"                # idle | armed | receiving | rebooting
+        self.bytes = 0
+        self.total = 0
+        self.last_err = ""
+        self.slot, self.next = "app0", "app1"
+        self.state = "valid"               # valid | pending | rolled_back
+        self.fw = "mock-0.1.0"
+        self.force_unhealthy = False       # D-rollback: the new image never passes the health check
+        self.reboot_s = 0.4
+        self.arm_gap_s = OTA_ARM_GAP_S   # tests may shorten the 1-per-10-s arm rate limit
+        self._reboot_at: float | None = None
+        self.images: list[bytes] = []
+
+    def arm_valid(self) -> bool:
+        return self.armed and self.clock() - self.armed_at < OTA_ARM_TTL_S
+
+    def active(self) -> bool:
+        self.tick()
+        return self.phase in ("receiving", "rebooting") or (self.phase == "armed" and self.arm_valid())
+
+    def phase_name(self) -> str:
+        if self.phase == "armed" and not self.arm_valid():
+            return "idle"
+        return self.phase
+
+    def arm(self, size: int, sha: bytes, *, voice: bool, compacting: bool, pending: bool = False) -> tuple[int, dict]:
+        if pending:   # N4: current image still pending verification
+            return 409, {"err": "pending"}
+        if voice:
+            return 503, {"err": "voice_listening"}
+        if self.phase in ("receiving", "rebooting"):
+            return 409, {"err": "in_progress"}
+        if compacting:
+            return 503, {"err": "busy"}
+        if size < OTA_MIN_SIZE:
+            return 400, {"err": "bad_body"}
+        if size > OTA_SLOT_SIZE:
+            return 413, {"err": "too_big"}
+        now = self.clock()
+        if self.last_arm_at is not None and now - self.last_arm_at < self.arm_gap_s:
+            return 429, {"err": "rate"}
+        self.armed, self.size, self.sha, self.armed_at, self.last_arm_at = True, size, sha, now, now
+        self.phase, self.last_err = "armed", ""
+        return 200, {"ok": True, "expires_in": int(OTA_ARM_TTL_S), "slot": self.next}
+
+    def gate(self, content_len: int) -> tuple[int, dict] | None:
+        """otaUploadGate(): consumes the arm on any attempt."""
+        if not self.armed:
+            return 403, {"err": "not_armed"}
+        expired = self.clock() - self.armed_at >= OTA_ARM_TTL_S
+        self.armed = False
+        self.phase = "idle"
+        if expired:
+            return 403, {"err": "arm_expired"}
+        if content_len != self.size:
+            return 400, {"err": "size_mismatch"}
+        return None
+
+    def finish(self, body: bytes) -> tuple[int, dict]:
+        err = ota_check_header(body[:512])
+        if err == "ok" and hashlib.sha256(body).digest() != self.sha:
+            err = "sha_mismatch"
+        if err == "ok" and OTA_IMG_TAG not in body:   # marker missing / partial: firmware otaTagComplete()
+            err = "bad_image"
+        if err != "ok":
+            self.phase, self.last_err = "idle", err
+            return 422, {"err": err}
+        self.images.append(body)
+        self.phase = "rebooting"
+        self._reboot_at = self.clock() + self.reboot_s
+        return 200, {"ok": True, "rebooting": True, "slot": self.next}
+
+    def tick(self) -> None:
+        """Simulated reboot: boots the new slot, then marks it valid or rolls back (health gate)."""
+        if self._reboot_at is not None and self.clock() >= self._reboot_at:
+            self._reboot_at = None
+            self.phase, self.bytes, self.total = "idle", 0, 0
+            if self.force_unhealthy:
+                self.state = "rolled_back"      # old slot keeps running, fw unchanged
+            else:
+                self.slot, self.next = self.next, self.slot
+                self.state = "valid"
+                n = len(self.images)
+                self.fw = f"mock-0.{n + 1}.0"
+
+    def status(self) -> dict:
+        self.tick()
+        return {"state": self.state, "slot": self.slot, "next": self.next, "phase": self.phase_name(),
+                "bytes": self.bytes, "size": self.total, "last_err": self.last_err}
+
+
 class MockBuddyServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
@@ -532,6 +695,8 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.started_at = time.monotonic()
         self.listening = False
         self.compacting = False  # Slice 6: writes get 503 busy while a month is rewritten
+        self.ota = OtaSim()      # Slice 7
+        self.ota_throttle_s = 0.0  # E2E: slow the upload so the progress bar is visible
         self.compact_last: dict[str, Any] = {"last_epoch": 0, "saved_bytes": 0}
         self.time_ok = True
         self.epoch_offset = 0.0
@@ -616,6 +781,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
     def _check_auth(self) -> bool:
         key = self.headers.get("X-Buddy-Key")
         if not key or not secrets.compare_digest(key, self.server.api_key):
+            if self._path() == "/api/ota":  # firmware closes instead of draining an unauthenticated image
+                self.close_connection = True
             self._send_err(401, "unauthorized")
             return False
         return True
@@ -626,6 +793,9 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             compacting = self.server.compacting
         if busy:
             self._send_err(503, "listening", {"Retry-After": "6"})
+            return False
+        if self.server.ota.active():  # Slice 7: no writes while an update is armed or running
+            self._send_err(503, "ota", {"Retry-After": "30"})
             return False
         if fs_writer and compacting:  # Slice 6 (fs_writer=False: /api/buddy, N1): firmware checkWriteGate -> 503 Retry-After: 3 {"err":"busy"}
             self._send_err(503, "busy", {"Retry-After": "3"})
@@ -653,6 +823,54 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             self._send_err(400, "incomplete body")
             return None
         return data
+
+    def _ota_upload(self) -> None:
+        """Mirror of hOtaUpload(): early rejects close the socket without reading the body."""
+        ota = self.server.ota
+
+        def reject(code: int, err: str, hdr: dict[str, str] | None = None) -> None:
+            self.close_connection = True
+            h = {"Connection": "close"}
+            h.update(hdr or {})
+            self._send_json(code, {"err": err}, h)
+
+        ota.tick()   # a simulated reboot that is due has finished
+        with self.server._state_lock:
+            if self.server.listening:
+                return reject(503, "voice_listening", {"Retry-After": "6"})
+            if ota.phase in ("receiving", "rebooting"):
+                return reject(409, "in_progress")
+            try:
+                length = int(self.headers.get("Content-Length", "-1"))
+            except ValueError:
+                length = -1
+            g = ota.gate(length)
+            if g is not None:
+                return reject(g[0], g[1]["err"])
+            ota.phase, ota.bytes, ota.total = "receiving", 0, length
+        if self.server.ota_throttle_s:   # E2E: small receive window so the browser's progress is real
+            import socket as _sock
+            self.connection.setsockopt(_sock.SOL_SOCKET, _sock.SO_RCVBUF, 32768)
+        chunks = []
+        got = 0
+        while got < length:
+            part = self.rfile.read(min(4096, length - got))
+            if not part:
+                break
+            chunks.append(part)
+            got += len(part)
+            ota.bytes = got
+            if self.server.ota_throttle_s:
+                time.sleep(self.server.ota_throttle_s)
+        body = b"".join(chunks)
+        if got != length:
+            ota.phase, ota.last_err = "idle", "recv"
+            return reject(408, "recv")
+        with self.server._state_lock:
+            code, obj = ota.finish(body)
+        if code != 200:
+            return reject(code, obj["err"])
+        self._send_json(200, obj)
 
     def _path(self) -> str:
         return self.path.split("?", 1)[0]
@@ -684,7 +902,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
 
         if path in ("/api/ping", "/api/health"):
-            self._send_json(200, {"ok": True, "fw": "mock-0.1.0", "name": "Desktop Buddy"})
+            self._send_json(200, {"ok": True, "fw": self.server.ota.fw, "name": "Desktop Buddy"})
             return
 
         if not path.startswith("/api/"):
@@ -697,8 +915,9 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
         if path == "/api/status":
             used = self.server.store.usage_bytes()
             total = 6 * 1024 * 1024
+            self.server.ota.tick()   # finish a due simulated reboot before reporting fw
             self._send_json(200, {
-                "fw": "mock-0.1.0",
+                "fw": self.server.ota.fw,
                 "uptime_s": int(time.monotonic() - self.server.started_at),
                 "time_ok": self.server.time_ok,
                 "epoch": int(time.time() + self.server.epoch_offset),
@@ -706,6 +925,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                 "rssi": -52,
                 "fs": {"total": total, "used": used},
                 "compact": dict(self.server.compact_last),
+                "ota": self.server.ota.status(),
                 "heap": {"int_free": 180000, "int_min": 140000, "psram_free": 6200000},
                 "sr_ok": True,
                 "listening": self.server.listening,
@@ -773,6 +993,11 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self._path()
+        hooks = getattr(self.server, "test_hooks", None)   # tests only: never set by main()
+        if hooks and path in hooks:
+            hooks[path]()
+            self._send_json(200, {"ok": True})
+            return
 
         if path == "/api/pair":
             body = self._read_body(1024)
@@ -805,6 +1030,35 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
 
         if not self._check_auth():
+            return
+
+        if path == "/api/ota/arm":
+            body = self._read_body(256)
+            if body is None:
+                return
+            try:
+                payload = json.loads(body.decode("utf-8"))
+                size = payload["size"]
+                sha_hex = payload["sha256"]
+                if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+                    raise ValueError
+                if not isinstance(sha_hex, str) or len(sha_hex) != 64:
+                    raise ValueError
+                sha = bytes.fromhex(sha_hex)
+            except Exception:
+                self._send_err(400, "bad_body")
+                return
+            with self.server._state_lock:
+                code, obj = self.server.ota.arm(size, sha, voice=self.server.listening,
+                                                compacting=self.server.compacting,
+                                                pending=self.server.ota.state == "pending")
+            hdr = {"503": {"Retry-After": "6" if obj.get("err") == "voice_listening" else "3"},
+                   "429": {"Retry-After": "10"}}.get(str(code))
+            self._send_json(code, obj, hdr)
+            return
+
+        if path == "/api/ota":
+            self._ota_upload()
             return
 
         if path == "/api/time":

@@ -175,9 +175,8 @@ static inline void cmpReject(CmpPass1 *s, const char *l, size_t n) {
   s->rejects++;
   if (!s->rej) return;
   size_t room = s->rejCap > s->rejLen ? s->rejCap - s->rejLen : 0;
-  if (room < 2) return;
-  size_t k = n < room - 1 ? n : room - 1;
-  memcpy(s->rej + s->rejLen, l, k); s->rejLen += (uint32_t)k;
+  if (n + 1 > room) return;     // N7: whole lines only; a line that does not fit is dropped, never cut
+  memcpy(s->rej + s->rejLen, l, n); s->rejLen += (uint32_t)n;
   s->rej[s->rejLen++] = '\n';
 }
 static inline void cmpLine(CmpPass1 *s, const char *l, size_t n, uint32_t off, int bad) {
@@ -211,6 +210,14 @@ static inline void cmpFeedEnd(CmpPass1 *s) {
     cmpLine(s, s->buf, s->len, s->start, !ok);
   }
   s->len = 0;
+}
+
+// N7: bytes of rej[0..len) that fit in room without cutting a line (rej is whole '\n'-terminated lines).
+static inline uint32_t cmpRejFit(const char *rej, uint32_t len, uint32_t room) {
+  if (len <= room) return len;
+  uint32_t k = room;
+  while (k > 0 && rej[k - 1] != '\n') k--;
+  return k;
 }
 
 // ---- select survivors ----

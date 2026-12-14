@@ -533,7 +533,8 @@ def test_n2_n3_n4_firmware_invariants():
     cmp = (FW_DIR / "buddy_compact.h").read_text(encoding="utf-8")
     scan = _func_body(ino, "static bool hudScanTodayLog(")
     assert "portMAX_DELAY" not in scan and "pdMS_TO_TICKS(100)) != pdTRUE) return false;" in scan
-    assert "scannedYmd != lt.ymd && hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd;" in ino
+    assert "if (hudScanTodayLog(lt.ymd)) scannedYmd = lt.ymd; else scanBusy = true;" in ino
+    assert "int slot = scanBusy ? -1 : hudNudgeDue(&in);" in ino   # N5: no decision on a stale date
     assert 'LittleFS.open(rejp, "a")' in cmp and "CMP_REJ_CAP - have" in cmp          # N3
     wt = _func_body(cmp, "static int cmpWriteTmp(")
     verify = wt[wt.index("uint32_t vcrc"):]

@@ -876,7 +876,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); const sum = d => d.exercises.reduce((a, e) => a + e.sets, 0);" +
       "const tueCell = () => { const c = $$('.week .wd')[0]; return c ? c.className : 'none'; };" +
       // week grid: a Tue session whose logged sets == device-plan sets (< built-in sets) must show 'done', not 'part'
-      "const dev = sum(T.planFor('2026-12-14').days.mon), bi = sum(T.planFor('2026-12-14').days.mon) + 2; if (!(dev < bi)) return 'n5-setup dev ' + dev + ' bi ' + bi;" +
+      // R-N3: the device plan's Monday total differs from the built-in PLAN, so a grid that read PLAN.days would show 'part'
+      "const PD = JSON.parse(JSON.stringify(P0)); PD.days.mon.exercises.forEach(e => { e.sets = Math.max(1, e.sets - 1) }); await put(PD);" +
+      "const dev = sum(T.planFor('2026-12-14').days.mon), bi = sum(T.PLAN.days.mon); if (!(dev < bi)) return 'n5-setup dev ' + dev + ' bi ' + bi;" +
       "const sets = n => Array.from({ length: n }, () => ({ reps: 10, weight_kg: 25, completed: true }));" +
       "await T.api.post({ t: 'session', id: '20261214-upper_a-n5', date: '2026-12-14', day: 'mon', session: 'upper_a', duration_min: 20, ex: [{ ex: 'pullup', sets: sets(dev) }] }); await drain(); await T.api.loadAll(); await wait(100);" +
       "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
@@ -891,6 +893,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); S.day = 'wed'; S.cd = null; A.tab('cardio');" +
       "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
       "await put(P0); S.day = 'tue'; S.cd = null; A.tab('today'); return 'ok';");
+    // R-N1 / R-N2 (Hale PR #5 nits): a direct PUT /api/plan with huge set counts is clamped to 10 and Start Workout stays fast;
+    // an unknown or prototype session name shows the raw name in the Today hero (never "undefined" / native code)
+    await step('rn1-rn2', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
+      "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); const p = JSON.parse(JSON.stringify(P0)); p.days.mon.exercises[0].sets = 1e9; p.days.mon.session = 'constructor'; p.days.fri.session = 'my_custom'; await put(p);" +
+      "T.now = () => Date.UTC(2026, 11, 14, 7, 0, 0); S.day = 'mon'; S.screen = 'today'; T.render();" +
+      "const cap = $('.hero .cap').textContent; if (cap !== 'constructor · Mon') return 'rn2-cap ' + cap;" +
+      "if (T.planFor('2026-12-14').days.mon.exercises[0].sets !== 10) return 'rn1-clamp ' + T.planFor('2026-12-14').days.mon.exercises[0].sets;" +
+      "const t0 = Date.now(); A.start(); const n = S.wo ? S.wo.steps.length : -1, ms = Date.now() - t0; S.wo = null; S.screen = 'today'; localStorage.removeItem('bd_draft'); S.draft = null;" +
+      "if (n < 1 || n > 200 || ms > 1500) return 'rn1-start steps ' + n + ' ms ' + ms;" +
+      "S.day = 'fri'; T.render(); const cf = $('.hero .cap').textContent; if (!/^my_custom · /.test(cf)) return 'rn2-unknown ' + cf;" +
+      "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; T.render(); return 'ok';");
     // M1 (Hale PR #5): weeks[] entries that pass validatePlan must not crash Today / week sheet / cardio / Reports
     await step('m1-malformed-weeks', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
       "const P0 = JSON.parse(JSON.stringify(T.DB.plan)); P0.weeks = [];" +
