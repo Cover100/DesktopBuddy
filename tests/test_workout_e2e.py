@@ -1927,3 +1927,108 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_day_names_sanitised_and_cut_e2e(built_spa: Path, tmp_path: Path):
+    """N8/N9: the settings-sync day_names sent to the Buddy are sanitised to printable ASCII (N8), and the
+    16-char cut never leaves a partial mapped expansion such as a trailing " de" or " -" (N9)."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    # Custom day labels (session ids not in SN are shown as-is). day_names are sent Mon..Sun.
+    LABELS = {
+        "mon": "Leg day\u00b0",                 # N8: degree sign -> " deg"
+        "tue": "Push \u00b7 Pull",               # N8: middle dot -> " - "
+        "wed": "Upper body 30\u00b0",            # N9: " deg" straddles char 16 -> "Upper body 30 de" if split
+        "thu": "Push pull xyz \u00b7 Legs",      # N9: " - " straddles char 16
+        "fri": "Legs xyzzzzz\u2026 more",        # N9: "..." straddles char 16
+        "sat": "Caf\u00e9 \u2013 legs \u00d7 2",  # N8: other non-ASCII -> '?', dash, times
+        "sun": "A very long plain label",      # plain ASCII cut stays a plain 16-char cut
+    }
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, wait = ms => new Promise(r => setTimeout(r, ms));
+const sent = [];
+const realFetch = window.fetch;
+window.fetch = (u, o) => { if (String(u).includes('/api/buddy') && o && String(o.method).toUpperCase() === 'PUT') sent.push(String(o.body)); return realFetch(u, o); };
+const sync = async labels => {
+  const p = JSON.parse(JSON.stringify(T.DB.plan));
+  for (const [d, s] of Object.entries(labels)) p.days[d] = Object.assign({}, p.days[d], { session: s });
+  await T.api.putPlan(p);
+  sent.length = 0;
+  T.DB.planLoaded = false;
+  await T.api.loadAll(); await wait(400);
+  const puts = sent.map(b => JSON.parse(b)).filter(b => Array.isArray(b.day_names));
+  return puts.length ? puts[puts.length - 1].day_names : null;
+};
+const a = await sync(LABELS);
+if (!a) return 'no-day-names-put';
+// second sync: change a label so a new PUT is forced, and check a label that ends exactly on a full expansion is kept
+const b = await sync(Object.assign({}, LABELS, { mon: 'Push pull \u00b7 Legs', sun: 'Cardio \u00b0' }));
+return JSON.stringify({ a, b });
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('DAYNAMES ' + flow);
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS.replace("LABELS", json.dumps(LABELS))],
+                             capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        line = next(l for l in res.stdout.splitlines() if l.startswith("DAYNAMES "))
+        got = json.loads(line[len("DAYNAMES "):])
+        a, b = got["a"], got["b"]
+        for names in (a, b):
+            assert len(names) == 7, names
+            for n in names:
+                assert len(n) <= 16, names                                   # 16-char limit kept
+                assert all(32 <= ord(c) <= 126 for c in n), names            # printable ASCII only (N8)
+                # N9: no partial mapped expansion left at the end
+                assert not re.search(r"(\s-|-|\sde|\sd|\.\.)$", n), names
+                assert n == n.rstrip(), names
+        mon, tue, wed, thu, fri, sat, sun = a
+        assert mon == "Leg day deg", a          # N8
+        assert tue == "Push - Pull", a           # N8
+        assert sat == "Caf? - legs x 2", a       # N8
+        assert wed == "Upper body 30", a         # N9: " deg" dropped whole, not "Upper body 30 de"
+        assert thu == "Push pull xyz", a         # N9: " - " dropped whole
+        assert fri == "Legs xyzzzzz", a          # N9: "..." dropped whole
+        assert sun == "A very long plai", a      # plain cut unchanged
+        assert b[0] == "Push pull - Legs", b     # exactly 16 chars ending in a full expansion: kept
+        assert b[6] == "Cardio  deg", b
+    finally:
+        srv.shutdown()
+        srv.server_close()
