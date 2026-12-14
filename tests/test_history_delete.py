@@ -477,6 +477,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "if (!document.querySelector('[data-v=\"session:20261214-upper_a\"]').innerText.includes('Baseline')) return 'badge';",
       "const hint = document.querySelector('.hhint'); if (!hint || hint.textContent !== 'Hold a workout to delete it') return 'hint-missing ' + (hint && hint.textContent);",
       "if (!hint.classList.contains('mut') || !hint.classList.contains('sm')) return 'hint-not-muted';",
+      "A.rpft('body'); await wait(50); if (document.querySelector('.hhint')) return 'hint-shown-on-body-filter';",   // N9: body rows have no delete menu
+      "A.rpft('session'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-strength-filter';",
+      "A.rpft('cardio'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-cardio-filter';",
+      "A.rpft('all'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-all-filter';",
       "S.toast = null; T.render();",
       "return 'ok';"].join('\n'));
     await shot('history-before.png');
