@@ -22,7 +22,7 @@ enum {
 #define HUD_REST_MAX_S 900       // 15 min upper bound for a rest countdown
 #define HUD_NEXT_MAX 24          // "Next: <name>" max chars (spec §2)
 
-typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; } HudEvent;
+typedef struct { uint8_t type; uint16_t seconds; char next[HUD_NEXT_MAX + 1]; uint8_t sw; } HudEvent;   // sw: switch-sides countdown (next starts with "Switch to ")
 
 // N-R2: when the queue is full, rest events must not be lost. They go to a single "latest rest"
 // slot instead (a later rest_start/rest_end replaces an earlier one, which is the state that matters);
@@ -111,6 +111,7 @@ static inline int hudParseEvent(const char *body, HudEvent *out) {
     out->seconds = (uint16_t)s;
     const char *nx = hudFindValue(body, "\"next\"");
     if (nx && !hudCopyText(nx, out->next, HUD_NEXT_MAX)) return 0;
+    out->sw = strncmp(out->next, "Switch to ", 10) == 0 ? 1 : 0;   // per-side pages: the 10 s switch step reuses rest_start
   } else {
     return 0;
   }

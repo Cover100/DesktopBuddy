@@ -40,6 +40,11 @@ int main(void) {
   CHECK(!hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"unterminated}", &ev));
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Chest-supported DB row long name\"}", &ev) && strlen(ev.next) == 24 && ev.next[23] == '.');
   CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":60,\"next\":\"Caf\\u00e9 \\\"x\\\"\"}", &ev) && strcmp(ev.next, "Caf? \"x\"") == 0);
+  /* Side pages: a "Switch to ..." next name sets the sw flag (LCD shows SWITCH); a normal exercise name does not. */
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to LEFT\"}", &ev) && ev.seconds == 10 && ev.sw == 1);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":10,\"next\":\"Switch to RIGHT\"}", &ev) && ev.sw == 1);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90,\"next\":\"Pull-up\"}", &ev) && ev.sw == 0);
+  CHECK(hudParseEvent("{\"event\":\"rest_start\",\"s\":90}", &ev) && ev.sw == 0);
   CHECK(hudParseEvent("{\"event\":\"set_done\"}", &ev) && ev.type == HUD_EV_SET_DONE);
   CHECK(hudParseEvent("{\"event\":\"pr\"}", &ev) && ev.type == HUD_EV_PR);
   CHECK(hudParseEvent("{\"event\":\"rest_end\"}", &ev) && ev.type == HUD_EV_REST_END);

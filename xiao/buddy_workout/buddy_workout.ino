@@ -289,6 +289,7 @@ static uint32_t restEnd = 0, restTotal = 0, goUntil = 0;
 static char restNext[HUD_NEXT_MAX + 1] = "";
 static int restDrawnN = 0, restDrawnDig[3] = {-1, -1, -1}, restDrawnBar = -1;
 static bool restDrawnAmber = false;
+static bool restSwitch = false;            // switch-sides step: title SWITCH, amber digits and bar
 // cheers
 static int cheerKind = 0;                    // 0 none, 1 set done, 2 PR
 static uint32_t cheerT0 = 0;
@@ -364,14 +365,14 @@ static void hudRestDraw(uint32_t now, bool full) {
   uint32_t secs = hudRestSecondsLeft(now, restEnd);
   int32_t leftMs = (int32_t)(restEnd - now);
   int bar = hudRestBarW(leftMs > 0 ? (uint32_t)leftMs : 0, restTotal);
-  bool amber = secs <= 3;
+  bool amber = secs <= 3 || restSwitch;
   uint16_t col = amber ? C_AMBER : C_CREAM;
   int xs[3], dig[3];
   int n = hudDigitCells(secs, xs, dig);
   if (amber != restDrawnAmber || n != restDrawnN) full = true;   // colour/width change: redraw once
   if (full) {
     tft.fillScreen(C_BG);
-    hudText("REST", 160, 17, 2, amber ? C_AMBER : C_MIST);
+    hudText(restSwitch ? "SWITCH" : "REST", 160, 17, 2, amber ? C_AMBER : C_MIST);
     hudNextLine(220);
     for (int i = 0; i < n; i++) hudSegDigit(xs[i], dig[i], -1, col);
     hudRestBar(bar, amber ? C_AMBER : C_TEAL);
@@ -389,7 +390,7 @@ static void hudRestDraw(uint32_t now, bool full) {
 
 static void hudGoDraw() {
   tft.fillScreen(C_BG);
-  hudText("REST OVER", 160, 18, 2, C_TEAL);
+  hudText(restSwitch ? "SWITCHED" : "REST OVER", 160, 18, 2, C_TEAL);
   // "GO!" as 90 px segment glyphs with 16 px strokes (G = a,c,d,e,f; O = 0; ! = bar + dot)
   hudSegGlyph(77, 68, 60, 90, 16, 0x3D, -1, C_TEAL);
   tft.fillRoundRect(77 + 30, 68 + 45 - 8, 30, 16, 5, C_TEAL);   // G's inner bar
@@ -527,6 +528,7 @@ static void hudApplyEvent(const HudEvent &ev, const HudSettings &cfg, uint32_t n
       restTotal = (uint32_t)ev.seconds * 1000u;
       restEnd = now + restTotal;
       memcpy(restNext, ev.next, sizeof(restNext));
+      restSwitch = ev.sw != 0;
       restDrawnN = 0;                            // force a full redraw (replaces any rest)
       if (hudScreen == HUD_NUDGE) { hudLeaveScreen(); nudgeUntil = 0; }
       if (hudScreen == HUD_GO) hudScreen = HUD_IDLE;
