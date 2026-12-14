@@ -71,19 +71,69 @@ int main(void) {
   CHECK(otaCheckHeader(img, sizeof img, "arduino-lib-builder") == OTA_IMG_DESC);
   CHECK(!strcmp(otaImgErr(OTA_IMG_CHIP), "wrong_chip"));
 
-  // tag scan across chunk boundaries
-  static uint8_t big[5000];
-  memset(big, 'D', sizeof big);
-  memcpy(big + 4090, OTA_IMG_TAG, OTA_TAG_LEN);
-  for (size_t cut = 1; cut < 64; cut++) {
-    OtaTagScan t = {0, 0};
-    for (size_t o = 0; o < sizeof big; o += cut) otaTagFeed(&t, big + o, o + cut > sizeof big ? sizeof big - o : cut);
-    if (!t.found) { printf("tag not found cut %zu\n", cut); fails++; }
+  // marker scan across chunk boundaries (Sage check 1): 4 KB chunks like the upload, plus odd sizes
+  static uint8_t big[3 * 4096 + 777];
+  const size_t L = OTA_TAG_LEN;
+  const size_t bounds[] = {512, 4096, 8192, sizeof big - 100};   // first read is 512 B, then 4 KB chunks
+  for (size_t bi = 0; bi < sizeof bounds / sizeof bounds[0]; bi++) {
+    size_t B = bounds[bi];
+    for (size_t k = 1; k < L; k++) {            // k marker bytes before the boundary, L-k after
+      memset(big, 'x', sizeof big);
+      memcpy(big + B - k, OTA_IMG_TAG, L);
+      OtaTagScan t; memset(&t, 0, sizeof t);
+      size_t o = 0, first = 512;
+      while (o < sizeof big) { size_t n = o == 0 ? first : 4096; if (o + n > sizeof big) n = sizeof big - o; otaTagFeed(&t, big + o, n); o += n; }
+      if (!otaTagComplete(&t)) { printf("marker split k=%zu at boundary %zu not found\n", k, B); fails++; }
+      // same split with 1-byte and 7-byte chunks around the boundary
+      memset(&t, 0, sizeof t);
+      otaTagFeed(&t, big, B - k - 3);
+      for (size_t j = B - k - 3; j < sizeof big; j++) otaTagFeed(&t, big + j, 1);
+      if (!otaTagComplete(&t)) { printf("marker split k=%zu boundary %zu (1-byte chunks) not found\n", k, B); fails++; }
+    }
   }
+  // every cut position with fixed chunk sizes 1..64 (kept from before)
   memset(big, 'D', sizeof big);
-  memcpy(big + 100, OTA_IMG_TAG, OTA_TAG_LEN - 1);   // truncated tag only
-  { OtaTagScan t = {0, 0}; otaTagFeed(&t, big, sizeof big); CHECK(!t.found); }
-  { OtaTagScan t = {0, 0}; const char *s = "DBUDDY-DBUDDY-IMG:buddy_workout:v1"; otaTagFeed(&t, (const uint8_t *)s, strlen(s)); CHECK(t.found); }
+  memcpy(big + 4090, OTA_IMG_TAG, L);
+  for (size_t cut = 1; cut < 64; cut++) {
+    OtaTagScan t; memset(&t, 0, sizeof t);
+    for (size_t o = 0; o < sizeof big; o += cut) otaTagFeed(&t, big + o, o + cut > sizeof big ? sizeof big - o : cut);
+    if (!otaTagComplete(&t)) { printf("tag not found cut %zu\n", cut); fails++; }
+  }
+  // no marker => reject at end of upload
+  memset(big, 'D', sizeof big);
+  { OtaTagScan t; memset(&t, 0, sizeof t);
+    for (size_t o = 0; o < sizeof big; o += 4096) otaTagFeed(&t, big + o, o + 4096 > sizeof big ? sizeof big - o : 4096);
+    CHECK(!otaTagComplete(&t)); }
+  // partial marker at the very end (marker minus its last byte, ending exactly at the last byte) => reject
+  for (size_t keep = 1; keep < L; keep++) {
+    memset(big, 'x', sizeof big);
+    memcpy(big + sizeof big - keep, OTA_IMG_TAG, keep);
+    OtaTagScan t; memset(&t, 0, sizeof t);
+    size_t o = 0;
+    while (o < sizeof big) { size_t n = o == 0 ? 512 : 4096; if (o + n > sizeof big) n = sizeof big - o; otaTagFeed(&t, big + o, n); o += n; }
+    if (otaTagComplete(&t)) { printf("partial marker keep=%zu wrongly accepted\n", keep); fails++; }
+  }
+  // partial marker straddling the last boundary, then ending => reject
+  { memset(big, 'x', sizeof big);
+    memcpy(big + 8192 - 5, OTA_IMG_TAG, L - 1);
+    OtaTagScan t; memset(&t, 0, sizeof t);
+    size_t o = 0;
+    while (o < sizeof big) { size_t n = o == 0 ? 512 : 4096; if (o + n > sizeof big) n = sizeof big - o; otaTagFeed(&t, big + o, n); o += n; }
+    CHECK(!otaTagComplete(&t)); }
+  // marker wholly in the last bytes of the image => found
+  { memset(big, 'x', sizeof big);
+    memcpy(big + sizeof big - L, OTA_IMG_TAG, L);
+    OtaTagScan t; memset(&t, 0, sizeof t);
+    size_t o = 0;
+    while (o < sizeof big) { size_t n = o == 0 ? 512 : 4096; if (o + n > sizeof big) n = sizeof big - o; otaTagFeed(&t, big + o, n); o += n; }
+    CHECK(otaTagComplete(&t)); }
+  memset(big, 'D', sizeof big);
+  memcpy(big + 100, OTA_IMG_TAG, L - 1);   // truncated marker only
+  { OtaTagScan t; memset(&t, 0, sizeof t); otaTagFeed(&t, big, sizeof big); CHECK(!otaTagComplete(&t)); }
+  { OtaTagScan t; memset(&t, 0, sizeof t); const char *s = "DBUDDY-DBUDDY-IMG:buddy_workout:v1"; otaTagFeed(&t, (const uint8_t *)s, strlen(s)); CHECK(otaTagComplete(&t)); }
+  // zero-length chunk in between changes nothing
+  { OtaTagScan t; memset(&t, 0, sizeof t); otaTagFeed(&t, (const uint8_t *)OTA_IMG_TAG, 10); otaTagFeed(&t, (const uint8_t *)"", 0);
+    otaTagFeed(&t, (const uint8_t *)OTA_IMG_TAG + 10, L - 10); CHECK(otaTagComplete(&t)); }
 
   uint8_t x[32] = {0}, y[32] = {0}; y[31] = 1;
   CHECK(otaDigestEq(x, x) && !otaDigestEq(x, y));

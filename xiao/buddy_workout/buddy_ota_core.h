@@ -136,21 +136,37 @@ static inline const char *otaImgErr(int e) {
   }
 }
 
-// Streaming search for OTA_IMG_TAG across chunk boundaries (KMP; the tag has no long self-overlap).
-typedef struct { uint32_t matched; int found; } OtaTagScan;
+// Streaming search for OTA_IMG_TAG across chunk boundaries, carrying the last (OTA_TAG_LEN - 1)
+// bytes of each chunk into the next one (Sage check 1, PR #7). Chunks may be any size (recv may
+// return less than 4 KB): each call searches carry + chunk, then keeps the last TAG_LEN-1 bytes
+// seen as the new carry, so a marker split anywhere across a boundary is found.
+typedef struct { uint8_t carry[OTA_TAG_LEN - 1]; uint32_t carryLen; int found; } OtaTagScan;
 static inline void otaTagFeed(OtaTagScan *t, const uint8_t *d, size_t n) {
-  static const char tag[] = OTA_IMG_TAG;
-  for (size_t i = 0; i < n && !t->found; i++) {
-    while (t->matched && (char)d[i] != tag[t->matched]) {
-      // fall back: longest proper prefix of tag[0..matched) that is also a suffix (computed naively, tag is short)
-      uint32_t k = t->matched - 1;
-      while (k && memcmp(tag, tag + (t->matched - k), k) != 0) k--;
-      t->matched = k;
-    }
-    if ((char)d[i] == tag[t->matched]) t->matched++;
-    if (t->matched == OTA_TAG_LEN) t->found = 1;
+  const size_t K = OTA_TAG_LEN - 1;
+  if (t->found || n == 0) return;
+  uint8_t head[2 * (OTA_TAG_LEN - 1)];   // carry + first K bytes of this chunk: windows spanning the boundary
+  size_t hn = t->carryLen;
+  memcpy(head, t->carry, hn);
+  size_t take = n < K ? n : K;
+  memcpy(head + hn, d, take); hn += take;
+  for (size_t i = 0; hn >= OTA_TAG_LEN && i + OTA_TAG_LEN <= hn && !t->found; i++)
+    if (memcmp(head + i, OTA_IMG_TAG, OTA_TAG_LEN) == 0) t->found = 1;
+  for (size_t i = 0; !t->found && n >= OTA_TAG_LEN && i + OTA_TAG_LEN <= n; i++)
+    if (memcmp(d + i, OTA_IMG_TAG, OTA_TAG_LEN) == 0) t->found = 1;
+  // new carry = last K bytes of (old carry + chunk)
+  if (n >= K) {
+    memcpy(t->carry, d + n - K, K); t->carryLen = (uint32_t)K;
+  } else {
+    uint8_t all[2 * (OTA_TAG_LEN - 1)];
+    size_t an = t->carryLen;
+    memcpy(all, t->carry, an);
+    memcpy(all + an, d, n); an += n;
+    size_t keep = an < K ? an : K;
+    memmove(t->carry, all + an - keep, keep); t->carryLen = (uint32_t)keep;
   }
 }
+// End of upload: 1 only if the whole marker was seen. A partial marker at the very end is a reject.
+static inline int otaTagComplete(const OtaTagScan *t) { return t->found; }
 
 static inline int otaDigestEq(const uint8_t *a, const uint8_t *b) {   // constant time
   uint8_t d = 0;

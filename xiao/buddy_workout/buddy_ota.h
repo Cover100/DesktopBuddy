@@ -197,7 +197,7 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
   // 3) whole-image checks, then and only then switch the boot slot
   if (!err && g_ota_bytes != size) { err = "short_body"; }
   if (!err && (glen != 32 || !otaDigestEq(got, want))) { err = "sha_mismatch"; status = "422 Unprocessable Entity"; }
-  if (!err && !tag.found) { err = "wrong_project"; status = "422 Unprocessable Entity"; }
+  if (!err && !otaTagComplete(&tag)) { err = "bad_image"; status = "422 Unprocessable Entity"; }   // marker missing (or only partial at the end)
   if (!err) {
     esp_err_t r = esp_ota_end(h);   // runs esp_image_verify() on the written slot
     begun = false;
@@ -236,7 +236,21 @@ static bool g_ota_pending_verify = false;
 static bool g_ota_rolled_back = false;   // the previous boot rolled back from a bad image
 static uint32_t g_ota_loop_beats = 0;
 
-// Call once in setup() after LittleFS + HTTP server start.
+static esp_timer_handle_t g_ota_deadline_timer = nullptr;
+static void otaRollback(const char *why) {
+  Serial.printf("OTA: %s, rolling back\n", why);
+  Preferences p;
+  if (p.begin("buddy_ota", false)) { p.putBool("rolled", true); p.end(); }
+  esp_ota_mark_app_invalid_rollback_and_reboot();
+}
+// Runs in the esp_timer task (not loop()): fires 180 s after reset if the new image is still
+// pending verify. Independent of a hung loop() or a hang while connecting to Wi-Fi.
+static void otaDeadlineCb(void *) {
+  if (g_ota_pending_verify) otaRollback("health check not passed by the 180 s deadline");
+}
+
+// Call once at the very start of setup(), BEFORE Wi-Fi connect begins (Sage check 2, PR #7):
+// detects PENDING_VERIFY, bumps the NVS try counter and arms the 180 s rollback deadline timer.
 static void otaBootInit() {
   const esp_partition_t *run = esp_ota_get_running_partition();
   esp_ota_img_states_t st;
@@ -246,10 +260,16 @@ static void otaBootInit() {
     uint8_t tries = 0;
     if (p.begin("buddy_ota", false)) { tries = p.getUChar("tries", 0) + 1; p.putUChar("tries", tries); p.end(); }
     Serial.printf("OTA: pending verify on %s (try %u)\n", run->label, tries);
-    if (otaBootShouldRollback(tries)) {
-      Serial.println("OTA: too many tries, rolling back");
-      { Preferences q; if (q.begin("buddy_ota", false)) { q.putBool("rolled", true); q.end(); } }
-      esp_ota_mark_app_invalid_rollback_and_reboot();
+    if (otaBootShouldRollback(tries)) otaRollback("too many boot tries");
+    esp_timer_create_args_t a = {};
+    a.callback = otaDeadlineCb;
+    a.name = "ota_deadline";
+    a.dispatch_method = ESP_TIMER_TASK;
+    if (esp_timer_create(&a, &g_ota_deadline_timer) == ESP_OK) {
+      uint32_t now = millis();
+      uint32_t left = now < OTA_DEADLINE_MS ? OTA_DEADLINE_MS - now : 1;   // 180 s counted from reset
+      esp_timer_start_once(g_ota_deadline_timer, (uint64_t)left * 1000ULL);
+      Serial.printf("OTA: rollback deadline armed (%lu ms left)\n", (unsigned long)left);
     }
   }
   const esp_partition_t *bad = esp_ota_get_last_invalid_partition();
@@ -258,7 +278,8 @@ static void otaBootInit() {
   if (bad && !g_ota_pending_verify) g_ota_rolled_back = true;
 }
 
-// From loop(): marks the image valid once healthy, rolls back at the 180 s deadline otherwise.
+// From loop(): marks the image valid once healthy. Backup for the esp_timer deadline: if that timer
+// could not be created, loop() rolls back at 180 s itself.
 static void otaHealthTick(uint32_t now, bool srOk, bool wifiOk) {
   g_ota_loop_beats++;
   if (!g_ota_pending_verify) return;
@@ -267,17 +288,13 @@ static void otaHealthTick(uint32_t now, bool srOk, bool wifiOk) {
     if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
       g_ota_pending_verify = false;
       Preferences p;
+      if (g_ota_deadline_timer) esp_timer_stop(g_ota_deadline_timer);
       if (p.begin("buddy_ota", false)) { p.putUChar("tries", 0); p.putBool("rolled", false); p.end(); }
       Serial.println("OTA: new image marked valid");
     }
     return;
   }
-  if (now >= OTA_DEADLINE_MS) {
-    Serial.println("OTA: health check failed by deadline, rolling back");
-    Preferences p;
-    if (p.begin("buddy_ota", false)) { p.putBool("rolled", true); p.end(); }
-    esp_ota_mark_app_invalid_rollback_and_reboot();
-  }
+  if (g_ota_deadline_timer == nullptr && now >= OTA_DEADLINE_MS) otaRollback("health check failed by deadline");
 }
 
 static const char *otaStateName() {

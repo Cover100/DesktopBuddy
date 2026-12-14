@@ -566,6 +566,17 @@ def make_test_image(size: int = 200_000, *, magic: int = 0xE9, chip: int = OTA_C
     return bytes(b)
 
 
+def ota_tag_scan(chunks: list[bytes], tag: bytes = OTA_IMG_TAG) -> bool:
+    """Python reference of otaTagFeed()/otaTagComplete(): carries the last len(tag)-1 bytes across chunks."""
+    k = len(tag) - 1
+    carry = b""
+    for c in chunks:
+        if tag in carry + c[:k] or tag in c:
+            return True
+        carry = (carry + c)[-k:] if k else b""
+    return False
+
+
 class OtaSim:
     """Arm state machine + rollback-boot simulation (mirrors otaArmTry / otaUploadGate / otaHealthTick)."""
 
@@ -636,8 +647,8 @@ class OtaSim:
         err = ota_check_header(body[:512])
         if err == "ok" and hashlib.sha256(body).digest() != self.sha:
             err = "sha_mismatch"
-        if err == "ok" and OTA_IMG_TAG not in body:
-            err = "wrong_project"
+        if err == "ok" and OTA_IMG_TAG not in body:   # marker missing / partial: firmware otaTagComplete()
+            err = "bad_image"
         if err != "ok":
             self.phase, self.last_err = "idle", err
             return 422, {"err": err}

@@ -193,7 +193,7 @@ def test_sha_mismatch_rejected_and_nothing_installed(srv):
     ({"chip": 0x0005}, "wrong_chip"),
     ({"desc": 0x12345678}, "bad_descriptor"),
     ({"project": b"some-other-project"}, "wrong_project"),
-    ({"tag": False}, "wrong_project"),        # buddy_listen: same generic project_name, no buddy_workout tag
+    ({"tag": False}, "bad_image"),            # buddy_listen: same generic project_name, no buddy_workout marker -> 422 bad_image
 ])
 def test_wrong_images_rejected_even_with_matching_sha(srv, kw, err):
     img = make_test_image(100_000, **kw)
@@ -287,14 +287,15 @@ def test_slice7_firmware_invariants():
     # order: header check -> begin -> write; digest + tag + esp_ota_end before set_boot_partition
     assert up.index("otaCheckHeader(") < up.index("esp_ota_begin(") < up.index("esp_ota_write(")
     sb = up.index("esp_ota_set_boot_partition(")
-    for before in ("otaDigestEq(got, want)", "tag.found", "esp_ota_end(h)", "g_ota_bytes != size"):
+    for before in ("otaDigestEq(got, want)", "otaTagComplete(&tag)", "esp_ota_end(h)", "g_ota_bytes != size"):
         assert up.index(before) < sb, before
     assert "esp_ota_abort(h)" in up
     # rollback
     assert 'extern "C" bool verifyRollbackLater() { return true; }' in ota
     tick = _func_body(ota, "static void otaHealthTick(")
     assert "otaHealthOk(" in tick and "esp_ota_mark_app_valid_cancel_rollback()" in tick and "OTA_DEADLINE_MS" in tick
-    assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaBootInit(")
+    assert "otaRollback(" in _func_body(ota, "static void otaBootInit(")
+    assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaRollback(")
     assert "#define OTA_DEADLINE_MS 180000u" in core and "#define OTA_ARM_TTL_MS 120000u" in core
     # concurrency: voice wins, writes 503 while active, compaction stands down / aborts, LCD + voice in loop
     gate = _func_body(web, "static bool checkWriteGate(")
@@ -428,3 +429,51 @@ def test_slice7_spa_update_flow_e2e(tmp_path: Path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+# ---------------- Sage checks on PR #7 ----------------
+def test_marker_missing_or_partial_at_end_is_422_bad_image(srv):
+    from workout.mock_server import OTA_IMG_TAG, ota_tag_scan
+    cases = []
+    cases.append(make_test_image(100_000, tag=False))                       # no marker at all
+    for keep in (1, 5, len(OTA_IMG_TAG) - 1):                               # partial marker at the very end
+        b = bytearray(make_test_image(100_000, tag=False))
+        b[-keep:] = OTA_IMG_TAG[:keep]
+        cases.append(bytes(b))
+    for img in cases:
+        srv.ota.last_arm_at = None
+        assert _arm(srv, img)[0] == 200
+        st, j, h = _upload(srv, img)
+        assert (st, j["err"]) == (422, "bad_image")
+        assert h.get("Connection") == "close"
+    assert not srv.ota.images and srv.ota.slot == "app0"
+    # marker split across the 512 B first read and 4 KB chunk boundaries is found (every split offset)
+    for B in (512, 4096, 8192):
+        for k in range(1, len(OTA_IMG_TAG)):
+            b = bytearray(make_test_image(100_000, tag=False))
+            b[B - k:B - k + len(OTA_IMG_TAG)] = OTA_IMG_TAG
+            chunks = [bytes(b[:512])] + [bytes(b[o:o + 4096]) for o in range(512, len(b), 4096)]
+            assert ota_tag_scan(chunks), (B, k)
+            assert b"".join(chunks) == bytes(b)
+    assert not ota_tag_scan([cases[0][:512], cases[0][512:]])
+
+
+def test_rollback_deadline_timer_armed_before_wifi_connect():
+    """Sage check 2: the 180 s rollback deadline is an esp_timer one-shot armed at the start of setup(),
+    before Wi-Fi connect begins, so a hang while connecting still rolls back."""
+    ino = (FW_DIR / "buddy_workout.ino").read_text()
+    ota = (FW_DIR / "buddy_ota.h").read_text()
+    setup = _func_body(ino, "void setup()")
+    assert "otaBootInit();" in setup
+    i_init = setup.index("otaBootInit();")
+    for later in ("WiFi.mode(", "startWifiNonBlocking(", "startHttpServer(", "bsr_start(", "storeInit("):
+        assert i_init < setup.index(later), later
+    assert setup.lstrip("{ \n").startswith("otaBootInit();")
+    assert "otaBootInit()" not in _func_body(ino, "void loop()")
+    boot = _func_body(ota, "static void otaBootInit(")
+    assert "esp_timer_create(" in boot and "esp_timer_start_once(g_ota_deadline_timer" in boot
+    assert "OTA_DEADLINE_MS - now" in boot                     # 180 s counted from reset
+    cb = _func_body(ota, "static void otaDeadlineCb(")
+    assert "g_ota_pending_verify" in cb and "otaRollback(" in cb   # fires independently of loop()
+    assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaRollback(")
+    assert "a.dispatch_method = ESP_TIMER_TASK;" in boot
