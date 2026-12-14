@@ -518,7 +518,7 @@ const api={
   }
 };
 // Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
-const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudAscii(String(d&&d.session?(SN[d.session]||d.session):'')).slice(0,16)});
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudCut(hudAscii(String(d&&d.session?(SN[d.session]||d.session):'')),16)});
 const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
@@ -579,6 +579,11 @@ const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
 // rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
 // The Buddy LCD font is ASCII-only: map typographic characters to ASCII, anything else to '?'. Used for every HUD event payload.
+// N9: cut an ASCII LCD label to n chars without leaving a partial mapped expansion at the end.
+// If the cut falls inside ' - ', ' deg' or '...', drop the whole expansion; then trim trailing spaces and '-'/'...' leftovers.
+const hudCut=(s,n)=>{if(s.length<=n)return s;let c=s.slice(0,n);
+ for(const x of [' - ',' deg','...'])for(let k=1;k<x.length;k++)if(s[n-k+x.length-1]!==undefined&&c.endsWith(x.slice(0,k))&&s.startsWith(x,n-k)){c=c.slice(0,n-k);break}
+ return c.replace(/[\s.-]+$/,'')};
 const hudAscii=t=>String(t).replace(/\s*[\u00B7\u2022]\s*/g,' - ').replace(/[\u2013\u2014\u2012\u2015]/g,'-').replace(/\u00D7/g,'x').replace(/\u00B0/g,' deg').replace(/[\u2018\u2019\u201A\u2032]/g,"'").replace(/[\u201C\u201D\u201E\u2033]/g,'"').replace(/\u2026/g,'...').replace(/[^\x20-\x7E]/g,'?');
 // N5: the LCD keeps counting while the quit dialog pauses the phone's timers. On Keep going, re-send the active countdown
 // with the seconds left (queued rest_start, same payload as the countdown itself), so the LCD matches the phone again.
