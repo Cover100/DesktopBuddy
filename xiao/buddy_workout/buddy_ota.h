@@ -244,8 +244,13 @@ static bool g_ota_rolled_back = false;   // the previous boot rolled back from a
 static uint32_t g_ota_loop_beats = 0;
 
 static esp_timer_handle_t g_ota_deadline_timer = nullptr;
+// Set by otaLogBoot() once Serial.begin has run. otaRollback() is also reached from otaBootInit()
+// (3rd-boot path), which runs before Serial.begin, so it must not print there.
+static bool g_ota_serial_ready = false;
 static void otaRollback(const char *why) {
-  Serial.printf("OTA: %s, rolling back\n", why);
+  // Follow-up 1: before Serial.begin just skip the line. No deferral is needed: a successful rollback
+  // reboots immediately (RAM is lost anyway), and skipping adds no delay or blocking to the rollback.
+  if (g_ota_serial_ready) Serial.printf("OTA: %s, rolling back\n", why);
   Preferences p;
   if (p.begin("buddy_ota", false)) { p.putBool("rolled", true); p.end(); }
   esp_ota_mark_app_invalid_rollback_and_reboot();
@@ -263,6 +268,7 @@ static uint8_t g_ota_boot_tries = 0;
 static uint32_t g_ota_boot_left_ms = 0;
 // N6 (Hale PR #7): otaBootInit runs before Serial.begin, so its log lines are printed here instead.
 static void otaLogBoot() {
+  g_ota_serial_ready = true;   // follow-up 1: Serial is up from here on (rollback lines may print)
   if (!g_ota_pending_verify) return;
   Serial.printf("OTA: pending verify on %s (try %u)\n", g_ota_boot_slot, g_ota_boot_tries);
   if (g_ota_deadline_timer) Serial.printf("OTA: rollback deadline armed (%lu ms left)\n", (unsigned long)g_ota_boot_left_ms);
@@ -314,7 +320,15 @@ static void otaHealthTick(uint32_t now, bool srOk, bool wifiOk) {
       if (p.begin("buddy_ota", false)) { p.putUChar("tries", 0); p.putBool("rolled", false); p.end(); }
       Serial.println("OTA: new image marked valid");
     } else {
-      g_ota_pending_verify = true;   // retry next loop; the deadline timer is still armed
+      g_ota_pending_verify = true;   // retry next loop; the deadline timer is normally still armed
+      // Follow-up 2: if the one-shot deadline fired inside the gap above (flag clear, so it did
+      // nothing), it is no longer active and the restored flag would have no deadline. Re-arm it for
+      // the time left until 180 s from reset (at least 1 s). Chosen over a loop() fallback because the
+      // timer also covers a hung loop(), and this branch returns before the loop() fallback anyway.
+      if (g_ota_deadline_timer && !esp_timer_is_active(g_ota_deadline_timer)) {
+        uint32_t left = otaDeadlineRearmMs(now);   // same clock as the loop() fallback
+        esp_timer_start_once(g_ota_deadline_timer, (uint64_t)left * 1000ULL);
+      }
     }
     return;
   }
