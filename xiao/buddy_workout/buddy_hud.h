@@ -59,14 +59,14 @@ static inline const char *hudFindValue(const char *body, const char *key) {
   return hudSkipWs(p + 1);
 }
 
-// Switch-sides payload in "next": "Switch to L" or "Switch to R", optionally followed by " · <exercise>".
+// Switch-sides payload in "next": "Switch to L" or "Switch to R", optionally followed by " - <exercise>".
 // Returns 1 (to LEFT) or 2 (to RIGHT), 0 when it is not a switch. The "Switch to " prefix and side are removed,
 // so next keeps only the exercise name. Legacy "Switch to LEFT"/"Switch to RIGHT" (no exercise) give an empty name.
 static inline uint8_t hudSwitchSide(char *next) {
   if (strncmp(next, "Switch to ", 10) != 0) return 0;
   const char *p = next + 10;
   uint8_t sw;
-  if ((p[0] == 'L' || p[0] == 'R') && (p[1] == 0 || (p[1] == ' ' && p[2] == (char)0xFA && p[3] == ' '))) { sw = p[0] == 'R' ? 2 : 1; p += p[1] ? 4 : 1; }
+  if ((p[0] == 'L' || p[0] == 'R') && (p[1] == 0 || (p[1] == ' ' && p[2] == '-' && p[3] == ' '))) { sw = p[0] == 'R' ? 2 : 1; p += p[1] ? 4 : 1; }
   else if (strncmp(p, "LEFT", 4) == 0 && p[4] == 0) { sw = 1; p += 4; }
   else if (strncmp(p, "RIGHT", 5) == 0 && p[5] == 0) { sw = 2; p += 5; }
   else return 0;
@@ -84,9 +84,8 @@ static inline int hudCopyText(const char *p, char *out, size_t max) {
   int cut = 0;
   while (*p && *p != '"') {
     char c = *p++;
-    if (c == '\\') { if (!*p) return 0; c = *p++; if (c == 'u') { char u[5] = {0}; for (int i = 0; i < 4 && *p; i++) u[i] = *p++; c = strcmp(u, "00b7") == 0 || strcmp(u, "00B7") == 0 ? (char)0xFA : '?'; } }
-    if ((unsigned char)c == 0xC2 && (unsigned char)*p == 0xB7) { p++; c = (char)0xFA; }   // UTF-8 "·" -> CP437 middle dot
-    if ((unsigned char)c != 0xFA && ((unsigned char)c < 32 || (unsigned char)c > 126)) c = '?';
+    if (c == '\\') { if (!*p) return 0; c = *p++; if (c == 'u') { for (int i = 0; i < 4 && *p; i++) p++; c = '?'; } }
+    if ((unsigned char)c < 32 || (unsigned char)c > 126) c = '?';   // ASCII-only font: anything else is drawn as '?'
     if (n < max) out[n++] = c; else cut = 1;
   }
   if (*p != '"') return 0;

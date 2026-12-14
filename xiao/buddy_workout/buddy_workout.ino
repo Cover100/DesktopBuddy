@@ -351,7 +351,7 @@ static void hudRestBar(int w, uint16_t col) {
 static void hudNextLine(int cy, bool go) {
   if (!restNext[0]) return;
   char nm[HUD_NEXT_MAX + 10];
-  if (restSwitch) snprintf(nm, sizeof(nm), "%s \xFA %s", restNext, go ? (restSwitch == 2 ? "RIGHT" : "LEFT") : (restSwitch == 2 ? "R" : "L"));
+  if (restSwitch) snprintf(nm, sizeof(nm), "%s - %s", restNext, go ? (restSwitch == 2 ? "RIGHT" : "LEFT") : (restSwitch == 2 ? "R" : "L"));
   else snprintf(nm, sizeof(nm), "%s", restNext);
   bool pfx = !(go && restSwitch);             // "Next: " prefix, except on the switch GO! frame
   int ell = 0, k;
@@ -438,7 +438,7 @@ static void hudNudgeDraw(int wday) {
   const char *nm = cfg.names[hudDayNameIndex(wday)];
   hudText("Workout time?", 160, 142, 4, C_CREAM);
   char b[32];
-  snprintf(b, sizeof(b), "%s \xFA ~30 min", nm[0] ? nm : DAYS[wday % 7]);
+  snprintf(b, sizeof(b), "%s - ~30 min", nm[0] ? nm : DAYS[wday % 7]);
   hudText(b, 160, 180, 2, C_TEAL);
   hudText("Start on your phone", 160, 216, 2, C_MIST);
   hudScreen = HUD_NUDGE;
