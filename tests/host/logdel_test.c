@@ -154,6 +154,34 @@ int main(void) {
   CHECK(sh.appended == 400 && lines == 300 && !has(sh.file, sh.n, "victim"));   // no append lost, nothing torn
   CHECK(sh.n > 0 && sh.file[sh.n - 1] == '\n');
 
+  // ---- cardio attached to a workout: cardio id == session id (current main csave(): id YYYYMMDD-<session>[x]) ----
+  CmpWorkoutDel wd = { "20261214-upper_a", 0, 1 };
+  const char *wk = REAL14 "\n"
+    "{\"t\":\"cardio\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\",\"session\":\"upper_a\",\"mode\":\"zone2_walk\",\"duration_min\":15}\n"
+    "{\"t\":\"cardio\",\"id\":\"20261214-upper_ax\",\"date\":\"2026-12-14\",\"session\":\"upper_a\",\"mode\":\"zone2_walk\",\"duration_min\":20}\n"
+    "{\"t\":\"cardio\",\"id\":\"20261214-cardio_a\",\"date\":\"2026-12-14\",\"session\":\"cardio_a\",\"mode\":\"intervals\",\"duration_min\":30}\n"
+    "{\"t\":\"body\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\",\"weight_kg\":72}\n"
+    "{\"t\":\"session\",\"id\":\"20261214-upper_ax\",\"date\":\"2026-12-14\",\"notes\":\"\\\"id\\\":\\\"20261214-upper_a\\\"\"}\n"
+    REAL15 "\n";
+  CHECK(filt(wk, outb, &n, cmpDropWorkout, &wd) == 2 && wd.primary == 1);   // session + attached cardio only
+  const char *wkeep = "{\"t\":\"cardio\",\"id\":\"20261214-upper_ax\",\"date\":\"2026-12-14\",\"session\":\"upper_a\",\"mode\":\"zone2_walk\",\"duration_min\":20}\n"
+    "{\"t\":\"cardio\",\"id\":\"20261214-cardio_a\",\"date\":\"2026-12-14\",\"session\":\"cardio_a\",\"mode\":\"intervals\",\"duration_min\":30}\n"
+    "{\"t\":\"body\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\",\"weight_kg\":72}\n"
+    "{\"t\":\"session\",\"id\":\"20261214-upper_ax\",\"date\":\"2026-12-14\",\"notes\":\"\\\"id\\\":\\\"20261214-upper_a\\\"\"}\n"
+    REAL15 "\n";
+  CHECK(n == strlen(wkeep) && !memcmp(outb, wkeep, n));   // standalone cardio on the same day: byte-intact
+  // unknown session: primary 0 even when cardio with that id exists (the store then writes nothing)
+  CmpWorkoutDel unk = { "20261215-upper_a", 0, 1 };
+  CHECK(filt("{\"t\":\"cardio\",\"id\":\"20261215-upper_a\",\"date\":\"2026-12-15\"}\n", outb, &n, cmpDropWorkout, &unk) == 1 && unk.primary == 0);
+  // cross-month: session saved 1 Jan, its cardio logged 31 Dec -> each file filtered with the same rule
+  CmpWorkoutDel nyw = { "20261231-upper_push", 0, 1 };
+  CHECK(filt("{\"t\":\"cardio\",\"id\":\"20261231-upper_push\",\"date\":\"2026-12-31\",\"session\":\"upper_push\"}\n" REAL15 "\n", outb, &n, cmpDropWorkout, &nyw) == 1
+        && nyw.primary == 0 && n == strlen(REAL15) + 1 && !memcmp(outb, REAL15 "\n", n));
+  CHECK(filt("{\"t\":\"session\",\"id\":\"20261231-upper_push\",\"date\":\"2027-01-01\"}\n", outb, &n, cmpDropWorkout, &nyw) == 1 && nyw.primary == 1 && n == 0);
+  // t=cardio on its own: only that cardio entry
+  CmpKeyMatch kc = { "cardio", "20261214-upper_a" };
+  CHECK(filt(wk, outb, &n, cmpDropKey, &kc) == 1 && has(outb, n, "\"t\":\"session\",\"id\":\"20261214-upper_a\""));
+
   if (fails) { printf("%d failure(s)\n", fails); return 1; }
   printf("history delete core: all checks passed\n");
   return 0;

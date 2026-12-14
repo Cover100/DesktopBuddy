@@ -94,6 +94,19 @@ def is_seed_line(raw: bytes) -> bool:
     return o.get("t") == "session" and o.get("id") == SEED_SESSION_ID
 
 
+def workout_matcher(rid: str, primary: list[int]):
+    """Session lines with this id plus the cardio attached to the workout (cardio id == session id), as cmpDropWorkout."""
+    def drop(raw: bytes) -> bool:
+        o = _top_fields(raw)
+        if o is None or o.get("id") != rid:
+            return False
+        if o.get("t") == "session":
+            primary[0] += 1
+            return True
+        return o.get("t") == "cardio"
+    return drop
+
+
 def key_matcher(t: str, rid: str):
     def drop(raw: bytes) -> bool:
         o = _top_fields(raw)
@@ -228,19 +241,37 @@ class BuddyStore:
                 self.write_whole(path, out)
             return dropped
 
-    def filter_all_months(self, drop) -> tuple[int, int]:
-        """(lines removed, months touched) over every month file, under the store lock (storeFilterAllMonths)."""
+    def filter_all_months(self, drop, write: bool = True) -> tuple[int, int]:
+        """(lines removed, months touched) over every month file, under the store lock (storeFilterAllMonths).
+        write=False: count only."""
         with self._lock:
             removed = touched = 0
             for item in self.list_months():
-                n = self.filter_month(item["m"], drop)
+                if write:
+                    n = self.filter_month(item["m"], drop)
+                else:
+                    p = self.month_path(item["m"])
+                    n = filter_ndjson(p.read_bytes(), drop)[0] if p.exists() else 0
                 if n:
                     removed += n
                     touched += 1
             return removed, touched
 
-    def delete_record(self, t: str, rid: str) -> tuple[int, int]:
-        return self.filter_all_months(key_matcher(t, rid))
+    def delete_record(self, t: str, rid: str) -> tuple[int, int, int]:
+        """(lines removed, months touched, attached cardio lines removed)."""
+        if t != "session":
+            removed, months = self.filter_all_months(key_matcher(t, rid))
+            return removed, months, 0
+        # session + attached cardio in one locked operation (storeDeleteWorkout): pass 1 counts the
+        # session's own lines; if there are none nothing is written (404), so cardio never goes alone.
+        with self._lock:
+            primary = [0]
+            self.filter_all_months(workout_matcher(rid, primary), write=False)
+            if primary[0] == 0:
+                return 0, 0, 0
+            primary = [0]
+            removed, months = self.filter_all_months(workout_matcher(rid, primary))
+            return removed, months, removed - primary[0]
 
     def drop_seed_lines(self) -> tuple[int, int]:
         return self.filter_all_months(is_seed_line)
@@ -1284,14 +1315,14 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             self._send_err(400, "bad_record")
             return
         try:
-            removed, months = self.server.store.delete_record(t, rid)
+            removed, months, cardio = self.server.store.delete_record(t, rid)
         except ValueError:
             self._send_err(500, "write_failed")
             return
         if not removed:
             self._send_err(404, "not_found")
             return
-        self._send_json(200, {"ok": True, "removed": removed, "months": months})
+        self._send_json(200, {"ok": True, "removed": removed, "months": months, "cardio": cardio})
 
 
 def main(argv: list[str] | None = None) -> int:

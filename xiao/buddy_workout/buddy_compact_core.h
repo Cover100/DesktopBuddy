@@ -341,6 +341,22 @@ static inline int cmpDropKey(const char *s, size_t n, void *ctx) {
   if (!cmpTopFields(s, n, &o) || !o.hasT || !o.hasId) return 0;
   return cmpFieldIs(s, o.tb, o.te, k->t) && cmpFieldIs(s, o.ib, o.ie, k->id);
 }
+// Cardio attached to a workout (Reports update, Delivery Lead decision): current main writes a cardio line
+// {t:"cardio", id:<YYYYMMDD-session>[x], date, session, ...}; its "id" is the workout's session id (the same
+// YYYYMMDD-<session> the strength session gets), with "x" appended when it was logged for another weekday.
+// So a cardio entry belongs to a strength session when its id equals the session id exactly. There is no
+// other link field. Deleting t=session drops the session's lines AND the cardio lines with the same id,
+// in the same locked pass; t=cardio deletes only that cardio entry.
+typedef struct { const char *id; uint32_t primary; int tally; } CmpWorkoutDel;   // tally: count session lines (pass 1 only)
+static inline int cmpDropWorkout(const char *s, size_t n, void *ctx) {
+  CmpWorkoutDel *k = (CmpWorkoutDel *)ctx;
+  CmpInfo o;
+  if (!cmpTopFields(s, n, &o) || !o.hasT || !o.hasId) return 0;
+  if (!cmpFieldIs(s, o.ib, o.ie, k->id)) return 0;
+  if (cmpFieldIs(s, o.tb, o.te, "session")) { if (k->tally) k->primary++; return 1; }
+  return cmpFieldIs(s, o.tb, o.te, "cardio");
+}
+
 // DELETE /api/log arguments: a workout row (strength session or cardio entry) and a plain SPA id.
 static inline int cmpDeleteArgsOk(const char *t, const char *id) {
   if (!t || !id || (strcmp(t, "session") != 0 && strcmp(t, "cardio") != 0)) return 0;

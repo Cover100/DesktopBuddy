@@ -61,7 +61,7 @@ const api={
   // are all derived from DB.logs, so they recompute on the next render), then queue the device delete
   // behind any pending writes (FIFO), so a queued POST of the same record can never land after it.
   del(t,id){
-    const k=t+':'+id,gone=l=>l&&l.t+':'+l.id===k;
+    const k=t+':'+id,gone=l=>l&&(l.t+':'+l.id===k||(t==='session'&&l.t==='cardio'&&l.id===id));   // a workout takes its attached cardio (same id) with it
     DB.months.forEach(c=>{if(c.lines.some(gone)){c.lines=c.lines.filter(l=>!gone(l));c.bytes=-1}});
     DB.logs=DB.logs.filter(l=>!gone(l));
     return api.enqueue('DELETE','/api/log?t='+encodeURIComponent(t)+'&id='+encodeURIComponent(id),null,{});

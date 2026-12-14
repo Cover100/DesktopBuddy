@@ -741,16 +741,17 @@ static esp_err_t hLogDelete(httpd_req_t *req) {
       httpd_query_key_value(q, "id", id, sizeof(id)) != ESP_OK || !cmpDeleteArgsOk(t, id))
     return sendJson(req, "400 Bad Request", "{\"err\":\"bad_record\"}");
   CmpKeyMatch key = { t, id };
-  int months = 0;
-  bool err = false;
+  int months = 0, primary = 0;
+  bool err = false, workout = strcmp(t, "session") == 0;
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
-  int removed = storeFilterAllMonths(cmpDropKey, &key, &months, &err);
+  // t=session also removes the cardio attached to the workout (same id), in the same locked operation
+  int removed = workout ? storeDeleteWorkout(id, &primary, &months, &err) : storeFilterAllMonths(cmpDropKey, &key, &months, &err);
   xSemaphoreGive(g_fs_mutex);
   if (removed > 0) { g_last_workout_ymd = 0; g_hud_rescan = true; }   // nudge: re-derive "logged today"
   if (err) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
-  if (!removed) return sendJson(req, "404 Not Found", "{\"err\":\"not_found\"}");
-  char buf[64];
-  snprintf(buf, sizeof(buf), "{\"ok\":true,\"removed\":%d,\"months\":%d}", removed, months);
+  if (!removed || (workout && !primary)) return sendJson(req, "404 Not Found", "{\"err\":\"not_found\"}");
+  char buf[80];
+  snprintf(buf, sizeof(buf), "{\"ok\":true,\"removed\":%d,\"months\":%d,\"cardio\":%d}", removed, months, workout ? removed - primary : 0);
   return sendJson(req, "200 OK", buf);
 }
 

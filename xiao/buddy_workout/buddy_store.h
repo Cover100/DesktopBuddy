@@ -290,7 +290,12 @@ static bool storeFilterRewrite(const char *path, CmpDropFn drop, void *dctx, cha
 
 // Removes every line drop() matches from one month file. Caller holds g_fs_mutex.
 // Returns lines removed (0 = file not touched at all), or -1 on error (original kept).
+static int storeFilterMonthChecked(const char *path, CmpDropFn drop, void *dctx, bool write);
 static int storeFilterMonth(const char *path, CmpDropFn drop, void *dctx) {
+  return storeFilterMonthChecked(path, drop, dctx, true);
+}
+// write=false: count only (pass 1 of a two-pass operation), never rewrite.
+static int storeFilterMonthChecked(const char *path, CmpDropFn drop, void *dctx, bool write) {
   if (!g_fs_ok || !LittleFS.exists(path)) return 0;
   char *line = (char *)heap_caps_malloc(CMP_MAX_LINE + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!line) line = (char *)malloc(CMP_MAX_LINE + 1);
@@ -302,6 +307,8 @@ static int storeFilterMonth(const char *path, CmpDropFn drop, void *dctx) {
   if (storeFilterPass(path, &a)) {
     if (a.dropped == 0) {
       res = 0;                                    // idempotent: no match, no flash write
+    } else if (!write) {
+      res = (int)a.dropped;                       // count only
     } else {
       File f = LittleFS.open(path, "r");
       size_t sz = f ? f.size() : 0;
@@ -315,12 +322,10 @@ static int storeFilterMonth(const char *path, CmpDropFn drop, void *dctx) {
   return res;
 }
 
-// Runs storeFilterMonth over every month file (a session can span a month boundary, and older
-// duplicates can sit in any month). Caller holds g_fs_mutex. Returns total lines removed.
-static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, bool *err) {
-  static char months[240][8];   // 20 years; static is safe because every caller holds g_fs_mutex
+// Month files in /data/log as "YYYY-MM". Static list: every caller holds g_fs_mutex.
+static char g_store_months[240][8];   // 20 years
+static int storeListMonthFiles() {
   int nm = 0;
-  *monthsTouched = 0; *err = false;
   File dir = LittleFS.open("/data/log");
   if (!dir || !dir.isDirectory()) return 0;
   File f = dir.openNextFile();
@@ -330,20 +335,56 @@ static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, 
     int slash = name.lastIndexOf('/');
     String base = slash >= 0 ? name.substring(slash + 1) : name;
     if (base.endsWith(".ndjson") && base.length() == 14 && isValidMonthStr(base.substring(0, 7).c_str())) {
-      memcpy(months[nm], base.c_str(), 7); months[nm][7] = '\0'; nm++;
+      memcpy(g_store_months[nm], base.c_str(), 7); g_store_months[nm][7] = '\0'; nm++;
     }
     f = dir.openNextFile();
   }
   if (f) f.close();
   dir.close();
+  return nm;
+}
+
+// Runs storeFilterMonth over every month file (a session can span a month boundary, and older
+// duplicates can sit in any month). Caller holds g_fs_mutex. Returns total lines removed.
+static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, bool *err) {
+  int nm = storeListMonthFiles();
+  *monthsTouched = 0; *err = false;
   int removed = 0;
   for (int i = 0; i < nm; i++) {
     char path[40];
-    snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", months[i]);
+    snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[i]);
     int r = storeFilterMonth(path, drop, dctx);
     if (r < 0) { *err = true; Serial.printf("[fs] filter %s failed, original kept\n", path); }
     else if (r > 0) { removed += r; (*monthsTouched)++; }
   }
+  return removed;
+}
+
+// Delete a workout (Reports update): the session's lines plus the cardio entries attached to it
+// (cmpDropWorkout: cardio whose id equals the session id). Caller holds g_fs_mutex, so both passes see the
+// same files. Pass 1 counts the session's own lines in every month; if there are none nothing is written
+// (unknown id -> 404), so attached cardio never goes without its workout. Pass 2 rewrites, in one filter
+// pass per month, every month that holds the session or its cardio (a session can span a month boundary,
+// and its cardio can be logged in another month). *primary = session lines removed.
+static int storeDeleteWorkout(const char *id, int *primary, int *monthsTouched, bool *err) {
+  CmpWorkoutDel k = { id, 0, 1 };
+  *primary = 0; *monthsTouched = 0; *err = false;
+  int nm = storeListMonthFiles(), removed = 0;
+  for (int pass = 0; pass < 2; pass++) {
+    for (int i = 0; i < nm; i++) {
+      char path[40];
+      snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[i]);
+      int r = storeFilterMonthChecked(path, cmpDropWorkout, &k, pass == 1);
+      if (r < 0) { *err = true; Serial.printf("[fs] delete %s failed, original kept\n", path); }
+      else if (pass == 1 && r > 0) { removed += r; (*monthsTouched)++; }
+    }
+    if (*err) return 0;
+    if (pass == 0) {
+      if (k.primary == 0) return 0;               // unknown session: nothing written
+      k.tally = 0;
+    }
+  }
+  *primary = (int)k.primary;
   return removed;
 }
 

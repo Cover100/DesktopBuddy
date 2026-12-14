@@ -63,6 +63,10 @@ def real_session(ymd: str, pull, dip, inc_kg=15, row=(10, 9), notes=""):
 REAL14 = real_session("20261214", [10, 9, 9], [9, 8, 8], notes='first day "src":"baseline" in notes only')
 REAL21 = real_session("20261221", [8, 8, 7], [9, 9, 8])
 REAL28 = real_session("20261228", [7, 7, 6], [8, 8, 8])
+LINKED14 = _j({"t": "cardio", "id": "20261214-upper_a", "date": "2026-12-14", "session": "upper_a", "mode": "zone2_walk",
+               "duration_min": 15, "speed_kmh": 5.5, "incline_pct": 6})          # attached to the 14 Dec workout (same id)
+SAME_DAY_CARDIO = _j({"t": "cardio", "id": "20261214-cardio_a", "date": "2026-12-14", "session": "cardio_a", "mode": "intervals",
+                      "duration_min": 25, "speed_kmh": 8, "incline_pct": 1})   # standalone, same day
 CARDIO16 = _j({"t": "cardio", "id": "20261216-cardio_a", "date": "2026-12-16", "session": "cardio_a", "mode": "zone2_walk",
                "duration_min": 30, "speed_kmh": 5.5, "incline_pct": 8})
 BODY13_REAL = _j({"t": "body", "id": "20261213-body", "date": "2026-12-13", "weight_kg": 72.4})   # same id/date as the seed, no marker
@@ -152,13 +156,14 @@ def test_delete_removes_every_entry_and_keeps_neighbours_byte_intact(srv):
     s, url = srv
     edit = _j({"t": "session", "id": "20261214-upper_a", "date": "2026-12-14", "effort_rpe": 9, "notes": "re-saved"})
     tomb = _j({"id": "20261214-upper_a", "t": "session", "deleted": True})
-    cardio_same_id = _j({"t": "cardio", "id": "20261214-upper_a", "date": "2026-12-14", "mode": "zone2_walk", "duration_min": 20})
+    attached = _j({"t": "cardio", "id": "20261214-upper_a", "date": "2026-12-14", "session": "upper_a", "mode": "zone2_walk", "duration_min": 20})
     crlf = REAL21 + b"\r"
-    keep = [CARDIO16, cardio_same_id, crlf, b"", b"not json {", BODY13_REAL]
-    _put_month(s.store, "2026-12", [REAL14, keep[0], edit, keep[1], keep[2], tomb, keep[3], keep[4], keep[5]], final_nl=False)
+    keep = [CARDIO16, crlf, b"", b"not json {", BODY13_REAL]
+    _put_month(s.store, "2026-12", [REAL14, keep[0], edit, attached, keep[1], tomb, keep[2], keep[3], keep[4]], final_nl=False)
     nov = _put_month(s.store, "2026-11", [real_session("20261102", [5], [5])])
     code, _, body = _req(url, "DELETE", "/api/log?t=session&id=20261214-upper_a", headers=AUTH)
-    assert code == 200 and json.loads(body) == {"ok": True, "removed": 3, "months": 1}
+    # the attached cardio (same id) goes with the workout
+    assert code == 200 and json.loads(body) == {"ok": True, "removed": 4, "months": 1, "cardio": 1}
     # sets, per-side L/R, RPE/notes all live in the session line; its re-save and tombstone go too
     assert s.store.month_path("2026-12").read_bytes() == b"".join(k + b"\n" for k in keep)
     assert s.store.month_path("2026-11").read_bytes() == nov
@@ -181,7 +186,7 @@ def test_cross_month_session_is_removed_from_every_file(srv):
     _put_month(s.store, "2026-12", dec)
     _put_month(s.store, "2027-01", jan)
     code, _, body = _req(url, "DELETE", "/api/log?t=session&id=20261231-upper_push", headers=AUTH)
-    assert code == 200 and json.loads(body) == {"ok": True, "removed": 2, "months": 2}
+    assert code == 200 and json.loads(body) == {"ok": True, "removed": 2, "months": 2, "cardio": 0}
     assert s.store.month_path("2026-12").read_bytes() == REAL28 + b"\n" + CARDIO16 + b"\n"
     assert s.store.month_path("2027-01").read_bytes() == jan[1] + b"\n"
 
@@ -243,6 +248,46 @@ def test_backup_restore_still_works_after_delete(srv):
     assert _req(url, "DELETE", "/api/log?t=session&id=20261214-upper_a", headers=AUTH)[0] == 200   # and can be deleted again
 
 
+def _cardio(cid: str, date: str, session: str, minutes: int = 20) -> bytes:
+    return _j({"t": "cardio", "id": cid, "date": date, "session": session, "mode": "zone2_walk",
+               "duration_min": minutes, "speed_kmh": 5.5, "incline_pct": 8})
+
+
+def test_linked_cardio_is_removed_with_the_session_standalone_cardio_survives(srv):
+    s, url = srv
+    linked = _cardio("20261214-upper_a", "2026-12-14", "upper_a", 15)          # logged for Monday's own session
+    other_day = _cardio("20261214-upper_ax", "2026-12-14", "upper_a", 20)      # "x": logged on Monday for another weekday
+    cardio_day = _cardio("20261216-cardio_a", "2026-12-16", "cardio_a", 30)    # standalone cardio workout
+    same_day_standalone = _cardio("20261214-cardio_a", "2026-12-14", "cardio_a", 25)
+    _put_month(s.store, "2026-12", [REAL14, linked, other_day, same_day_standalone, cardio_day, REAL21])
+    code, _, body = _req(url, "DELETE", "/api/log?t=session&id=20261214-upper_a", headers=AUTH)
+    assert code == 200 and json.loads(body) == {"ok": True, "removed": 2, "months": 1, "cardio": 1}
+    assert s.store.month_path("2026-12").read_bytes() == other_day + b"\n" + same_day_standalone + b"\n" + cardio_day + b"\n" + REAL21 + b"\n"
+    # standalone cardio is still deletable on its own, and that never touches a session
+    code, _, body = _req(url, "DELETE", "/api/log?t=cardio&id=20261214-cardio_a", headers=AUTH)
+    assert code == 200 and json.loads(body)["cardio"] == 0
+    assert s.store.month_path("2026-12").read_bytes() == other_day + b"\n" + cardio_day + b"\n" + REAL21 + b"\n"
+
+
+def test_attached_cardio_in_another_month_and_orphan_cardio_is_404(srv):
+    s, url = srv
+    # cardio logged 31 Dec for the session, the session saved after midnight on 1 Jan
+    linked_dec = _cardio("20261231-upper_push", "2026-12-31", "upper_push")
+    nye = _j({"t": "session", "id": "20261231-upper_push", "date": "2027-01-01", "day": "thu", "session": "upper_push",
+              "ex": [{"ex": "db_bench_flat", "sets": [{"reps": 10, "weight_kg": 20, "completed": True}]}]})
+    _put_month(s.store, "2026-12", [REAL28, linked_dec, CARDIO16])
+    _put_month(s.store, "2027-01", [nye, real_session("20270104", [9], [9])])
+    code, _, body = _req(url, "DELETE", "/api/log?t=session&id=20261231-upper_push", headers=AUTH)
+    assert code == 200 and json.loads(body) == {"ok": True, "removed": 2, "months": 2, "cardio": 1}
+    assert s.store.month_path("2026-12").read_bytes() == REAL28 + b"\n" + CARDIO16 + b"\n"
+    assert s.store.month_path("2027-01").read_bytes() == real_session("20270104", [9], [9]) + b"\n"
+    # no session with that id -> 404, and cardio carrying that id is left alone
+    orphan = _cardio("20270105-lower_a", "2027-01-05", "lower_a")
+    before = _put_month(s.store, "2027-01", [orphan, real_session("20270104", [9], [9])])
+    assert _req(url, "DELETE", "/api/log?t=session&id=20270105-lower_a", headers=AUTH)[0] == 404
+    assert s.store.month_path("2027-01").read_bytes() == before
+
+
 # ---------------- Part A: boot seed cleanup ----------------
 
 def test_boot_seed_cleanup_mixed_fixture_real_lines_byte_identical(tmp_path: Path):
@@ -293,7 +338,11 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     assert h.lstrip("{ \n").startswith("if (!requireAuth(req)) return ESP_OK;")
     assert h.index("requireAuth(req)") < h.index("checkWriteGate(req)") < h.index("cmpDeleteArgsOk(")
     take = h.index("xSemaphoreTake(g_fs_mutex, portMAX_DELAY);")
+    assert take < h.index("storeDeleteWorkout(id, &primary") < h.index("xSemaphoreGive(g_fs_mutex);")
     assert take < h.index("storeFilterAllMonths(cmpDropKey") < h.index("xSemaphoreGive(g_fs_mutex);")
+    dw = _body(store, "static int storeDeleteWorkout(")
+    assert "if (pass == 0) {" in dw and dw.index("if (pass == 0) {") < dw.index("if (k.primary == 0) return 0;")   # count pass first: unknown session -> nothing written
+    assert "cmpDropWorkout" in dw and "storeFilterMonthChecked(path, cmpDropWorkout, &k, pass == 1)" in dw
     assert '"404 Not Found"' in h and "g_hud_rescan = true" in h and "g_last_workout_ymd = 0" in h
     routes = _body(web, "static void startHttpServer()")
     assert re.search(r'\{"/api/log",\s*HTTP_DELETE,\s*hLogDelete,', routes)
@@ -302,7 +351,7 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     # atomic: .tmp written + verified, then the shared storeCommitTmp (orig -> .bak, .tmp -> orig)
     rw = _body(store, "static bool storeFilterRewrite(")
     assert '".tmp"' in rw and "storeCommitTmp(path)" in rw and "LittleFS.remove(tmp)" in rw and "crc == ec.crc" in rw
-    fm = _body(store, "static int storeFilterMonth(")
+    fm = _body(store, "static int storeFilterMonthChecked(const char *path, CmpDropFn drop, void *dctx, bool write) {")
     assert "a.dropped == 0" in fm and "res = 0" in fm          # no match -> no flash write (idempotent)
     # boot cleanup runs after the .tmp/.bak recovery, under the same mutex
     si = _body(store, "static bool storeInit(")
@@ -390,11 +439,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "h = txt();",
       "if (/13 Dec/.test(h)) return 'seed-row-in-history';",
       "const rows = [...document.querySelectorAll('.hbtn')];",
-      "if (rows.filter(r => r.dataset.lp).length !== 4 || rows.length !== 5) return 'lp-rows ' + rows.length;",
+      "if (rows.filter(r => r.dataset.lp).length !== 6 || rows.length !== 7) return 'lp-rows ' + rows.length;",
       "if (!document.querySelector('[data-v=\"session:20261214-upper_a\"]').innerText.includes('Baseline')) return 'badge';",
+      "const hint = document.querySelector('.hhint'); if (!hint || hint.textContent !== 'Hold a workout to delete it') return 'hint-missing ' + (hint && hint.textContent);",
+      "if (!hint.classList.contains('mut') || !hint.classList.contains('sm')) return 'hint-not-muted';",
       "S.toast = null; T.render();",
       "return 'ok';"].join('\n'));
     await shot('history-before.png');
+    await evalJs('document.querySelector(".hhint").scrollIntoView({block:"center"})'); await sleep(100);
+    await shot('history-hint.png');
 
     // B1: long-press opens the menu; the release click does not toggle the row
     await step('longpress', [
@@ -420,6 +473,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "if (md.querySelector('h2').innerText !== 'Delete this workout?' || !/This can't be undone\\./.test(md.innerText)) return 'confirm-text ' + md.innerText;",
       "const a = document.activeElement; if (!a || a.dataset.a !== 'mkeep' || a.innerText !== 'Cancel') return 'cancel-not-default ' + (a && a.outerHTML);",
       "const btns = [...md.querySelectorAll('button')].map(b => b.innerText).join('|'); if (btns !== 'Cancel|Delete workout') return 'buttons ' + btns;",
+      "if (!/Its cardio entry is deleted too\. This can't be undone\./.test(md.innerText)) return 'attached-cardio-not-announced ' + md.innerText;",
       "if (!document.querySelector('[data-a=\"hdelgo\"]').classList.contains('red')) return 'delete-not-red';",
       "return 'ok';"].join('\n'));
     await shot('confirm-dialog.png');
@@ -442,8 +496,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "if (!S.toast || S.toast.m !== 'Workout deleted') return 'toast ' + (S.toast && S.toast.m);",
       "const t = await month('2026-12');",
       "if (t.includes('20261214-upper_a')) return 'device-still-has-it';",
+      "if (T.histItem('cardio:20261214-upper_a') || T.kind('cardio').some(c => c.id === '20261214-upper_a')) return 'attached-cardio-still-shown';",
+      "if (!T.histItem('cardio:20261216-cardio_a') || !T.histItem('cardio:20261214-cardio_a')) return 'standalone-cardio-removed';",
       "console.log('DEC_AFTER_DELETE=' + JSON.stringify(t)); console.log('NOV_AFTER_DELETE=' + JSON.stringify(await month('2026-11')));",
-      "if (T.histItem('session:20261214-upper_a') || /Mon 14 Dec/.test(txt())) return 'row-still-shown';",
+      "if (T.histItem('session:20261214-upper_a') || document.querySelector('[data-v=\"session:20261214-upper_a\"]')) return 'row-still-shown';",
       "const b = T.baseFor('pullup'); if (!b || b.date !== '2026-12-21' || b.sets.map(s => s.reps).join() !== '8,8,7') return 'baseline-not-moved ' + JSON.stringify(b);",
       "if (T.best('pullup').v !== 8) return 'pr-not-rolled-back ' + JSON.stringify(T.best('pullup'));",
       "if (!document.querySelector('[data-v=\"session:20261221-upper_a\"]').innerText.includes('Baseline')) return 'badge-not-moved';",
@@ -496,7 +552,7 @@ def test_history_delete_long_press_recompute_and_restore_e2e(built_spa_hd: Path,
         pytest.skip("google-chrome not available")
     store = BuddyStore(tmp_path / "data")
     # written after "boot", so the seed really sits on the device and the SPA must ignore it by marker
-    dec = [SEED_SESSION, SEED_BODY, REAL14, CARDIO16, REAL21, REAL28]
+    dec = [SEED_SESSION, SEED_BODY, REAL14, LINKED14, SAME_DAY_CARDIO, CARDIO16, REAL21, REAL28]
     _put_month(store, "2026-12", dec)
     nov_line = _j({"t": "body", "id": "20261120-body", "date": "2026-11-20", "weight_kg": 73.0})
     _put_month(store, "2026-11", [nov_line])
@@ -513,10 +569,10 @@ def test_history_delete_long_press_recompute_and_restore_e2e(built_spa_hd: Path,
         assert "HISTORY_DELETE_E2E_OK" in res.stdout
         # after the dialog delete, every other December line was byte-identical (the delete touches nothing else)
         m = re.search(r"DEC_AFTER_DELETE=(.*)", res.stdout)
-        assert m and json.loads(m.group(1)).encode() == b"".join(x + b"\n" for x in dec if x != REAL14)
+        assert m and json.loads(m.group(1)).encode() == b"".join(x + b"\n" for x in dec if x not in (REAL14, LINKED14))
         m = re.search(r"NOV_AFTER_DELETE=(.*)", res.stdout)
         assert m and json.loads(m.group(1)).encode() == nov_line + b"\n"     # other months untouched by the delete
-        for n in ("history-before.png", "longpress-menu.png", "confirm-dialog.png", "history-after.png"):
+        for n in ("history-before.png", "history-hint.png", "longpress-menu.png", "confirm-dialog.png", "history-after.png"):
             assert (shots / n).stat().st_size > 5000
         final = store.month_path("2026-12").read_bytes()
         assert REAL14 in final and REAL28 not in final
