@@ -69,7 +69,7 @@ const gName=(w,st)=>{const f=FX[st.id];return (gAlt(w,st.id)?ALT[st.id][0]:f[0])
 const gSvg=(w,st)=>gAlt(w,st.id)?ALT[st.id][1]:FX[st.id][3];
 const gSecs=(w,id)=>gSpec(w,id).s;
 // dose text of the item as it is being done now ("40 s / side", "2 × 8", "5 / side")
-const gDose=(w,id)=>{const sp=gSpec(w,id);return sp.ty==='timed'?sp.s+' s'+(sp.side?' / side':''):FX[id][1]};
+const gDose=(w,id)=>{const sp=gSpec(w,id);return sp.ty==='timed'?sp.s+' s'+(sp.side?' each side':''):FX[id][1]};
 // The on-screen cue (Finn's text). Arm circles' cue changes at 30 s: the active half is bold white, the other dimmed (data-ph = 0|1). el = seconds run so far, null = plain (Ready page)
 function gCueHtml(w,id,el){const sp=gSpec(w,id);if(!sp.cue)return'';
  if(sp.half&&el!=null){const ph=el>=sp.half[0]?1:0,p=sp.half[1];return '<div class="cue half" id="gcue" data-ph="'+ph+'">'+(ph?esc(p[0]+p[1])+'<b>'+esc(p[2])+'</b>':'<b>'+esc(p[0])+'</b>'+esc(p[1]+p[2]))+'</div>'}
@@ -108,16 +108,18 @@ function vGuideRest(w,b,steps){const st=steps[w.gi],rem=Math.max(0,Math.ceil((w.
  '<div class="sheet" style="padding-top:16px"><button class="xb mute" data-a="mute" aria-pressed="'+S.mute+'" aria-label="'+(S.mute?'Unmute alert sound':'Mute alert sound')+'">'+ic(S.mute?'i-bellx':'i-bell',24)+'</button>'+
  '<div class="cd" id="grs" style="margin-top:0">'+rem+'<small>SECONDS REST</small></div><button class="skip'+(w.gEnd<=clk()?' go':'')+'" data-a="grskip">'+(w.gEnd<=clk()?'NEXT SET':'SKIP REST')+'</button></div></div>'}
 // Guided per-rep hold run: ring for the current hold, position label, rep counter, ✓ always available (no skip)
-const holdRing=(rem,tot)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/tot));
- return '<div class="ring"><svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="'+r+'" fill="none" stroke="#2C2C2E" stroke-width="10"/><circle id="hringp" cx="88" cy="88" r="'+r+'" fill="none" stroke="#56BDF0" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(1)+'"/></svg><div><span id="hn">'+(rem>0?Math.max(1,Math.ceil(rem)):'✓')+'</span><small>'+(rem>0?'HOLD':'DONE')+'</small></div></div>'};
+const holdRing=(rem,tot,col)=>{const r=78,C=2*Math.PI*r,f=Math.max(0,Math.min(1,rem/tot));
+ return '<div class="ring"><svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="'+r+'" fill="none" stroke="#2C2C2E" stroke-width="10"/><circle id="hringp" cx="88" cy="88" r="'+r+'" fill="none" stroke="'+(col||'#56BDF0')+'" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(1)+'"/></svg><div><span id="hn">'+(rem>0?Math.max(1,Math.ceil(rem)):'✓')+'</span><small>'+(rem>0?'HOLD':'DONE')+'</small></div></div>'};
 function vHoldRun(w,b,steps){const st=steps[w.gi],sd=st.side,sp=gSpec(w,st.id),hs=holdState(w,sp),nP=sp.hold.length,k=w.gi+'';
  const pos=hs.ph==='hold'?sp.hold[hs.cur.p]:null,rep=hs.ph==='done'?sp.reps:hs.cur.r+1;
- const lab=hs.ph==='done'?'All '+sp.reps+' reps done':hs.ph==='move'?'Move to the next position':pos[0]+(nP>1?' · position '+(hs.cur.p+1)+' of '+nP:'')+' · hold '+pos[1]+' s';
+ // Designer review: the position name is the big line; a small line under it says "Position 1 of 2 · 3 s" (single-position items: "Hold 1 s"). No cue footer here (the cue stays on the item page)
+ const big=hs.ph==='done'?'All '+sp.reps+' reps done':hs.ph==='move'?'Move to the next position':sp.hold[hs.cur.p][0];
+ const smallTxt=hs.ph!=='hold'?'':(nP>1?'Position '+(hs.cur.p+1)+' of '+nP+' \u00b7 ':'Hold ')+sp.hold[hs.cur.p][1]+' s';
  const top=sd?sideTop(gItemNo(w,b,st)+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.gi/steps.length*100)):gTop(w,b,w.gi,steps.length);
  const stage=sd?sideStage(gSvg(w,st),sd):'<div class="stage"><svg class="ic" style="width:auto;height:min(26dvh,210px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>';
  return '<div class="full">'+top+stage+'<div class="sheet"><div class="row"><h2 class="sp">'+esc(FX[st.id][0])+'</h2>'+(sd?'':stBadge(b,st))+'</div>'+(sd?sideBanner(sd):'')+
- '<div class="hpos" id="hpos">'+esc(lab)+'</div>'+holdRing(hs.ph==='hold'?hs.rem:0,hs.ph==='hold'?pos[1]:1)+
- '<div class="hrep" id="hrep">'+(hs.ph==='done'?'<b>'+sp.reps+'</b> of '+sp.reps+' reps':'Rep <b>'+rep+'</b> of '+sp.reps)+'</div>'+gCueHtml(w,st.id,null)+
+ '<div class="hpos" id="hpos">'+esc(big)+'</div><div class="hsub" id="hsub">'+esc(smallTxt)+'</div>'+holdRing(hs.ph==='hold'?hs.rem:0,hs.ph==='hold'?sp.hold[hs.cur.p][1]:1,sd==='L'?'#F5B43C':'#56BDF0')+
+ '<div class="hrep" id="hrep">'+(hs.ph==='done'?'<b>'+sp.reps+'</b> of '+sp.reps+' reps':'Rep <b>'+rep+'</b> of '+sp.reps)+'</div>'+
  '<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Done, next">'+ic('i-check',34)+'</button></div></div>'}
 function resRows(){const w=S.wo;return w.exs.map((e,i)=>{const L=w.log[i].filter(Boolean);if(!L.length)return'';const c=CAT[e.ex],t=c[1],v=L.map(s=>setTxt(t,s)).join(L.some(lrTxt)?', ':' '),tot=L.reduce((a,s)=>a+(t==='hold'?s.duration_sec:s.reps),0);
  return '<div class="ex">'+tile(c[4])+'<div class="sp"><b>'+exLabel(e)+'</b><span class="sets">'+(t==='rw'&&L[0].weight_kg?fk(L[0].weight_kg)+' kg · ':'')+v+(L.length<e.sets?' <i>('+L.length+' of '+e.sets+')</i>':'')+'</span></div><div class="tot">'+tot+(t==='hold'?'s':'x')+'</div></div>'}).join('')}
