@@ -8,7 +8,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
-const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:seed(),etags:{},months:new Map(),logsLoaded:false};
+const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
 function loadQ(){try{const raw=JSON.parse(lsGet('bd_q')||'[]');if(Array.isArray(raw))raw.forEach(x=>api.q.push({m:x.m,u:x.u,b:x.b,h:x.h||{},res:()=>{},rej:()=>{}}))}catch(e){}S.q=api.q.length}
@@ -31,9 +31,8 @@ const api={
   },
   rebuildLogs(){
     const merged=new Map();
-    seed().forEach(l=>merged.set(l.t+':'+l.id,l));
     [...DB.months.keys()].sort().forEach(m=>{
-      (DB.months.get(m).lines||[]).forEach(l=>merged.set(l.t+':'+l.id,l));
+      (DB.months.get(m).lines||[]).forEach(l=>{if(!isSeed(l))merged.set(l.t+':'+l.id,l)});   // old seed: never part of the history
     });
     DB.logs=[...merged.values()];
   },
@@ -57,6 +56,15 @@ const api={
     const h={'Content-Type':'application/json'};
     if(DB.etags.meta)h['If-Match']=DB.etags.meta;
     return api.enqueue('PUT','/api/meta',JSON.stringify(meta),h);
+  },
+  // History delete: drop the record from every cached month now (charts, PRs, targets and the baseline
+  // are all derived from DB.logs, so they recompute on the next render), then queue the device delete
+  // behind any pending writes (FIFO), so a queued POST of the same record can never land after it.
+  del(t,id){
+    const k=t+':'+id,gone=l=>l&&l.t+':'+l.id===k;
+    DB.months.forEach(c=>{if(c.lines.some(gone)){c.lines=c.lines.filter(l=>!gone(l));c.bytes=-1}});
+    DB.logs=DB.logs.filter(l=>!gone(l));
+    return api.enqueue('DELETE','/api/log?t='+encodeURIComponent(t)+'&id='+encodeURIComponent(id),null,{});
   },
   putMonth(month,ndjson){
     api.invalidateMonth(month);
@@ -151,7 +159,7 @@ function pump(){
     if(et&&it.u==='/api/plan')DB.etags.plan=et;
     if(et&&it.u==='/api/meta')DB.etags.meta=et;
     api.q.shift();S.q=api.q.length;saveQ();api.busy=false;S.online=true;
-    if(!r.ok){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
+    if(!r.ok&&!(r.status===404&&it.m==='DELETE')){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
     else{it.res(true)}
     pump();
     if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
@@ -163,8 +171,13 @@ function pump(){
   });
 }
 // ---------- history helpers ----------
+// The old 13 Dec seed (removed): ignored by its explicit markers only, never by date. Current firmware
+// lines never carry "src" and session ids are YYYYMMDD-<plan session>, so a real workout cannot match.
+const isSeed=l=>!!l&&(l.src==='baseline'||(l.t==='session'&&l.id==='20261213-baseline'));
 const sess=()=>{const m=new Map();DB.logs.forEach(l=>{if(l.t==='session')m.set(l.id,l)});return[...m.values()].filter(s=>!s.deleted&&s.date&&s.ex).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:1)};
 const kind=t=>{const m=new Map();DB.logs.forEach(l=>{if(l.t===t)m.set(l.id,l)});return[...m.values()].filter(x=>!x.deleted&&x.date).sort((a,b)=>a.date<b.date?-1:1)};
+// Baseline per exercise = its earliest real logged session (sess() is date-sorted); moves on when that one is deleted
+const baseFor=ex=>{const a=sess().find(s=>s.ex.some(e=>e&&e.ex===ex));return a&&{date:a.date,sets:a.ex.find(e=>e&&e.ex===ex).sets}};
 const lastFor=ex=>{const a=sess().filter(s=>!s.deload&&s.date<=iso(nowDate())&&s.ex.some(e=>e.ex===ex)).pop();return a&&{date:a.date,sets:a.ex.find(e=>e.ex===ex).sets}};
 // ab roller bests key on (level, reps) (Sage §A3): the level plays the role of the weight
 const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;

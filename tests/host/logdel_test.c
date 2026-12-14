@@ -1,0 +1,148 @@
+// History delete + seed cleanup host tests for buddy_compact_core.h (cmpDropKey, cmpIsSeedLine, CmpFilter).
+// Built by tests/test_history_delete.py with -Wall -Wextra -Werror (and once under ASan/UBSan).
+#include <stdio.h>
+#include <pthread.h>
+#include "../../xiao/buddy_workout/buddy_compact_core.h"
+
+static int fails = 0;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+
+static char outb[CMP_MAX_FILE + 1], out2[CMP_MAX_FILE + 1], lineb[CMP_MAX_LINE + 1], rejb[CMP_REJ_CAP];
+static CmpEntry idx[CMP_MAX_LINES + 8];
+
+static int filt(const char *in, char *out, uint32_t *n, CmpDropFn f, void *ctx) {
+  return cmpFilterBuf(in, (uint32_t)strlen(in), out, CMP_MAX_FILE, n, lineb, f, ctx);
+}
+static int seed(const char *s) { return cmpIsSeedLine(s, strlen(s), NULL); }
+static int has(const char *buf, uint32_t n, const char *needle) {
+  size_t L = strlen(needle);
+  for (uint32_t i = 0; i + L <= n; i++) if (!memcmp(buf + i, needle, L)) return 1;
+  return 0;
+}
+
+// Current main's real session line (sessionLine() in app1.js), 14 Dec 2026, Monday upper_a.
+#define REAL14 "{\"t\":\"session\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\",\"day\":\"mon\",\"session\":\"upper_a\",\"started_at\":\"2026-12-14T17:02:10+10:00\",\"duration_min\":41,\"effort_rpe\":7,\"energy\":null,\"notes\":\"src baseline? \\\"src\\\":\\\"baseline\\\"\",\"warmup\":{\"status\":\"done\",\"items\":[\"wu_wgs\"]},\"cooldown\":{\"status\":\"partial\",\"items\":[]},\"ex\":[{\"ex\":\"pullup\",\"sets\":[{\"reps\":8,\"completed\":true},{\"reps\":7,\"completed\":true}]},{\"ex\":\"db_row_1arm\",\"sets\":[{\"reps_r\":10,\"reps_l\":9,\"weight_kg\":20,\"completed\":true}]}],\"week_start\":\"2026-12-14\"}"
+#define SEED_S "{\"t\":\"session\",\"id\":\"20261213-baseline\",\"date\":\"2026-12-13\",\"day\":\"sun\",\"session\":\"baseline\",\"src\":\"baseline\",\"ex\":[{\"ex\":\"pullup\",\"sets\":[{\"reps\":7,\"completed\":true}]}]}"
+#define SEED_B "{\"t\":\"body\",\"id\":\"20261213-body\",\"date\":\"2026-12-13\",\"weight_kg\":71.7,\"src\":\"baseline\"}"
+#define REAL15 "{\"t\":\"cardio\",\"id\":\"20261216-cardio_a\",\"date\":\"2026-12-16\",\"session\":\"cardio_a\",\"mode\":\"zone2_walk\",\"duration_min\":30}"
+#define REALBODY13 "{\"t\":\"body\",\"id\":\"20261213-body\",\"date\":\"2026-12-13\",\"weight_kg\":72.0}"
+
+struct Shared { pthread_mutex_t mu; char file[1 << 16]; uint32_t n; int appended; };
+static void *appender(void *p) {
+  struct Shared *s = (struct Shared *)p;
+  for (int i = 0; i < 200; i++) {
+    char l[96]; int k = snprintf(l, sizeof(l), "{\"t\":\"session\",\"id\":\"a%03d\",\"date\":\"2026-11-%02d\"}\n", i, 1 + i % 28);
+    pthread_mutex_lock(&s->mu);   // storeAppendLogLine runs under g_fs_mutex
+    memcpy(s->file + s->n, l, (size_t)k); s->n += (uint32_t)k; s->appended++;
+    pthread_mutex_unlock(&s->mu);
+  }
+  return NULL;
+}
+static void *deleter(void *p) {
+  struct Shared *s = (struct Shared *)p;
+  static char lb[CMP_MAX_LINE + 1], ob[1 << 16];
+  CmpKeyMatch km = { "session", "victim" };
+  for (int i = 0; i < 200; i++) {
+    pthread_mutex_lock(&s->mu);   // hLogDelete: whole read-filter-commit under g_fs_mutex
+    uint32_t on = 0;
+    if (cmpFilterBuf(s->file, s->n, ob, sizeof(ob), &on, lb, cmpDropKey, &km) > 0) { memcpy(s->file, ob, on); s->n = on; }
+    pthread_mutex_unlock(&s->mu);
+  }
+  return NULL;
+}
+static void *compactor(void *p) {
+  struct Shared *s = (struct Shared *)p;
+  static char lb[CMP_MAX_LINE], ob[1 << 16], rj[64];
+  static CmpEntry ix[1024];
+  for (int i = 0; i < 100; i++) {
+    pthread_mutex_lock(&s->mu);   // compactTaskFn holds g_fs_mutex for the whole run
+    CmpStats st; uint32_t rl = 0;
+    if (cmpCompactBuf(s->file, s->n, ob, sizeof(ob), lb, ix, 1024, rj, sizeof(rj), &rl, &st) == CMP_RES_REWRITE) { memcpy(s->file, ob, st.outBytes); s->n = st.outBytes; }
+    pthread_mutex_unlock(&s->mu);
+  }
+  return NULL;
+}
+
+int main(void) {
+  uint32_t n = 0, n2 = 0;
+  // ---- A: seed markers ----
+  CHECK(seed(SEED_S) && seed(SEED_B));
+  CHECK(!seed(REAL14) && !seed(REAL15));
+  CHECK(!seed(REALBODY13));                                   // same id/date as the seed body, no marker: kept
+  CHECK(!seed("{\"t\":\"session\",\"id\":\"20261214-upper_a\",\"ex\":[{\"src\":\"baseline\"}]}"));   // nested only
+  CHECK(!seed("{\"t\":\"session\",\"id\":\"x\",\"session\":\"baseline\"}"));                      // no marker, other id
+  CHECK(seed("{\"t\":\"session\",\"id\":\"20261213-baseline\"}"));                                 // seed id alone
+  CHECK(!seed("{\"t\":\"cardio\",\"id\":\"20261213-baseline\"}"));                                 // seed id is a session id
+  CHECK(!seed("{\"t\":\"session\",\"id\":\"20261213-baseline\""));                                 // torn: never matched
+  CHECK(!seed("{\"t\":\"body\",\"id\":\"b\",\"src\":\"base\\u006cine\"}"));                        // escaped: never matched
+  CHECK(!seed("{\"t\":\"body\",\"id\":\"b\",\"src\":\"baseline2\"}"));
+  // mixed fixture: real lines are byte-identical afterwards, in order, and a second pass is a no-op
+  const char *mix = SEED_S "\n" REALBODY13 "\n" SEED_B "\r\n" REAL14 "\n\n" REAL15;   // CRLF seed, blank line, no final \n
+  CHECK(filt(mix, outb, &n, cmpIsSeedLine, NULL) == 2);
+  const char *want = REALBODY13 "\n" REAL14 "\n\n" REAL15 "\n";
+  CHECK(n == strlen(want) && !memcmp(outb, want, n));
+  outb[n] = 0;
+  CHECK(filt(outb, out2, &n2, cmpIsSeedLine, NULL) == 0 && n2 == n && !memcmp(out2, outb, n));
+
+  // ---- B: delete by key ----
+  CmpKeyMatch km = { "session", "20261214-upper_a" };
+  const char *day = REAL14 "\n" REAL15 "\n{\"t\":\"cardio\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\"}\n"
+                    "{\"t\":\"session\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\",\"effort_rpe\":8}\n"
+                    "{\"id\":\"20261214-upper_a\",\"t\":\"session\",\"deleted\":true}\n"
+                    "{\"t\":\"session\",\"id\":\"20261214-upper_a2\",\"date\":\"2026-12-14\"}\n"
+                    "{\"t\":\"session\",\"id\":\"x\",\"notes\":\"\\\"t\\\":\\\"session\\\",\\\"id\\\":\\\"20261214-upper_a\\\"\"}\n";
+  CHECK(filt(day, outb, &n, cmpDropKey, &km) == 3);          // every line of that record (edit + tombstone too)
+  const char *keep = REAL15 "\n{\"t\":\"cardio\",\"id\":\"20261214-upper_a\",\"date\":\"2026-12-14\"}\n"
+                     "{\"t\":\"session\",\"id\":\"20261214-upper_a2\",\"date\":\"2026-12-14\"}\n"
+                     "{\"t\":\"session\",\"id\":\"x\",\"notes\":\"\\\"t\\\":\\\"session\\\",\\\"id\\\":\\\"20261214-upper_a\\\"\"}\n";
+  CHECK(n == strlen(keep) && !memcmp(outb, keep, n));        // neighbours byte-intact
+  CHECK(filt(REAL15 "\n", outb, &n, cmpDropKey, &km) == 0);   // unknown in this month -> 0 (404 overall)
+  // cross-month session: started 31 Dec, saved 1 Jan -> lines in both files, each filtered
+  CmpKeyMatch nye = { "session", "20261231-upper_push" };
+  CHECK(filt("{\"t\":\"session\",\"id\":\"20261231-upper_push\",\"date\":\"2026-12-31\"}\n" REAL15 "\n", outb, &n, cmpDropKey, &nye) == 1 && n == strlen(REAL15) + 1);
+  CHECK(filt("{\"t\":\"session\",\"id\":\"20261231-upper_push\",\"date\":\"2027-01-01\"}\n", outb, &n, cmpDropKey, &nye) == 1 && n == 0);
+  // over-long line: error, the caller leaves the file untouched
+  static char big[CMP_MAX_LINE + 64];
+  memset(big, 'x', sizeof(big) - 1); big[sizeof(big) - 1] = 0;
+  CHECK(filt(big, outb, &n, cmpDropKey, &km) == -1);
+  // argument validation (DELETE /api/log?t=&id=)
+  CHECK(cmpDeleteArgsOk("session", "20261214-upper_a") && cmpDeleteArgsOk("cardio", "20261216-cardio_ax"));
+  CHECK(!cmpDeleteArgsOk("body", "20261214-body") && !cmpDeleteArgsOk("session", "") && !cmpDeleteArgsOk("session", "a b"));
+  CHECK(!cmpDeleteArgsOk("session", "a\"b") && !cmpDeleteArgsOk("session", "0123456789012345678901234567890123456789x"));
+
+  // ---- delete vs compaction ordering: either order gives the same file, the record is gone in both ----
+  const char *mon = "{\"t\":\"session\",\"id\":\"b\",\"date\":\"2026-11-05\"}\n"
+                    "{\"t\":\"session\",\"id\":\"20261103-upper_a\",\"date\":\"2026-11-03\"}\n"
+                    "{\"t\":\"session\",\"id\":\"a\",\"date\":\"2026-11-02\"}\n"
+                    "{\"t\":\"session\",\"id\":\"20261103-upper_a\",\"date\":\"2026-11-03\",\"notes\":\"edit\"}\n"
+                    "{\"t\":\"session\",\"id\":\"b\",\"date\":\"2026-11-05\",\"effort_rpe\":6}\n";
+  CmpKeyMatch nov = { "session", "20261103-upper_a" };
+  CmpStats st; uint32_t rl = 0;
+  // order 1: compact, then delete
+  CHECK(cmpCompactBuf(mon, (uint32_t)strlen(mon), out2, sizeof(out2), lineb, idx, CMP_MAX_LINES, rejb, sizeof(rejb), &rl, &st) == CMP_RES_REWRITE);
+  out2[st.outBytes] = 0;
+  static char o1[4096], o2[4096]; uint32_t n1 = 0, nn2 = 0;
+  CHECK(filt(out2, o1, &n1, cmpDropKey, &nov) == 1);
+  // order 2: delete, then compact
+  CHECK(filt(mon, outb, &n, cmpDropKey, &nov) == 2);
+  CHECK(cmpCompactBuf(outb, n, o2, sizeof(o2), lineb, idx, CMP_MAX_LINES, rejb, sizeof(rejb), &rl, &st) == CMP_RES_REWRITE);
+  nn2 = st.outBytes;
+  CHECK(n1 == nn2 && !memcmp(o1, o2, n1));
+  CHECK(!has(o1, n1, "20261103-upper_a") && has(o1, n1, "\"effort_rpe\":6"));
+
+  // ---- stress: append / delete / compaction threads, each whole operation under one mutex ----
+  static struct Shared sh;
+  pthread_mutex_init(&sh.mu, NULL);
+  const char *v = "{\"t\":\"session\",\"id\":\"victim\",\"date\":\"2026-11-01\"}\n";
+  memcpy(sh.file, v, strlen(v)); sh.n = (uint32_t)strlen(v);
+  pthread_t ta, td, tc;
+  pthread_create(&ta, NULL, appender, &sh); pthread_create(&td, NULL, deleter, &sh); pthread_create(&tc, NULL, compactor, &sh);
+  pthread_join(ta, NULL); pthread_join(td, NULL); pthread_join(tc, NULL);
+  uint32_t lines = 0; for (uint32_t i = 0; i < sh.n; i++) lines += sh.file[i] == '\n';
+  CHECK(sh.appended == 200 && lines == 200 && !has(sh.file, sh.n, "victim"));   // nothing lost, nothing torn
+  CHECK(sh.n > 0 && sh.file[sh.n - 1] == '\n');
+
+  if (fails) { printf("%d failure(s)\n", fails); return 1; }
+  printf("history delete core: all checks passed\n");
+  return 0;
+}

@@ -4,6 +4,7 @@ const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
  const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,result:vResult}[S.screen];
  APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ const af=APP.querySelector('[data-af]');if(af)af.focus({preventScroll:true});   // dialog default focus (history delete: Cancel)
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
  APP.querySelectorAll('.picker').forEach((p,i)=>{const b=p.querySelector('[aria-pressed=true]');if(key===lastKey&&pk[i]!=null&&pk.length===APP.querySelectorAll('.picker').length)p.scrollLeft=pk[i];else if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2});lastKey=key}
 // ---------- actions ----------
@@ -64,6 +65,9 @@ rppr(){S.rp.prAll=!S.rp.prAll;render()},
 rpft(v){S.rp.fl.t=v;if(v==='cardio'||v==='body')S.rp.fl.ex='';S.rp.n=20;render()},
 rpclear(){S.rp.fl={t:'all',ex:''};S.rp.n=20;render()},
 rphopen(v){S.rp.open[v]=!S.rp.open[v];render()},
+hdelask(){S.modal='hdel';render()},
+hdelgo(){const k=S.hk,it=histItem(k);S.modal=null;S.hk=null;if(!it)return render();delete S.rp.open[k];
+ api.del(it.t,it.id).then(()=>toast('Workout deleted')).catch(err=>{toast('Delete failed ('+err.message+') — reloading from Buddy','t503',5000);api.loadAll(true)});toast('Deleting…');render()},
 rpmore(){S.rp.n+=20;render()},
 bodyopen(){S.modal='body';render()},
 bsave(){const g=k=>+$('#b-'+k).value,nd=nowDate(),ln={t:'body',id:iso(nd).replace(/-/g,'')+'-body',date:iso(nd)};['weight_kg','body_fat_pct','subcutaneous_fat_kg','lean_mass_kg','visceral_fat'].forEach(k=>ln[k]=g(k));S.modal=null;api.post(ln).then(()=>toast('Body stats saved')).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Body stats save failed ('+err.message+')','t503',5000);render()});render()},
@@ -118,7 +122,8 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
  const ss=lines.filter(l=>l.t==='session'&&!l.deleted).map(l=>l.date).sort();
  S.imp={name,plan:j.plan,meta:j.meta,lines,n:ss.length,from:ss[0],to:ss[ss.length-1],pv:j.plan.version||'',mode:'merge',warn:pv.warn,nov:pv.n,cyc:pv.cyc};render()}
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
- if(im.mode==='replace'){DB.logs=im.lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));im.lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
+ const lines=im.lines.filter(l=>!isSeed(l));   // an old backup's seed records are never written back
+ if(im.mode==='replace'){DB.logs=lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
  const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
@@ -126,6 +131,15 @@ function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,pre
 Object.assign(act,OTA_ACT);   // Slice 7
 // ---------- events ----------
 APP.addEventListener('click',unlockAudio,{once:true});
+// History long-press (550 ms, finger still) opens the delete menu; contextmenu (right-click, Android
+// long-press, Shift+F10) does too. The click that ends a long-press is swallowed so the row doesn't toggle.
+let lpT=null,lpXY=null,lpFired=false;
+const lpOpen=(k,press)=>{lpFired=!!press;S.hk=k;S.modal='hmenu';render()};   // press: a finger is still down, its click follows
+APP.addEventListener('pointerdown',e=>{lpFired=false;clearTimeout(lpT);lpT=null;const el=e.target.closest('[data-lp]');if(!el||S.modal)return;lpXY=[e.clientX,e.clientY];lpT=setTimeout(()=>{lpT=null;lpOpen(el.dataset.lp,1)},550)});
+['pointerup','pointercancel'].forEach(t=>APP.addEventListener(t,()=>{clearTimeout(lpT);lpT=null}));
+APP.addEventListener('pointermove',e=>{if(lpT&&Math.hypot(e.clientX-lpXY[0],e.clientY-lpXY[1])>10){clearTimeout(lpT);lpT=null}});
+APP.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-lp]');if(!el)return;e.preventDefault();clearTimeout(lpT);lpT=null;if(S.modal!=='hmenu')lpOpen(el.dataset.lp)});
+APP.addEventListener('click',e=>{if(lpFired){lpFired=false;e.stopImmediatePropagation();return}},true);
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
 APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd')S.cd[el.dataset.f]=el.value});
@@ -142,7 +156,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

@@ -267,12 +267,14 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
       document.querySelector('[data-a="tab"][data-v="cardio"]').click();
       const cardioTxt = document.body.innerText;
       return {
-        hasBaseline: progTxt.includes('71.7 kg'),
+        hasSeed: progTxt.includes('71.7 kg'),
+        hasSaved: window.__BUDDY_TEST__.DB.logs.some(l => l.id === '20261214-upper_a'),
         xssFired: !!window.__XSS,
         hasEscapedPayload: cardioTxt.includes('<img src=x')
       };
     })()`);
-    if (!afterReload.hasBaseline) throw new Error('M2 failed: baseline lost after reload');
+    if (afterReload.hasSeed) throw new Error('M2 failed: the removed 13 Dec seed body stats are still shown');
+    if (!afterReload.hasSaved) throw new Error('M2 failed: saved session lost after reload');
     if (afterReload.xssFired) throw new Error('M4 failed: stored XSS executed!');
     if (!afterReload.hasEscapedPayload) throw new Error('M4 failed: escaped payload not rendered');
 
@@ -561,10 +563,12 @@ def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Pat
     import os
     import threading
     store = BuddyStore(tmp_path / "data")
-    # Logged history: pull-up best 5 reps (so today's 6 is a PR)
+    # Logged history: pull-up best 5 reps (so today's 6 is a PR); dip best 5 (PRs come only from real logs now
+    # that the 13 Dec seed is gone, so the dip PR needs a logged dip too)
     store.append_log_line("2026-11", json.dumps({
         "t": "session", "id": "20261102-upper_a", "date": "2026-11-02", "day": "mon", "session": "upper_a",
-        "duration_min": 30, "ex": [{"ex": "pullup", "sets": [{"reps": 5, "completed": True}]}],
+        "duration_min": 30, "ex": [{"ex": "pullup", "sets": [{"reps": 5, "completed": True}]},
+                                   {"ex": "dip_parallel", "sets": [{"reps": 5, "completed": True}]}],
     }).encode())
     srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
     th = threading.Thread(target=srv.serve_forever, daemon=True)

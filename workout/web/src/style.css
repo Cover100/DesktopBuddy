@@ -146,7 +146,7 @@ svg.ch text{font-size:10px;fill:#6B7280;font-variant-numeric:tabular-nums}
 .empty{min-height:120px;background:var(--soft);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:var(--mut);font-size:14px;font-weight:600;margin-top:8px}
 .empty .btn{width:auto;height:48px;padding:0 20px;font-size:15px}
 .hrow{border:1px solid var(--line);border-radius:16px;margin-bottom:10px;background:#fff;overflow:hidden}
-.hbtn{width:100%;min-height:64px;padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left}
+.hbtn{width:100%;min-height:64px;padding:10px 12px;display:flex;align-items:center;gap:10px;text-align:left;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .hbtn .chev{flex:none;color:var(--mut);transition:transform .15s}
 .hbtn[aria-expanded=true] .chev{transform:rotate(180deg)}
 .hdet{padding:8px 12px 12px;border-top:1px solid var(--line)}
