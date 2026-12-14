@@ -490,10 +490,21 @@ def test_s1_softap_does_not_satisfy_health_check():
     assert "g_softap_active" not in tick
 
 
-def test_n1_flag_cleared_and_timer_stopped_before_mark_valid():
+def test_n1_s2_flag_clear_then_mark_valid_then_stop_timer_only_on_success():
+    """N1: the flag is cleared before mark-valid (a callback in the gap sees it false).
+    S2: the deadline timer is stopped only after mark-valid succeeds; the failure path never stops it."""
     tick = _func_body((FW_DIR / "buddy_ota.h").read_text(), "static void otaHealthTick(")
-    assert tick.index("g_ota_pending_verify = false;") < tick.index("esp_timer_stop(g_ota_deadline_timer)") \
-        < tick.index("esp_ota_mark_app_valid_cancel_rollback()")
+    clear = tick.index("g_ota_pending_verify = false;")
+    mark = tick.index("esp_ota_mark_app_valid_cancel_rollback()")
+    stop = tick.index("esp_timer_stop(g_ota_deadline_timer)")
+    assert clear < mark < stop
+    assert tick.count("esp_timer_stop(") == 1
+    ok_branch = tick[mark:tick.index("} else {", mark)]
+    fail_branch = tick[tick.index("} else {", mark):tick.index("return;", tick.index("} else {", mark))]
+    assert "esp_timer_stop(" in ok_branch
+    assert "esp_timer_stop(" not in fail_branch
+    assert "g_ota_pending_verify = true;" in fail_branch
+    assert "esp_timer_stop(" not in tick[:mark]          # nothing stops the timer before mark-valid
 
 
 def test_n3_sequential_writes_erase():
