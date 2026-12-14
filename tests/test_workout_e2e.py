@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "workout"))
 
 import bundle_to_progmem as bundler  # noqa: E402
+import chrome_util  # noqa: E402
 from mock_server import MockBuddyServer, BuddyStore  # noqa: E402
 
 
@@ -105,19 +106,7 @@ def test_mock_server_serves_built_spa_and_headless_boots(built_spa: Path, tmp_pa
         assert exc.value.code == 304
 
         # Verify headless Chrome renders the Pairing screen on fresh unauthenticated boot
-        chrome = subprocess.run(
-            [
-                "google-chrome",
-                "--headless=new",
-                "--no-sandbox",
-                "--disable-gpu",
-                "--dump-dom",
-                f"{base_url}/",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        chrome = chrome_util.dump_dom(f"{base_url}/", timeout=20)   # own temp profile; Chrome killed + profile removed in finally
         assert chrome.returncode == 0, chrome.stderr
         assert "Pair with your Buddy" in chrome.stdout
         assert "Buddy-Setup" in chrome.stdout
@@ -152,10 +141,7 @@ const PIN_MS = Number(process.argv[2]);
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -295,7 +281,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
     console.log('E2E_ALL_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -393,10 +379,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -536,7 +519,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('SLICE3_E2E_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -582,10 +565,7 @@ const DELOAD = process.argv[3] === '1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
-    '--remote-debugging-port=0', 'about:blank'
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
 
   let wsUrl = '';
   const deadline = Date.now() + 15000;
@@ -763,7 +743,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('SLICE4_E2E_OK');
   } finally {
     ws.close();
-    chrome.kill('SIGKILL');
+    chrome.cleanup();
   }
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -804,7 +784,7 @@ const { spawn } = require('child_process');
 const baseUrl = process.argv[1], shots = process.env.BUDDY_PREVIEW_DIR;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -938,7 +918,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "A.impgo(); for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25); if (!(S.toast && S.toast.m === 'Imported · 1 override ignored')) return 'import-toast ' + (S.toast && S.toast.m); return 'ok';");
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE5_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1007,7 +987,7 @@ const fs = require('fs');
 const baseUrl = process.argv[1], flag = process.argv[2], done = process.argv[3];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1040,7 +1020,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "await T.api.loadAll(); return DB.months.has('2026-11') && DB.months.get('2026-11').lines.length === 3 ? 'ok' : 'not-refetched';");
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE6_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1074,7 +1054,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1200,7 +1180,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Auto-advance flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('REST_AUTO_ADVANCE_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1245,7 +1225,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1328,16 +1308,45 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (vib !== v0 + 1) return 'wu-no-alert-at-0';
       T.tick(); T.tick(); if ((e = where('flex', 'warmup', 1, 'ready', 'wu-stray-tick'))) return e;
 
-      // 2. Rep items: show the target and a check; the check moves to the next item; a double tap moves one item only
-      if (!q('[data-a=gdone]') || !txt().includes("World's greatest stretch") || !txt().includes('5 / side')) return 'wu-rep-item ' + txt().slice(0, 100);
-      if (skips()) return 'skip-control-on-rep-item';
-      const chk = q('[data-a=gdone]'); chk.click(); chk.click();
-      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-rep-next'))) return e;
-      A.gdone('1');                                    // stale check for the previous item
-      if ((e = where('flex', 'warmup', 2, 'ready', 'wu-stale-check'))) return e;
-      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 3, 'ready', 'wu-rep-3'))) return e;
-      q('[data-a=gdone]').click(); if ((e = where('flex', 'warmup', 4, 'ready', 'wu-rep-4'))) return e;
-      // 3. After the last warm-up item: straight into working set 1
+      // 2. Per-rep hold item (WGS): Ready -> single 5 s countdown -> holds; the check is always there and ends the side early; Right, 5 s switch, Left starts by itself
+      if (!q('[data-a=gready]') || !txt().includes("World's greatest stretch") || !txt().includes('5 per side')) return 'wu-wgs-ready ' + txt().slice(0, 100);
+      if (skips()) return 'skip-control-on-wgs';
+      if ((e = readyGo())) return e;
+      if ((e = where('flex', 'warmup', 1, 'run', 'wu-wgs-run'))) return e;
+      if (!q('[data-a=gdone]') || skips()) return 'wu-wgs-check-missing';
+      const chk = q('[data-a=gdone]'); chk.click(); chk.click();       // early check; the double tap moves one step only
+      if (S.screen !== 'switch' || !S.wo.gsw || S.wo.swTot !== 5) return 'wu-wgs-switch: ' + g() + ' ' + S.wo.swTot;
+      clock = S.wo.swEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 2, 'run', 'wu-wgs-left-auto'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 3, 'ready', 'wu-wgs-to-legs'))) return e;
+      A.gdone('2');                                    // stale check for the previous item
+      if ((e = where('flex', 'warmup', 3, 'ready', 'wu-stale-check'))) return e;
+      // 3. Rep items (leg swings): show the target and a check; the check goes through the 5 s switch to the second side, which waits for its check
+      if (!q('[data-a=gdone]') || !txt().includes('Leg swings') || !txt().includes('10 + 10')) return 'wu-rep-item ' + txt().slice(0, 100);
+      q('[data-a=gdone]').click();
+      if (S.screen !== 'switch' || S.wo.swTot !== 5) return 'wu-legs-switch: ' + g();
+      clock = S.wo.swEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 4, 'ready', 'wu-legs-left'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 5, 'ready', 'wu-to-primer'))) return e;
+      // 3b. Primer 4a (scap pull-ups 2 x 8 with 1 s holds): set 1 behind the countdown, then the normal 20 s rest, then set 2 starts without a second countdown
+      if ((e = readyGo())) return e;
+      if ((e = where('flex', 'warmup', 5, 'run', 'wu-primer-set1'))) return e;
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 6, 'rest', 'wu-primer-rest')) || S.wo.gRT !== 20) return e || 'wu-primer-rest-len';
+      clock = S.wo.gEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 6, 'ready', 'wu-primer-rest-auto'))) return e;
+      q('[data-a=gready]').click();
+      if ((e = where('flex', 'warmup', 6, 'run', 'wu-primer-set2-no-lead-in')) || S.wo.ld) return e || 'wu-primer-set2-countdown';
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 7, 'ready', 'wu-primer-b'))) return e;
+      // Primer 4b (plain reps 2 x 8): the check starts the 20 s rest, the check of set 2 leaves the warm-up
+      q('[data-a=gdone]').click(); await idle();
+      if ((e = where('flex', 'warmup', 8, 'rest', 'wu-primer-b-rest'))) return e;
+      clock = S.wo.gEnd; T.tick(); await idle();
+      if ((e = where('flex', 'warmup', 8, 'ready', 'wu-primer-b-set2'))) return e;
+      // After the last warm-up item: straight into working set 1
       q('[data-a=gdone]').click(); await idle();
       if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
 
@@ -1413,7 +1422,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Guided flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('GUIDED_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1467,7 +1476,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1548,7 +1557,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Milestone removal failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('MILESTONES_GONE_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -1731,14 +1740,15 @@ S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.ren
 if (!/Cool-down 2 of 5 · Right/.test(txt()) || !q('.sb.r') || qa('[data-a=gready]').length !== 1) return 'stretch-right-ready ' + txt().slice(0, 80);
 if (q('.chip') || q('[data-a=fs]')) return 'stretch-ready-empty-chip';
 q('[data-a=gready]').click();
-if (S.screen !== 'switch' || !S.wo.ld) return 'stretch-right-lead-in ' + S.screen;   // 5 s lead-in first (test_position_lead_in_e2e)
+if (S.screen !== 'switch' || !S.wo.ld || S.wo.swTot !== 8) return 'stretch-right-lead-in ' + S.screen + '/' + S.wo.swTot;   // the 8 s cool-down transition first (test_stretch_timings_e2e)
 A.swgo();
 if (S.wo.gph !== 'run' || !q('#grest') || !q('.sb.r')) return 'stretch-right-run';
 if (q('.stage svg').classList.contains('mir') || getComputedStyle(q('.stage svg')).transform !== 'none') return 'stretch-right-mirrored';
 if (qa('button,[role=button]').some(b => /skip|next set|mark all/i.test(b.textContent))) return 'stretch-skip-control';
 clock = S.wo.gEnd; T.tick(); await idle();
 if (S.screen !== 'switch' || !/Switch to LEFT/.test(txt()) || !/starts by itself/.test(txt())) return 'stretch-switch ' + g();
-q('[data-a=sw5]').click(); if (q('#swn').textContent !== '15') return 'stretch-plus5';
+if (S.wo.swTot !== 5 || q('#swn').textContent !== '5') return 'stretch-switch-not-5s ' + S.wo.swTot;   // stretch switch is 5 s (main sets keep 10 s)
+q('[data-a=sw5]').click(); if (q('#swn').textContent !== '10') return 'stretch-plus5';
 q('[data-a=swgo]').click(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || !q('.sb.l') || qa('[data-a=gready]').length) return 'stretch-left-not-auto ' + S.screen + '/' + S.wo.gi + '/' + S.wo.gph;
 if (!/Cool-down 2 of 5 · Left/.test(txt())) return 'stretch-left-header';
@@ -1763,7 +1773,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1804,7 +1814,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Side pages failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SIDE_PAGES_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1819,7 +1829,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
         nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
         assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert any(n and n.startswith("Switch to L - Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
+        assert "Switch to L - Hip flexor" in nxt, nxt   # per-side stretch switch: short lcd_name, so the LCD can add " - L" and the side always shows
         assert "Switch to R - One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
         assert "One-arm DB row - R" in nxt, nxt                           # rest after Left -> next set starts on Right
         assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
@@ -1857,7 +1867,7 @@ for (const [i, o] of cases) { const r = T.hudAscii(i); if (r !== o) return 'asci
 S.day = 'mon'; A.start(); await idle();
 if (q('.tgt') && q('.sheet .meta')) return 'wu-ready-small-dose-line-still-shown';
 for (let i = 0; i < 200 && S.screen !== 'result'; i++) {
-  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else { clock = S.wo.gEnd; T.tick(); } }
+  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else if (S.wo.gph === 'run' && q('[data-a=gdone]')) q('[data-a=gdone]').click(); else { clock = S.wo.gEnd; T.tick(); } }   // per-rep hold run: the check ends it
   else if (S.screen === 'switch') { clock += 1000; A.swgo(); }
   else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }
   else if (S.screen === 'active') A.done();
@@ -1875,7 +1885,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -1916,7 +1926,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('LCD ASCII flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('LCD_ASCII_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -1929,10 +1939,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         bad = [n for n in nxt if not isinstance(n, str) or any(not 32 <= ord(c) <= 126 for c in n)]
         assert not bad, bad
         assert all(all(32 <= ord(c) <= 126 for c in str(v)) for ev in srv.buddy_events for v in ev.values() if isinstance(v, str)), srv.buddy_events
-        assert "Incline DB press 30 deg" in nxt, nxt          # "°" mapped to " deg"
+        assert "Incline DB press" in nxt, nxt                    # lcd_name of the incline press (the "deg" mapping is checked on the sanitiser above)
         assert "One-arm DB row - R" in nxt, nxt               # rest after Left
         assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert any(n.startswith("World's greatest stretch") for n in nxt), nxt   # straight apostrophe stays
+        assert "WGS - R" in nxt or "WGS - L" in nxt, nxt   # WGS lead-in / timer labels use the short lcd_name
+        assert "HOLD R - WGS x5 - R" in nxt and "HOLD L - WGS x5 - L" in nxt, nxt   # per-rep hold item: one queued HOLD label with the side suffix, ASCII " - "
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1957,16 +1968,16 @@ const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.lengt
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const txt = () => document.body.innerText;
 let clock = 1797386400000; T.now = () => clock;
-let vib = 0; navigator.vibrate = () => { vib++; return true; };       // beep() always vibrates first: counts every alert
+let vib = 0; navigator.vibrate = p => { if (Array.isArray(p)) vib++; return true; };       // the big alert vibrates with a pattern array: counts every alert (the soft beep, vibrate(40), is not an alert)
 // Record every HUD event the SPA queues (the LCD feed), sanitised exactly as api.buddy does
 const sent = []; const ob = T.api.buddy;
 T.api.buddy = function (ev) { sent.push(Object.assign({}, ev, typeof ev.next === 'string' ? { next: T.hudAscii(ev.next) } : {})); return ob.apply(this, arguments); };
 const lastEv = () => JSON.stringify(sent[sent.length - 1]);
 const g = () => S.screen + '/' + (S.wo ? S.wo.blk + '/' + S.wo.gi + '/' + S.wo.gph + '/ld=' + S.wo.ld : '-');
 const tick = (ms) => { clock += ms; T.tick(); };
-const lead = (why, hdr, name) => {   // the lead-in screen is showing: switch-screen component, 5 s, Go now only (no +5 s), GET READY copy
+const lead = (why, hdr, name, secs = 5) => {   // the lead-in screen is showing: switch-screen component, 5 s (8 s before cool-down stretches), Go now only (no +5 s), GET READY copy
   if (S.screen !== 'switch' || !S.wo.ld) return why + '-not-in-lead-in ' + g();
-  if (q('#swn').textContent !== '5') return why + '-not-5s ' + q('#swn').textContent;
+  if (q('#swn').textContent !== String(secs) || S.wo.swTot !== secs) return why + '-not-' + secs + 's ' + q('#swn').textContent;
   if (!q('[data-a=swgo]') || !q('.ring')) return why + '-switch-component';
   { const p = q('[data-a=sw5]'); if (p && p.getClientRects().length) return why + '-lead-in-shows-plus5'; }   // delivery lead: no +5 s on the lead-in
   if (qa('.row2 button').length !== 1) return why + '-lead-in-buttons-' + qa('.row2 button').length;
@@ -1984,7 +1995,7 @@ if ((e = lead('wu', 'Warm-up 1 of 5', 'Arm circles'))) return e;
 if (q('h1 .sw2[role=status]')) return 'wu-lead-in-has-side-chip';   // non-per-side lead-in: no side chip
 if (S.wo.gEnd) return 'wu-real-timer-started-early';
 ev = sent[sent.length - 1];
-if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'wu-lcd-payload ' + lastEv();
+if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Arm circles') return 'wu-lcd-payload ' + lastEv();
 { const nn = sent.length, end = S.wo.swEnd; clock += 500; A.gready('0'); q('[data-a=gready]') && q('[data-a=gready]').click();   // second Ready tap during the lead-in: ignored, countdown not restarted
   if (S.wo.ld !== 'g' || S.wo.swEnd !== end || sent.length !== nn) return 'wu-ready-twice ' + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
 clock -= 500; tick(4000); if (S.screen !== 'switch') return 'wu-lead-ended-early ' + g();
@@ -2017,7 +2028,7 @@ A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); q('[data-a=gready]').click();
 tick(2000); A.quit(); { const end = S.wo.swEnd; clock += 40000; T.tick(); if (S.screen !== 'switch' || !S.wo.ld || S.wo.swEnd !== end) return 'quit-not-paused ' + g();
   const nn = sent.length; A.mkeep(); if (S.wo.swEnd !== clock + 3000) return 'keep-going-resume ' + (S.wo.swEnd - clock);
-  ev = sent[sent.length - 1]; if (sent.length !== nn + 1 || ev.event !== 'rest_start' || ev.s !== 3 || ev.next !== 'GET READY - Arm circles + band pass-throughs') return 'keep-going-lcd-resync ' + lastEv(); }
+  ev = sent[sent.length - 1]; if (sent.length !== nn + 1 || ev.event !== 'rest_start' || ev.s !== 3 || ev.next !== 'GET READY - Arm circles') return 'keep-going-lcd-resync ' + lastEv(); }
 if (S.screen !== 'switch' || S.wo.gEnd) return 'keep-going-state ' + g();
 A.quit(); A.mend(); await idle();
 if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 'quit-end ' + g() + lastEv();
@@ -2036,30 +2047,30 @@ A.mdiscard(); await idle();
 // ---- 4. Cool-down: Dead hang (timed, not per-side) and the per-side hip flexor: lead-in before Right only, none on Left after the switch
 S.day = 'mon'; A.start(); A.fnext();
 S.wo.blk = 'cooldown'; S.wo.gi = 0; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
-q('[data-a=gready]').click(); if ((e = lead('cd', 'Cool-down 1 of 5', 'Dead hang'))) return e;
+q('[data-a=gready]').click(); if ((e = lead('cd', 'Cool-down 1 of 5', 'Dead hang', 8))) return e;
 A.swgo(); if (S.screen !== 'flex' || S.wo.gph !== 'run') return 'cd-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // dead hang done -> hip flexor, Right
 if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flexor ' + g();
-q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch'))) return e;
-ev = sent[sent.length - 1]; if (ev.s !== 5 || ev.next !== 'GET READY - Kneeling hip flexor. - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
+q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch', 8))) return e;
+ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Hip flexor - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
 { const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
   const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
-clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 10 s switch (NOT a lead-in)
-if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '10') return 'side-switch ' + g();
-{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the 10 s Switch keeps a visible +5 s
-  p.click(); if (q('#swn').textContent !== '15') return 'switch-plus5-not-working ' + q('#swn').textContent; }
+clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 5 s stretch switch (NOT a lead-in)
+if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '5') return 'side-switch ' + g();
+{ const p = q('[data-a=sw5]'); if (!p || !p.getClientRects().length) return 'switch-lost-plus5';   // the stretch Switch keeps a visible +5 s
+  p.click(); if (q('#swn').textContent !== '10') return 'switch-plus5-not-working ' + q('#swn').textContent; }
 { const v1 = vib; clock = S.wo.swEnd; T.tick(); await idle();      // switch ends -> Left starts by itself: straight to its timer
   if (S.screen !== 'flex' || S.wo.gph !== 'run' || S.wo.gi !== 2 || S.wo.ld || !q('.sb.l') || q('[data-a=swgo]')) return 'left-has-lead-in ' + g();
   if (vib !== v1 + 1) return 'switch-alert ' + (vib - v1);
-  ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 30 || /GET READY/.test(ev.next)) return 'left-lcd ' + lastEv(); }
+  ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 40 || /GET READY/.test(ev.next)) return 'left-lcd ' + lastEv(); }
 A.mdiscard(); await idle();
 
-// ---- 5. Rep items get no lead-in (guided warm-up rep item, main-set weighted item); a rep item's Left switch is still the plain 10 s Switch
+// ---- 5. Rep items get no lead-in (guided warm-up rep item = leg swings, main-set weighted item); its second side comes through the plain 5 s switch
 S.day = 'mon'; A.start(); A.fnext();
-S.wo.blk = 'warmup'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+S.wo.blk = 'warmup'; S.wo.gi = 3; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
 if (!q('[data-a=gdone]') || q('[data-a=gready]')) return 'rep-warmup-controls';
-q('[data-a=gdone]').click(); if (S.screen !== 'flex' || S.wo.gi !== 2 || S.wo.ld) return 'rep-warmup-lead-in ' + g();
+q('[data-a=gdone]').click(); if (S.screen !== 'switch' || S.wo.ld || !S.wo.gsw || S.wo.swTot !== 5) return 'rep-warmup-lead-in ' + g();
 A.mdiscard(); await idle();
 S.day = 'tue'; A.start(); A.fnext(); await idle();
 if (S.screen !== 'active' || S.wo.si !== 0 || q('[data-a=hold]')) return 'tue-set1 ' + g();
@@ -2074,7 +2085,7 @@ if (!q('[data-a=hold]') || S.hold) return 'hold-button ' + g();
 q('[data-a=hold]').click();
 if ((e = lead('hold', '', 'Dead bug / hollow hold'))) return e;
 if (S.hold || S.screen !== 'switch') return 'hold-timer-started-early';
-ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug / hollow hold') return 'hold-lcd ' + lastEv();
+ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug hold') return 'hold-lcd ' + lastEv();
 { const nn = sent.length, end = S.wo.swEnd; clock += 500; A.hold(); A.hold(); clock -= 500;   // double tap on Start during the lead-in: ignored, countdown not restarted
   if (S.screen !== 'switch' || S.hold || S.wo.swEnd !== end || sent.length !== nn) return 'hold-double-start ' + g() + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
 { const v2 = vib; tick(5000);
@@ -2113,7 +2124,7 @@ T.SIDE_ORDER.splice(0, 2, 'L', 'R');
 S.day = 'mon'; A.start(); A.fnext();
 S.wo.blk = 'cooldown'; S.wo.gi = 1; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
 q('[data-a=gready]').click(); ev = sent[sent.length - 1];
-{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Kneeling hip flexor. - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
+{ const ch = q('h1 .sw2[role=status]'); const bad = S.screen !== 'switch' || !S.wo.ld || ev.next !== 'GET READY - Hip flexor - L' || !ch || ch.textContent.trim() !== 'LEFT SIDE' || ch.classList.contains('r');
   T.SIDE_ORDER.splice(0, 2, 'R', 'L'); if (bad) return 'flip-side-lead-in ' + lastEv() + ' ' + (ch && ch.textContent); }
 A.mdiscard(); await idle();
 
@@ -2135,7 +2146,7 @@ const PIN_MS = Number(process.argv[2]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -2176,7 +2187,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (flow !== 'ok') throw new Error('Lead-in flow failed: ' + flow);
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('LEAD_IN_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:
@@ -2190,7 +2201,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert ready and all(e["event"] == "rest_start" for e in ready), evs
         assert {e["s"] for e in ready} >= {5, 3}, ready                       # 5 s lead-in, and the 3 s left after Keep going
         assert "GET READY - Plank" in [e["next"] for e in ready]
-        assert "GET READY - Dead bug / hollow hold" in [e["next"] for e in ready]
+        assert "GET READY - Dead bug hold" in [e["next"] for e in ready]
         assert all(all(32 <= ord(c) <= 126 for c in e["next"]) for e in ready)
     finally:
         srv.shutdown()
@@ -2243,7 +2254,7 @@ const { spawn } = require('child_process');
 const baseUrl = process.argv[1];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -2269,7 +2280,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('DAYNAMES ' + flow);
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
     try:

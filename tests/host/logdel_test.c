@@ -74,6 +74,61 @@ static void *compactor(void *p) {
   return NULL;
 }
 
+
+// ---- N7: delete order across months, driven through the same cmpDeleteWorkoutRun the store uses ----
+// In-memory month files; monthOp() is the store's per-month filter (count / rewrite) with power-cut injection:
+// after failAfter month commits every further rewrite fails (-1) and the file it would have replaced stays as it was.
+struct Months { char buf[4][2048]; int n; int commits; int failAfter; int order[8]; int nOrder; };
+static int monthOp(int idx, int write, CmpWorkoutDel *k, void *ctx) {
+  struct Months *m = (struct Months *)ctx;
+  static char tmp[2048], ln[CMP_MAX_LINE + 1];
+  uint32_t on = 0;
+  if (write && m->commits >= m->failAfter) return -1;
+  int r = cmpFilterBuf(m->buf[idx], (uint32_t)strlen(m->buf[idx]), tmp, sizeof(tmp), &on, ln, cmpDropWorkout, k);
+  if (write && r > 0) { memcpy(m->buf[idx], tmp, on); m->buf[idx][on] = 0; m->commits++; if (m->nOrder < 8) m->order[m->nOrder++] = idx; }
+  return r;
+}
+#define NYE_S "{\"t\":\"session\",\"id\":\"20261231-upper_push\",\"date\":\"2026-12-31\",\"session\":\"upper_push\"}\n"
+#define NYE_S2 "{\"t\":\"session\",\"id\":\"20261231-upper_push\",\"date\":\"2027-01-01\",\"session\":\"upper_push\"}\n"
+#define NYE_C "{\"t\":\"cardio\",\"id\":\"20261231-upper_push\",\"date\":\"2027-01-01\",\"session\":\"upper_push\",\"duration_min\":20}\n"
+#define DEC_N "{\"t\":\"session\",\"id\":\"20261230-lower_b\",\"date\":\"2026-12-30\"}\n"
+#define JAN_N "{\"t\":\"cardio\",\"id\":\"20270102-cardio_a\",\"date\":\"2027-01-02\"}\n"
+static void nyeInit(struct Months *m, int failAfter) {
+  memset(m, 0, sizeof(*m));
+  m->n = 2; m->failAfter = failAfter;
+  strcpy(m->buf[0], DEC_N NYE_S);            // 2026-12 holds the session
+  strcpy(m->buf[1], NYE_C JAN_N);            // 2027-01 holds only its cardio (no session line)
+}
+static void testDeleteOrder(void) {
+  struct Months m; int prim, touched, err, rem;
+  const char *id = "20261231-upper_push";
+  // no failure: Jan (no session line) is rewritten first, Dec (the session) last; neighbours byte-intact
+  nyeInit(&m, 99);
+  rem = cmpDeleteWorkoutRun(m.n, monthOp, &m, id, &prim, &touched, &err);
+  CHECK(rem == 2 && prim == 1 && touched == 2 && !err);
+  CHECK(m.nOrder == 2 && m.order[0] == 1 && m.order[1] == 0);
+  CHECK(!strcmp(m.buf[0], DEC_N) && !strcmp(m.buf[1], JAN_N));
+  // power cut / failure after the first month commit: the session is STILL THERE, only the cardio is gone
+  nyeInit(&m, 1);
+  rem = cmpDeleteWorkoutRun(m.n, monthOp, &m, id, &prim, &touched, &err);
+  CHECK(err && rem == 0);
+  CHECK(has(m.buf[0], (uint32_t)strlen(m.buf[0]), "\"t\":\"session\",\"id\":\"20261231-upper_push\""));   // session survives
+  CHECK(!has(m.buf[1], (uint32_t)strlen(m.buf[1]), "20261231-upper_push") && has(m.buf[1], (uint32_t)strlen(m.buf[1]), "20270102-cardio_a"));
+  // retry (power back): finds the session (not a 404) and removes what is left of the workout
+  m.failAfter = 99; m.commits = 0; m.nOrder = 0;
+  rem = cmpDeleteWorkoutRun(m.n, monthOp, &m, id, &prim, &touched, &err);
+  CHECK(!err && prim == 1 && rem == 1 && touched == 1);
+  CHECK(!strcmp(m.buf[0], DEC_N) && !strcmp(m.buf[1], JAN_N));
+  // unknown id: nothing written at all (404), even though a cardio with that id exists
+  nyeInit(&m, 99); strcpy(m.buf[0], DEC_N);
+  rem = cmpDeleteWorkoutRun(m.n, monthOp, &m, id, &prim, &touched, &err);
+  CHECK(rem == 0 && prim == 0 && !err && m.commits == 0 && has(m.buf[1], (uint32_t)strlen(m.buf[1]), "20261231-upper_push"));
+  // a session whose own lines span both months: both rewritten
+  nyeInit(&m, 99); strcpy(m.buf[1], NYE_S2 JAN_N);
+  rem = cmpDeleteWorkoutRun(m.n, monthOp, &m, id, &prim, &touched, &err);
+  CHECK(rem == 2 && prim == 2 && touched == 2 && !err && !strcmp(m.buf[0], DEC_N) && !strcmp(m.buf[1], JAN_N));
+}
+
 int main(void) {
   uint32_t n = 0, n2 = 0;
   // ---- A: seed markers ----
@@ -181,6 +236,8 @@ int main(void) {
   // t=cardio on its own: only that cardio entry
   CmpKeyMatch kc = { "cardio", "20261214-upper_a" };
   CHECK(filt(wk, outb, &n, cmpDropKey, &kc) == 1 && has(outb, n, "\"t\":\"session\",\"id\":\"20261214-upper_a\""));
+
+  testDeleteOrder();
 
   if (fails) { printf("%d failure(s)\n", fails); return 1; }
   printf("history delete core: all checks passed\n");

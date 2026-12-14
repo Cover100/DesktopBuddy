@@ -389,8 +389,8 @@ function histDetail(it,hiEx){
     if(it.cooldown&&it.cooldown.status)pills.push('Cool-down: '+it.cooldown.status);
     if(pills.length)h+='<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">'+pills.map(p=>'<span class="pill">'+esc(p)+'</span>').join('')+'</div>';
     const fx=[];
-    ['warmup','cooldown'].forEach(k=>{if(it[k]&&Array.isArray(it[k].items))it[k].items.forEach(id=>fx.push(FX[id]?FX[id][0]:id))});
-    if(fx.length)h+='<div class="mut sm" style="margin-top:8px">Flexibility: '+esc(fx.join(', '))+'</div>';
+    ['warmup','cooldown'].forEach(k=>{if(it[k]&&Array.isArray(it[k].items))it[k].items.forEach(id=>fx.push(id))});
+    if(fx.length)h+='<div class="mut sm" style="margin-top:8px">Flexibility:</div>'+fx.map(fxRow).join('');   // name + the item's cue, same text as Today and the item page; an unknown (old) id shows as it is
     if(it.notes&&String(it.notes).trim())h+='<div class="hnote">'+esc(it.notes)+'</div>';
     return h;
   }
@@ -410,6 +410,8 @@ function histDetail(it,hiEx){
   return '<div class="g2" style="margin-top:4px">'+cells.map(c=>'<div class="big"><div><b>'+esc(c[1])+'</b><small>'+c[0]+'</small></div></div>').join('')+'</div>';
 }
 
+// One warm-up / cool-down line: "<name> · <cue>" (Today and History share it; the cue is Finn's text from GX)
+const fxRow=id=>'<div class="mut sm fxr"><b>'+esc(FX[id]?FX[id][0]:id)+'</b>'+(GX[id]&&GX[id].cue?' · '+esc(GX[id].cue):'')+'</div>';
 // History row by its key (t:id), for the delete menu
 const histItem=k=>[...sess(),...kind('cardio')].find(x=>x.t+':'+x.id===k);
 function vHistory(){
@@ -421,7 +423,7 @@ function vHistory(){
   if((fl.t==='all'||fl.t==='session')&&fl.ex)rows=rows.filter(x=>x.t==='session'&&(x.ex||[]).some(e=>e.ex===fl.ex));
 
   let h='<div class="chips" role="group" aria-label="Filter by type">'+[['all','All'],['session','Strength'],['cardio','Cardio'],['body','Body']].map(([k,l])=>'<button class="chip" data-a="rpft" data-v="'+k+'" aria-pressed="'+(fl.t===k)+'">'+l+'</button>').join('')+'</div>';
-  const hint=all.some(x=>x.t!=='body')?'<div class="mut sm hhint">Hold a workout to delete it</div>':'';   // long-press hint
+  const hint=fl.t!=='body'&&all.some(x=>x.t!=='body')?'<div class="mut sm hhint">Hold a workout to delete it</div>':'';   // long-press hint
   if(fl.t==='all'||fl.t==='session'){
     h+='<select class="in" style="margin-top:10px" data-c="rpfex" aria-label="Filter by exercise"><option value="">All exercises</option>'+allEx.map(k=>'<option value="'+esc(k)+'"'+(fl.ex===k?' selected':'')+'>'+esc(CAT[k]?CAT[k][0]:k)+'</option>').join('')+'</select>';
   }

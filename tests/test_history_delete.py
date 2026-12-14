@@ -345,8 +345,13 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     assert take < h.index("storeDeleteWorkout(id, &primary") < h.index("xSemaphoreGive(g_fs_mutex);")
     assert take < h.index("storeFilterAllMonths(cmpDropKey") < h.index("xSemaphoreGive(g_fs_mutex);")
     dw = _body(store, "static int storeDeleteWorkout(")
-    assert "if (pass == 0) {" in dw and dw.index("if (pass == 0) {") < dw.index("if (k.primary == 0) return 0;")   # count pass first: unknown session -> nothing written
-    assert "cmpDropWorkout" in dw and "storeFilterMonthChecked(path, cmpDropWorkout, &k, pass == 1)" in dw
+    assert "cmpDeleteWorkoutRun(" in dw and "storeDeleteMonthOp" in dw          # the pass order lives in the host-tested core
+    mo = _body(store, "static int storeDeleteMonthOp(")
+    assert "storeFilterMonthChecked(path, cmpDropWorkout, k, write != 0)" in mo
+    run = _body(core, "static inline int cmpDeleteWorkoutRun(")
+    # count pass first: unknown session -> nothing written; N7: months without a session line are rewritten first, the session's months last
+    assert run.index("op(i, 0, &k, ctx)") < run.index("if (k.primary == 0) return 0;") < run.index("op(i, 1, &k, ctx)")
+    assert "hasSession[i] ? 1 : 0) != last" in run
     assert '"404 Not Found"' in h and "g_hud_rescan = true" in h and "g_last_workout_ymd = 0" in h
     routes = _body(web, "static void startHttpServer()")
     assert re.search(r'\{"/api/log",\s*HTTP_DELETE,\s*hLogDelete,', routes)
@@ -412,7 +417,7 @@ const baseUrl = process.argv[1], SHOTS = process.argv[2], PIN_MS = Number(proces
 const REAL14_STR = process.argv[4], SEED_STR = process.argv[5];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -472,6 +477,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "if (!document.querySelector('[data-v=\"session:20261214-upper_a\"]').innerText.includes('Baseline')) return 'badge';",
       "const hint = document.querySelector('.hhint'); if (!hint || hint.textContent !== 'Hold a workout to delete it') return 'hint-missing ' + (hint && hint.textContent);",
       "if (!hint.classList.contains('mut') || !hint.classList.contains('sm')) return 'hint-not-muted';",
+      "A.rpft('body'); await wait(50); if (document.querySelector('.hhint')) return 'hint-shown-on-body-filter';",   // N9: body rows have no delete menu
+      "A.rpft('session'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-strength-filter';",
+      "A.rpft('cardio'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-cardio-filter';",
+      "A.rpft('all'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-all-filter';",
       "S.toast = null; T.render();",
       "return 'ok';"].join('\n'));
     await shot('history-before.png');
@@ -565,7 +574,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "return 'ok';"].join('\n'));
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('HISTORY_DELETE_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
@@ -616,7 +625,7 @@ const baseUrl = process.argv[1], SHOTS = process.argv[2], PIN_MS = Number(proces
 const REAL14_STR = process.argv[4], SEED_STR = process.argv[5];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
   let wsUrl = '';
   const deadline = Date.now() + 15000;
   chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
@@ -707,7 +716,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     }
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('NITS_E2E_OK');
-  } finally { ws.close(); chrome.kill('SIGKILL'); }
+  } finally { ws.close(); chrome.cleanup(); }
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
