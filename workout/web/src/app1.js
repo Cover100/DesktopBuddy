@@ -71,6 +71,7 @@ const api={
   hq:[],hb:false,
   buddy(ev){
     if(!api.key())return;
+    if(typeof ev.next==='string')ev=Object.assign({},ev,{next:hudAscii(ev.next)});   // LCD choke point: payloads that reach the Buddy screen are pure ASCII
     if(api.hq.length>=4)api.hq.shift();
     api.hq.push(ev);api.hpump();
   },
@@ -130,7 +131,7 @@ const api={
   }
 };
 // Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
-const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return String(d&&d.session?(SN[d.session]||d.session):'').slice(0,16)});
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudAscii(String(d&&d.session?(SN[d.session]||d.session):'')).slice(0,16)});
 const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
@@ -190,10 +191,20 @@ const cur=()=>{const w=S.wo,st=w.steps[w.si];return{w,st,pe:w.exs[st.e],ex:w.exs
 // New best vs logged history (first PR per exercise per workout only; no PR without history)
 function isPR(ex,r){const w=S.wo,b=best(ex);w.prd=w.prd||{};if(!b||w.prd[ex])return false;const v=Number(r.duration_sec!=null?r.duration_sec:r.reps),kg=wOf(ex,r);if(kg>b.w||(kg===b.w&&v>b.v)){w.prd[ex]=1;return true}return false}
 // rest_end only when the LCD can be showing a countdown (never after the final set, Hale S2)
+// The Buddy LCD font is ASCII-only: map typographic characters to ASCII, anything else to '?'. Used for every HUD event payload.
+const hudAscii=t=>String(t).replace(/\s*[\u00B7\u2022]\s*/g,' - ').replace(/[\u2013\u2014\u2012\u2015]/g,'-').replace(/\u00D7/g,'x').replace(/\u00B0/g,' deg').replace(/[\u2018\u2019\u201A\u2032]/g,"'").replace(/[\u201C\u201D\u201E\u2033]/g,'"').replace(/\u2026/g,'...').replace(/[^\x20-\x7E]/g,'?');
+// N5: the LCD keeps counting while the quit dialog pauses the phone's timers. On Keep going, re-send the active countdown
+// with the seconds left (queued rest_start, same payload as the countdown itself), so the LCD matches the phone again.
+function hudResync(){const w=S.wo;if(!w)return;let l,next;
+ if(S.screen==='rest'&&w.si<w.steps.length-1){l=Math.ceil((w.restEnd-clk())/1000);next=restNext()}
+ else if(S.screen==='switch'){l=Math.ceil((w.swEnd-clk())/1000);next=switchNext()}
+ else if(gRunning()){l=Math.ceil((w.gEnd-clk())/1000);next=gNextName()}
+ else return;
+ if(l>0)api.buddy({event:'rest_start',s:Math.min(900,l),next})}
 const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-1)api.buddy({event:'rest_end'})};
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=CAT[w.exs[nx.e].ex][0];
  // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
- return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' · '+SIDE_ORDER[0]:nm};
+ return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
 function doneStep(){const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
@@ -270,7 +281,7 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
 const switchNext=()=>{const w=S.wo;let sd,nm;
  if(w.gsw){const steps=gSteps(w,w.blk),st=steps[w.gi];sd=steps[w.gi+1].side;nm=gAlt(w,st.id)?ALT[st.id][0]:FX[st.id][0]}
  else{const st=w.steps[w.si];sd=SIDE_ORDER[1];nm=CAT[w.exs[st.e].ex][0]}
- return 'Switch to '+sd+' · '+nm};
+ return 'Switch to '+sd+' - '+nm};
 // Quitting at the switch step keeps the first side as a partial set (completed:false), no schema change
 function sidePartial(){const w=S.wo;if(!w||w.s1==null)return;
  const onSwitch=S.screen==='switch'&&!w.gsw,onLeft=S.screen==='active'&&sideActive()&&w.sph===SIDE_ORDER[1];   // Switch step or the second-side page

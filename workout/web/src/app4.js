@@ -43,7 +43,8 @@ next:nextStep,
 hold(){const{w,st,pe}=cur();S.hold=S.hold?null:clk()+target(pe,st.s)*1000;render()},
 quit(){S.modal='quit';S.qPause=clk();render()},
 // Keep going: the time spent in the quit dialog is given back to every running countdown, so nothing expires behind the dialog
-mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d}S.qPause=null;save();render()},
+mkeep(){S.modal=null;const w=S.wo;if(w&&S.qPause!=null){const d=clk()-S.qPause;['restEnd','swEnd','gEnd'].forEach(k=>{if(w[k]!=null)w[k]+=d});if(S.hold)S.hold+=d;hudResync()}S.qPause=null;save();render()},
+
 mend(){sidePartial();hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo.end=clk();S.screen='result';save();render()},
 mdiscard(){hudRestEnd();if(gRunning()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
@@ -141,7 +142,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii});
 (function init(){
  loadQ();
  try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}

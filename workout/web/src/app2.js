@@ -87,7 +87,7 @@ function vFlex(){const w=S.wo,b=w.blk,steps=gSteps(w,b);
  return '<div class="full">'+gTop(w,b,w.gi,steps.length)+'<div class="stage"><svg class="ic" style="width:auto;height:min(30dvh,250px);aspect-ratio:1"><use href="#'+gSvg(w,st)+'"/></svg></div>'+
  '<div class="sheet"><div class="row"><h2 class="sp">'+esc(gName(w,st))+'</h2><span class="badge">'+(b==='warmup'?'Warm-up':'Cool-down')+'</span></div>'+
  (chips?'<div style="margin-top:8px;display:flex;gap:6px">'+chips+'</div>':'')+
- '<div class="tgt">'+big+'</div><div class="meta"><span>'+esc(f[1])+'</span></div>'+
+ '<div class="tgt">'+big+'</div>'+
  (st.timed?'<button class="btn" data-a="gready" data-v="'+k+'" aria-label="Ready, start timer">Ready</button>':'<button class="btn" data-a="gdone" data-v="'+k+'" aria-label="Complete item">'+ic('i-check',34)+'</button>')+
  '</div></div>'}
 function resRows(){const w=S.wo;return w.exs.map((e,i)=>{const L=w.log[i].filter(Boolean);if(!L.length)return'';const c=CAT[e.ex],t=c[1],v=L.map(s=>setTxt(t,s)).join(L.some(lrTxt)?', ':' '),tot=L.reduce((a,s)=>a+(t==='hold'?s.duration_sec:s.reps),0);

@@ -774,7 +774,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
             expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
         assert [e["event"] for e in ev] == expected, ev
         assert ev[-1] == {"event": "set_done"}   # final set: no rest_start after Left
-        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to L · One-arm DB row"}   # switch step drives the LCD countdown
+        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to L - One-arm DB row"}   # switch step drives the LCD countdown
         assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
         assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
         assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
@@ -1295,6 +1295,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       // Monday warm-up: arm circles (60 s timed), WGS, leg swings, scap pull-ups, incline push-ups (rep items)
       if ((e = where('flex', 'warmup', 0, 'ready', 'wu-start'))) return e;
       if (!q('[data-a=gready]') || !txt().includes('Arm circles')) return 'wu-ready-missing';
+      if (q('.sheet .meta') || [...q('.sheet').querySelectorAll('span')].some(x => x.textContent.trim() === '60 s')) return 'wu-ready-small-dose-line-still-shown';   // only the big "60 s"
       if (skips()) return 'skip-control-on-warmup-ready';
       if (!q('[data-a=quit]')) return 'x-missing';
 
@@ -1684,7 +1685,12 @@ A.quit(); if (S.modal !== 'quit') return 'pause-no-dialog';
 clock += 12000; T.tick(); T.tick();
 if (S.screen !== 'switch' || S.modal !== 'quit') return 'pause-advanced-behind-dialog ' + g() + '/' + S.modal;
 if (q('#swn').textContent !== '6') return 'pause-countdown-moved-' + q('#swn').textContent;
-A.mkeep(); if (S.modal) return 'pause-keep-modal';
+{ const ob = T.api.buddy.bind(T.api); window.__sent = []; T.api.buddy = ev => { window.__sent.push(JSON.parse(JSON.stringify(ev))); return ob(ev); };
+  A.mkeep(); T.api.buddy = ob; await idle();
+  const rs = window.__sent.filter(e => e.event === 'rest_start');
+  if (rs.length !== 1 || window.__sent.length !== 1) return 'n5-resync-count-' + JSON.stringify(window.__sent);
+  if (rs[0].s !== 6 || rs[0].next !== 'Switch to L - One-arm DB row') return 'n5-resync-payload-' + JSON.stringify(rs[0]); }
+if (S.modal) return 'pause-keep-modal';
 clock += 5000; T.tick(); if (S.screen !== 'switch') return 'pause-resumed-too-early ' + g();
 clock += 1500; T.tick(); await idle();
 if (S.screen !== 'active' || !q('.sb.l')) return 'pause-not-resumed ' + g();
@@ -1796,20 +1802,128 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SIDE_PAGES_OK" in res.stdout
-        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to L · <exercise>"; Go now sends rest_end
-        sw = [e for e in srv.buddy_events if str(e.get("next", "")).startswith("Switch to L · ")]
+        # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to L - <exercise>"; Go now sends rest_end
+        sw = [e for e in srv.buddy_events if str(e.get("next", "")).startswith("Switch to L - ")]
         assert sw and sw[0]["event"] == "rest_start" and sw[0]["s"] == 10, srv.buddy_events
         assert any(e["s"] == 15 for e in sw), sw
-        assert any(str(e.get("next", "")).startswith("Switch to R · ") for e in srv.buddy_events)
+        assert any(str(e.get("next", "")).startswith("Switch to R - ") for e in srv.buddy_events)
         # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
         nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
-        assert "Switch to L · One-arm DB row" in nxt, nxt
-        assert any(n and n.startswith("Switch to L · Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
-        assert "Switch to R · One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
-        assert "One-arm DB row · R" in nxt, nxt                           # rest after Left -> next set starts on Right
+        assert "Switch to L - One-arm DB row" in nxt, nxt
+        assert any(n and n.startswith("Switch to L - Kneeling hip flexor") for n in nxt), nxt   # long name: the mock/LCD cut it at 38 chars   # per-side stretch switch
+        assert "Switch to R - One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
+        assert "One-arm DB row - R" in nxt, nxt                           # rest after Left -> next set starts on Right
         assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
-        rs = [e for e in srv.buddy_events if e["event"] == "rest_start" and str(e.get("next", "")).startswith("Switch to L · ")]
+        rs = [e for e in srv.buddy_events if e["event"] == "rest_start" and str(e.get("next", "")).startswith("Switch to L - ")]
         assert any(e["s"] == 7 for e in rs), rs   # N1: resumed with 7 s left of the 10 s switch
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_lcd_payloads_ascii_e2e(built_spa: Path, tmp_path: Path):
+    """LCD payloads are pure ASCII: the SPA sanitises every HUD event at api.buddy (°, ·, –, ×, curly quotes), and the guided Ready page shows only the big number."""
+    import os
+    import threading
+    pin_ms = 1797386400000   # Wed 16 Dec 2026 12:00 +10
+    store = BuddyStore(tmp_path / "data")
+    for n, st in enumerate([[{"reps": 9, "reps_l": 10, "reps_r": 9, "weight_kg": 20, "completed": True}], [{"reps": 10, "weight_kg": 20, "completed": True}]]):
+        store.append_log_line("2026-12", json.dumps({
+            "t": "session", "id": f"2026120{n + 2}-upper_a", "date": f"2026-12-0{n + 2}", "day": "mon", "session": "upper_a", "duration_min": 30,
+            "warmup": {"status": "done", "items": []}, "cooldown": {"status": "done", "items": []},
+            "ex": [{"ex": "db_row_1arm", "sets": st}]}).encode())
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const q = s => document.querySelector(s);
+let clock = 1797386400000; T.now = () => clock;
+// unit checks of the LCD sanitiser
+const cases = [['Incline DB press 30°', 'Incline DB press 30 deg'], ['One-arm DB row · R', 'One-arm DB row - R'], ['30–45 s', '30-45 s'], ['a — b', 'a - b'], ['2 × 8', '2 x 8'], ['World\u2019s \u201cgreatest\u201d', 'World\'s "greatest"'], ['Wait…', 'Wait...'], ['caf\u00e9', 'caf?'], ["World's greatest stretch", "World's greatest stretch"]];
+for (const [i, o] of cases) { const r = T.hudAscii(i); if (r !== o) return 'ascii-map-' + JSON.stringify(i) + '-' + JSON.stringify(r); }
+// walk a whole Monday: warm-up, working sets (incline press is followed by the one-arm row), switch steps, cool-down
+S.day = 'mon'; A.start(); await idle();
+if (q('.tgt') && q('.sheet .meta')) return 'wu-ready-small-dose-line-still-shown';
+for (let i = 0; i < 200 && S.screen !== 'result'; i++) {
+  if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else { clock = S.wo.gEnd; T.tick(); } }
+  else if (S.screen === 'switch') { clock += 1000; A.swgo(); }
+  else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }
+  else if (S.screen === 'active') A.done();
+  else return 'unexpected-' + S.screen;
+  await idle();
+}
+if (S.screen !== 'result') return 'not-finished-' + S.screen;
+A.finish(); await idle(); await wait(300);
+return 'ok';
+'''
+    node_script = r"""
+const { spawn } = require('child_process');
+const baseUrl = process.argv[1];
+const PIN_MS = Number(process.argv[2]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const targets = await (await fetch(httpBase + '/json')).json();
+  const page = targets.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1;
+  const pending = new Map();
+  const pageErrors = [];
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); }
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
+    await send('Page.navigate', { url: baseUrl + '/' });
+    await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+
+    const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
+    if (flow !== 'ok') throw new Error('LCD ASCII flow failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('LCD_ASCII_OK');
+  } finally { ws.close(); chrome.kill('SIGKILL'); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "LCD_ASCII_OK" in res.stdout
+        # Every string the SPA sent to the Buddy LCD is pure printable ASCII
+        nxt = [e.get("next") for e in srv.buddy_events if "next" in e]
+        assert len(nxt) >= 8, srv.buddy_events
+        bad = [n for n in nxt if not isinstance(n, str) or any(not 32 <= ord(c) <= 126 for c in n)]
+        assert not bad, bad
+        assert all(all(32 <= ord(c) <= 126 for c in str(v)) for ev in srv.buddy_events for v in ev.values() if isinstance(v, str)), srv.buddy_events
+        assert "Incline DB press 30 deg" in nxt, nxt          # "°" mapped to " deg"
+        assert "One-arm DB row - R" in nxt, nxt               # rest after Left
+        assert "Switch to L - One-arm DB row" in nxt, nxt
+        assert any(n.startswith("World's greatest stretch") for n in nxt), nxt   # straight apostrophe stays
     finally:
         srv.shutdown()
         srv.server_close()
