@@ -38,7 +38,8 @@ def test_firmware_architecture_invariants():
     assert "cfg.max_uri_handlers = 24;" in web
 
     # Security & reliability invariants (§12)
-    assert "HTTP_DELETE" not in web
+    # History delete is the only DELETE route (paired key, exact /api/log path); months stay non-deletable
+    assert web.count("HTTP_DELETE") == 1 and '{"/api/log",    HTTP_DELETE, hLogDelete,' in web
     assert "Access-Control-Allow-Origin" not in web
     assert "503 Service Unavailable" in web
     assert 'httpd_resp_set_hdr(req, "Retry-After", "6")' in web

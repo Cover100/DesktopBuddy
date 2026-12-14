@@ -23,7 +23,7 @@ wu_primer_upper_a:['Scapular pull-ups','2 × 8',0,'fx-scap-pullup',0],wu_primer_
 cd_deadhang:['Dead hang','30–45 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','30–45 s / side',30,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','30–45 s / side',30,'fx-hamstring',1],
 cd_figure4:['Figure-four glute stretch','30–45 s / side',30,'fx-fig4',1],cd_calf:['Calf stretch','30–45 s / side',30,'fx-calf',1]};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
-const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B',baseline:'Baseline'};
+const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
 const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
 const E=(ex,sets,reps,rest_s,o)=>Object.assign({ex,sets,reps,rest_s},o||{});
@@ -36,13 +36,7 @@ fri:{session:'upper_pull',type:'upper',exercises:[E('chinup',4,[5,7],90,{load:'b
 sat:{session:'lower_b',type:'lower',exercises:[E('db_rdl',4,[8,10],90,{weight_kg:[20,25]}),E('db_reverse_lunge',3,[10,10],90,{weight_kg:15,per_side:true}),E('hip_thrust_bench',3,[12,12],90,{weight_kg:[20,25]}),E('plank',3,[40,40],60)]},
 sun:{session:'cardio_b',type:'cardio',cardio:{mode:'intervals',duration_min:30,speed_kmh:[8,8],incline_pct:[1,1]}}},
 cycle:{start:'2026-12-14',pattern:['prog','prog','prog','deload'],deload:{set_factor:.5,min_sets:1,rir:'2-3',cardio_easy:{mode:'easy_walk',speed_kmh:[5,6],incline_pct:[6,10]}}},
-blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']},
-baselines:{'2026-12-13':{pullup:[7,6,6],dip_parallel:[10,8,7],pushup_deficit:[10,8,8],body_row:[5,5,5]}}};
+blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']}};
 const primer=t=>t==='upper'?['wu_primer_upper_a','wu_primer_upper_b']:['wu_primer_lower_a','wu_primer_lower_b'];
 const mid=a=>Array.isArray(a)?Math.round((a[0]+a[1])/2*10)/10:a;
 const wlo=x=>Array.isArray(x)?x[0]:x;
-// Real 13 Dec 2026 baseline records (imported once if device log is empty; architecture.md §8)
-function seed(){return[
- {t:'session',id:'20261213-baseline',date:'2026-12-13',day:'sun',session:'baseline',src:'baseline',ex:Object.entries(PLAN.baselines['2026-12-13']).map(([ex,a])=>({ex,sets:a.map(n=>({reps:n,completed:true}))}))},
- {t:'body',id:'20261213-body',date:'2026-12-13',weight_kg:71.7,body_fat_pct:18.3,subcutaneous_fat_kg:11.8,lean_mass_kg:58.6,visceral_fat:5.0,src:'baseline'}
-]}

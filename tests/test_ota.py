@@ -274,7 +274,7 @@ def test_slice7_firmware_invariants():
     # routes: both registered, total within max_uri_handlers
     routes = re.findall(r'\{"(/[^"]*)",\s*HTTP_(\w+),', _func_body(web, "static void startHttpServer()"))
     assert ("/api/ota/arm", "POST") in routes and ("/api/ota", "POST") in routes
-    assert len(routes) == 21 and "cfg.max_uri_handlers = 24;" in web
+    assert len(routes) == 22 and "cfg.max_uri_handlers = 24;" in web   # 22 with history delete
     # auth first in both handlers; upload closes the socket on early rejects
     arm = _func_body(ota, "static esp_err_t hOtaArm(")
     up = _func_body(ota, "static esp_err_t hOtaUpload(")

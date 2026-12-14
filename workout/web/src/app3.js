@@ -216,7 +216,7 @@ function allPRs(){
 
 function vCharts(){
   const R=S.rp,rg=makeRange(R.r);
-  const allS=sess(),realS=allS.filter(s=>s.session!=='baseline'&&s.src!=='baseline');
+  const allS=sess(),realS=allS;   // the old seed never reaches DB.logs (isSeed)
   const allC=kind('cardio'),allB=kind('body');
   const inS=realS.filter(s=>s.date>=rg.startIso&&s.date<=rg.endIso);
   const inC=allC.filter(c=>c.date>=rg.startIso&&c.date<=rg.endIso);
@@ -259,9 +259,9 @@ function vCharts(){
   });
   const exPts=allExPts.filter(p=>p.date>=rg.startIso&&p.date<=rg.endIso);
   const hl=[];
-  const blArr=PLAN.baselines&&PLAN.baselines['2026-12-13']&&PLAN.baselines['2026-12-13'][ex];
-  if(blArr&&CAT[ex]&&CAT[ex][1]==='bw'&&m==='maxr'){hl.push({y:Math.max(...blArr),t:'baseline '+Math.max(...blArr)})}
-  else if(allExPts.length){hl.push({y:allExPts[0].v,t:'start '+allExPts[0].vf})}
+  // Baseline line = baseFor(ex) (all time, not just the range), the same helper as Benchmarks and the badge
+  const b0=baseFor(ex),b0p=b0&&allExPts.find(p=>p.date===b0.date);
+  if(b0p)hl.push({y:b0p.v,t:'baseline '+b0p.vf});
   let prPt=null;
   exPts.forEach(p=>{if(!prPt||p.v>prPt.v)prPt=p});
   h+='<div class="card sec"><h2>Exercise progression</h2><select class="in" style="margin:10px 0 8px" data-c="rpex" aria-label="Exercise">'+exList.map(k=>'<option value="'+esc(k)+'"'+(k===ex?' selected':'')+'>'+esc(CAT[k][0])+'</option>').join('')+'</select>'+
@@ -338,9 +338,11 @@ function vCharts(){
   // Ready to bump + Benchmarks (kept at bottom of Charts)
   h+=readyCard();
   h+='<h2 style="margin:20px 0 10px">Benchmarks</h2><div class="g2">'+BENCH.map(b=>{
-    const l=lastFor(b),bs=best(b),bl2=PLAN.baselines['2026-12-13'][b],t2=CAT[b][1];let big,d='';
-    if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–'}else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(bl2&&bs)d='+'+(bs.v-Math.max(...bl2))+' vs baseline'}
-    return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bl2?'<small>baseline '+bl2.join('·')+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
+    const l=lastFor(b),bs=best(b),b0=baseFor(b),t2=CAT[b][1];let big,d='',bt='';
+    const br=b0?b0.sets.map(s=>Number(s.reps)).filter(Number.isFinite):[];   // baseline = earliest real session
+    if(t2==='rw'){big=bs?esc(fk(bs.w))+' kg × '+esc(bs.v):'–';const w0=b0?Math.max(0,...b0.sets.map(s=>Number(s.weight_kg)||0)):0;if(b0&&br.length)bt=fk(w0)+' kg × '+Math.max(...br)}
+    else{big=l?l.sets.map(s=>esc(s.reps)).join('·'):'–';if(br.length){bt=br.join('·');if(bs)d='+'+(bs.v-Math.max(...br))+' vs baseline'}}
+    return '<div class="card bm">'+tile(CAT[b][4],40)+'<b>'+big+'</b><small>'+CAT[b][0]+'</small>'+(bt?'<small>baseline '+esc(bt)+'</small>':'')+(d?'<span class="d">'+d+'</span>':'')+'</div>';
   }).join('')+'</div>';
   return h;
 }
@@ -408,6 +410,8 @@ function histDetail(it,hiEx){
   return '<div class="g2" style="margin-top:4px">'+cells.map(c=>'<div class="big"><div><b>'+esc(c[1])+'</b><small>'+c[0]+'</small></div></div>').join('')+'</div>';
 }
 
+// History row by its key (t:id), for the delete menu
+const histItem=k=>[...sess(),...kind('cardio')].find(x=>x.t+':'+x.id===k);
 function vHistory(){
   const R=S.rp,fl=R.fl;
   const all=[...sess(),...kind('cardio'),...kind('body')].sort((a,b)=>a.date>b.date?-1:a.date<b.date?1:String(a.id)>String(b.id)?-1:1);
@@ -417,6 +421,7 @@ function vHistory(){
   if((fl.t==='all'||fl.t==='session')&&fl.ex)rows=rows.filter(x=>x.t==='session'&&(x.ex||[]).some(e=>e.ex===fl.ex));
 
   let h='<div class="chips" role="group" aria-label="Filter by type">'+[['all','All'],['session','Strength'],['cardio','Cardio'],['body','Body']].map(([k,l])=>'<button class="chip" data-a="rpft" data-v="'+k+'" aria-pressed="'+(fl.t===k)+'">'+l+'</button>').join('')+'</div>';
+  const hint=all.some(x=>x.t!=='body')?'<div class="mut sm hhint">Hold a workout to delete it</div>':'';   // long-press hint
   if(fl.t==='all'||fl.t==='session'){
     h+='<select class="in" style="margin-top:10px" data-c="rpfex" aria-label="Filter by exercise"><option value="">All exercises</option>'+allEx.map(k=>'<option value="'+esc(k)+'"'+(fl.ex===k?' selected':'')+'>'+esc(CAT[k]?CAT[k][0]:k)+'</option>').join('')+'</select>';
   }
@@ -424,8 +429,9 @@ function vHistory(){
     const msg=!all.length?'No history yet':(fl.ex?'Nothing matches':'No '+(fl.t==='session'?'strength':fl.t)+' sessions yet');
     return h+'<div class="empty"><span>'+esc(msg)+'</span>'+((fl.t!=='all'||fl.ex)?'<button class="btn sec" data-a="rpclear">Clear filters</button>':'')+'</div>';
   }
+  h+=hint;   // below the filters, above the rows
   const shown=rows.slice(0,R.n);
-  let lastM='';
+  let lastM='';   // Baseline badge: see isBaseSess (baseFor)
   shown.forEach(it=>{
     const mKey=(it.date||'').slice(0,7);
     if(mKey!==lastM){
@@ -434,11 +440,11 @@ function vHistory(){
       h+='<div class="cap mhdr">'+esc(MNF[d.getMonth()]+' '+d.getFullYear())+'</div>';
     }
     const key=it.t+':'+it.id,open=!!R.open[key];
-    const isBase=it.src==='baseline'||it.session==='baseline';
+    const isBase=isBaseSess(it);
     const ico=it.t==='session'?(it.ex&&it.ex[0]&&CAT[it.ex[0].ex]?CAT[it.ex[0].ex][4]:'i-bolt'):it.t==='cardio'?(it.mode==='intervals'?'ex-treadmill-run':'ex-treadmill'):'i-chart';
     const title=it.t==='session'?(SN[it.session]||it.session||'Workout'):it.t==='cardio'?(CM[it.mode]||it.mode||'Cardio'):'Body check-in';
     const sub=fd(it.date)+' · '+(it.t==='session'?'Strength':it.t==='cardio'?'Cardio':'Body');
-    h+='<div class="hrow"><button class="hbtn" data-a="rphopen" data-v="'+esc(key)+'" aria-expanded="'+open+'">'+tile(ico,32)+
+    h+='<div class="hrow"><button class="hbtn" data-a="rphopen" data-v="'+esc(key)+'"'+(it.t!=='body'?' data-lp="'+esc(key)+'"':'')+' aria-expanded="'+open+'">'+tile(ico,32)+
       '<div class="sp" style="min-width:0"><div class="row" style="gap:8px;justify-content:space-between"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(title)+'</b><b style="font-size:13px;white-space:nowrap;flex:none">'+esc(histHeadline(it))+'</b></div><div class="row" style="gap:6px;margin-top:2px"><span class="mut sm">'+esc(sub)+'</span>'+(isBase?'<span class="badge" style="height:20px;font-size:11px;padding:0 6px">Baseline</span>':'')+'</div></div>'+
       '<span class="chev">'+ic('i-chev',18)+'</span></button>'+
       (open?'<div class="hdet">'+histDetail(it,fl.ex)+'</div>':'')+'</div>';
@@ -484,6 +490,10 @@ function modal(){const m=S.modal,w=S.wo;if(!m)return'';
   return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
   (same?'<p class="mut">Same as base plan</p>':'')+'<div class="wkl">'+ks.map(k=>{const d=wk.days[k]||{},df=wk.diff[k];return '<div class="wkd"><b>'+DN[DOW.indexOf(k)]+'</b><div class="sp"><div>'+esc(SN[d.session]||d.session||'Rest')+'</div>'+(df.length?df.map(x=>'<div class="sm">'+esc(x.t)+' <span class="tag">Changed</span></div>').join(''):'<div class="sm mut">Same as base</div>')+'</div></div>'}).join('')+'</div><p class="mut sm" style="margin-top:12px">Plan changes come from an imported plan file (Backup).</p>')}
  if(m==='quit')return sheet('<h2>Leave workout?</h2><p>Your sets so far are kept on this phone until you save or discard.</p>'+'<button class="btn" data-a="mkeep">Keep going</button>'+(S.screen!=='result'?'<button class="btn sec" data-a="mend">End now &amp; see result</button>':'<button class="btn sec" data-a="mkeep">Back to result</button>')+'<button class="btn red" data-a="mdiscard">Discard workout</button>');
+ if(m==='hmenu'||m==='hdel'){const it=histItem(S.hk);if(!it)return'';   // history long-press menu, then the confirm (Cancel focused)
+  const nm=esc(it.t==='session'?snm(it.session)||'Workout':CM[it.mode]||it.mode||'Cardio')+' · '+esc(fd(it.date));
+  return m==='hmenu'?sheet('<h2>'+nm+'</h2><p>Strength and cardio workouts can be removed from your history.</p><button class="btn red" data-a="hdelask">Delete workout</button><button class="btn sec" data-a="mkeep">Cancel</button>')
+   :sheet('<h2 id="hdt">Delete this workout?</h2><p>'+nm+'. '+(it.t==='session'&&kind('cardio').some(c=>c.id===it.id)?'Its cardio entry is deleted too. ':'')+'This can\'t be undone.</p><button class="btn" data-a="mkeep" data-af="1">Cancel</button><button class="btn red" data-a="hdelgo">Delete workout</button>')}
  if(m==='replace')return sheet('<h2>Replace everything?</h2><p>All logs and the plan on the Buddy will be overwritten by the file. A backup of the current data downloads first.</p><button class="btn red" data-a="impreplace">Download backup &amp; replace</button><button class="btn sec" data-a="mkeep">Cancel</button>');
  if(m==='body'){const b=kind('body').pop()||{},fl=[['weight_kg','Weight','kg'],['body_fat_pct','Body fat','%'],['subcutaneous_fat_kg','Subcut. fat','kg'],['lean_mass_kg','Lean mass','kg'],['visceral_fat','Visceral','']];return sheet('<h2>Log body stats</h2>'+fl.map(f=>'<div class="fld"><label for="b-'+f[0]+'">'+f[1]+'</label><input class="in" id="b-'+f[0]+'" inputmode="decimal" value="'+esc(b[f[0]]??'')+'"><small>'+f[2]+'</small></div>').join('')+'<button class="btn" style="margin-top:18px" data-a="bsave">Save</button><button class="btn sec" data-a="mkeep">Cancel</button>')}return''}
 

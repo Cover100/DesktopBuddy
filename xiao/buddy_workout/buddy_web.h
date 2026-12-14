@@ -38,6 +38,7 @@ static HudEvent g_hud_rest_slot;           // N-R2: latest rest event when the q
 static uint8_t g_hud_rest_has = 0;
 static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F, {{0}}};
 static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio line is appended
+static volatile bool g_hud_rescan = false;        // history delete: loop() re-reads today's log for the nudge
 static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
 static volatile bool g_voice_listening = false;
 static volatile bool g_time_ok = false;
@@ -727,6 +728,33 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
   return sendJson(req, "200 OK", buf);
 }
 
+// History delete (Reports -> History long-press): DELETE /api/log?t=session|cardio&id=<id>.
+// Auth is requireAuth(), exactly as the OTA routes; the write gate is the one every log writer uses
+// (503 while listening / OTA / compacting). All month files are filtered under g_fs_mutex, the lock
+// append, PUT, month reads and compaction hold, so no rewrite can interleave with any of them.
+static esp_err_t hLogDelete(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!checkWriteGate(req)) return ESP_OK;
+  char q[96] = "", t[12] = "", id[48] = "";
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK ||
+      httpd_query_key_value(q, "t", t, sizeof(t)) != ESP_OK ||
+      httpd_query_key_value(q, "id", id, sizeof(id)) != ESP_OK || !cmpDeleteArgsOk(t, id))
+    return sendJson(req, "400 Bad Request", "{\"err\":\"bad_record\"}");
+  CmpKeyMatch key = { t, id };
+  int months = 0, primary = 0;
+  bool err = false, workout = strcmp(t, "session") == 0;
+  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  // t=session also removes the cardio attached to the workout (same id), in the same locked operation
+  int removed = workout ? storeDeleteWorkout(id, &primary, &months, &err) : storeFilterAllMonths(cmpDropKey, &key, &months, &err);
+  xSemaphoreGive(g_fs_mutex);
+  if (removed > 0) { g_last_workout_ymd = 0; g_hud_rescan = true; }   // nudge: re-derive "logged today"
+  if (err) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
+  if (!removed || (workout && !primary)) return sendJson(req, "404 Not Found", "{\"err\":\"not_found\"}");
+  char buf[80];
+  snprintf(buf, sizeof(buf), "{\"ok\":true,\"removed\":%d,\"months\":%d,\"cardio\":%d}", removed, months, workout ? removed - primary : 0);
+  return sendJson(req, "200 OK", buf);
+}
+
 #include "buddy_ota.h"   // Slice 7 handlers + rollback-safe boot (needs the helpers above)
 
 static void startHttpServer() {
@@ -739,7 +767,7 @@ static void startHttpServer() {
   cfg.recv_wait_timeout = 5;
   cfg.send_wait_timeout = 5;
   cfg.stack_size = 8192;
-  cfg.max_uri_handlers = 24;       // 21 routes registered (Slice 7), 3 spare
+  cfg.max_uri_handlers = 24;       // 22 routes registered (history delete), 2 spare
   cfg.uri_match_fn = httpd_uri_match_wildcard;
 
   if (httpd_start(&g_httpd, &cfg) != ESP_OK) {
@@ -763,6 +791,7 @@ static void startHttpServer() {
     {"/api/log/*",  HTTP_GET,  hLogMonthGet,  nullptr},
     {"/api/log/*",  HTTP_POST, hLogMonthPost, nullptr},
     {"/api/log/*",  HTTP_PUT,  hLogMonthPut,  nullptr},
+    {"/api/log",    HTTP_DELETE, hLogDelete,  nullptr},   // history delete, paired key
     {"/api/react",  HTTP_POST, hReactPost,    nullptr},
     {"/api/buddy",  HTTP_POST, hBuddyPost,    nullptr},
     {"/api/buddy",  HTTP_GET,  hBuddyGet,     nullptr},
