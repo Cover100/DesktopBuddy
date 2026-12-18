@@ -125,17 +125,15 @@ int main(void) {
 
   // trigger
   CmpTrigger t; memset(&t, 0, sizeof(t));
-  t.timeOk = 1; t.msSinceWake = 700000; t.msSinceHttp = 700000; t.largestInternal = 40000; t.localMinutes = 14 * 60;
+  t.timeOk = 1; t.msSinceHttp = 700000; t.largestInternal = 40000; t.localMinutes = 14 * 60;
   CHECK(cmpTriggerOk(&t) == 1);               // idle >= 10 min
   t.msSinceHttp = 40000; CHECK(cmpTriggerOk(&t) == 0);
   t.localMinutes = 2 * 60; CHECK(cmpTriggerOk(&t) == 1);    // night window
   t.msSinceHttp = 20000; CHECK(cmpTriggerOk(&t) == 0);
-  t.msSinceHttp = 40000; t.msSinceWake = 30000; CHECK(cmpTriggerOk(&t) == 0);
-  t.msSinceWake = 70000; t.voice = 1; CHECK(cmpTriggerOk(&t) == 0);
-  t.voice = 0; t.softap = 1; CHECK(cmpTriggerOk(&t) == 0);
+  t.msSinceHttp = 40000; t.softap = 1; CHECK(cmpTriggerOk(&t) == 0);
   t.softap = 0; t.largestInternal = 30000; CHECK(cmpTriggerOk(&t) == 0);
   t.largestInternal = 40000; t.localMinutes = 5 * 60; CHECK(cmpTriggerOk(&t) == 0);
-  CHECK(cmpShouldAbort(0, 0, 5, 5, 1, 1) == 0 && cmpShouldAbort(0, 0, 5, 6, 1, 1) == 1 && cmpShouldAbort(1, 0, 5, 5, 1, 1) == 1 && cmpShouldAbort(0, 0, 5, 5, 1, 2) == 1);
+  CHECK(cmpShouldAbort(0, 5, 5) == 0 && cmpShouldAbort(0, 5, 6) == 1 && cmpShouldAbort(1, 5, 5) == 1);
 
   if (fails) { printf("%d failure(s)\n", fails); return 1; }
   printf("compact core: all checks passed\n");

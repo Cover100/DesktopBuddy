@@ -144,8 +144,8 @@ def test_ndjson_append_idempotency_tombstone_and_write_gate(buddy):
     srv, url = buddy
     auth = {"X-Buddy-Key": srv.api_key}
 
-    # Write gate active -> 503 Retry-After: 6
-    srv.set_listening(True)
+    # Write gate active (compacting) -> 503 busy, Retry-After: 3
+    srv.compacting = True
     line1 = json.dumps({
         "t": "session", "id": "20261214-upper_a", "date": "2026-12-14",
         "session": "upper_a", "effort_rpe": 4,
@@ -153,10 +153,10 @@ def test_ndjson_append_idempotency_tombstone_and_write_gate(buddy):
     }, separators=(",", ":")).encode()
     code, hdrs, _ = _req(url, "POST", "/api/log/2026-12", line1, headers=auth)
     assert code == 503
-    assert hdrs.get("Retry-After") == "6"
+    assert hdrs.get("Retry-After") == "3"
 
-    # Voice window ends -> retry succeeds
-    srv.set_listening(False)
+    # Compaction ends -> retry succeeds
+    srv.compacting = False
     code, _, _ = _req(url, "POST", "/api/log/2026-12", line1, headers=auth)
     assert code == 200
 
@@ -238,7 +238,7 @@ def _bj(url, method, obj, key="test-secret-key-123", raw=None):
     return _req(url, method, "/api/buddy", body, headers=hdrs)
 
 
-def test_buddy_events_auth_validation_and_voice_gate(buddy):
+def test_buddy_events_auth_validation_and_ota_gate(buddy):
     srv, url = buddy
     # paired key required (same as other writes)
     assert _bj(url, "POST", {"event": "set_done"}, key=None)[0] == 401
@@ -274,14 +274,18 @@ def test_buddy_events_auth_validation_and_voice_gate(buddy):
     assert _bj(url, "POST", None, raw=b"not json")[0] == 400
     assert _bj(url, "POST", None, raw=b"x" * 200)[0] == 413
     assert len(srv.buddy_events) == n
-    # voice window -> 503 + Retry-After, nothing queued, settings writes blocked too
-    srv.set_listening(True)
-    code, hdrs, _ = _bj(url, "POST", {"event": "set_done"})
-    assert code == 503 and hdrs.get("Retry-After") == "6"
+    # OTA receiving -> 503 ota + Retry-After 30, nothing queued, settings writes blocked too
+    srv.ota.phase = "receiving"
+    code, hdrs, body = _bj(url, "POST", {"event": "set_done"})
+    assert code == 503 and hdrs.get("Retry-After") == "30" and json.loads(body) == {"err": "ota"}
     assert _bj(url, "PUT", {"cheer": False})[0] == 503
     assert _bj(url, "GET", None)[0] == 200
-    srv.set_listening(False)
-    assert len(srv.buddy_events) == n
+    srv.ota.phase = "idle"
+    # no voice gate any more; /api/buddy POST stays exempt from the compacting busy gate (N1)
+    srv.compacting = True
+    assert _bj(url, "POST", {"event": "set_done"})[0] == 200
+    srv.compacting = False
+    assert len(srv.buddy_events) == n + 1
     assert _bj(url, "POST", {"event": "set_done"})[0] == 200
 
 

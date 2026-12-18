@@ -128,15 +128,15 @@ def test_slice6_firmware_invariants():
     assert 'nvs.putUInt(skey, size)' in esc and "nvs.putUInt(mkey" not in esc and '"skp_%.4s%.2s"' in esc
     assert 'snprintf(skey, sizeof(skey), "skp_%04d%02d", y, mo)' in task and "nvs.getUInt(skey, 0)" in task
     tick = _func_body(cmp, "static void compactTick(")
-    assert "t.voice = g_voice_listening" in tick and "heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL" in tick
+    assert "voice" not in tick and "Wake" not in tick   # voice/wake trigger removed
+    assert "heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL" in tick
     assert 'xTaskCreatePinnedToCore(compactTaskFn, "compact", CMP_STACK, nullptr, 1, &g_cmp_task, 1)' in tick
     assert "CMP_STACK = 6144" in cmp
     abort = _func_body(core, "static inline int cmpShouldAbort(")
-    assert "voice" in abort and "softap" in abort
+    assert "voice" not in abort and "wake" not in abort.lower() and "softap" in abort and "httpStampNow != httpStampAtStart" in abort
     assert "MALLOC_CAP_SPIRAM" in month
-    # Wake stamps + loop hook; buddy_listen untouched by this slice
-    hv = _func_body(ino, "static void handleVoice(")
-    assert "g_last_wake_ms = now" in hv and "g_wake_seq" in hv
+    # No wake stamps any more (voice removed); buddy_listen untouched by this slice
+    assert "g_last_wake_ms" not in ino + cmp and "g_wake_seq" not in ino + cmp
     loop = _func_body(ino, "void loop()")
     assert loop.index("handleReactions(now)") < loop.index("compactTick(now") < loop.index("if (overlayUntil)")
     diff = subprocess.run(["git", "diff", "--name-only", "origin/feat/plan-v2", "--"], cwd=REPO_ROOT, capture_output=True, text=True).stdout
@@ -538,4 +538,4 @@ def test_n2_n3_n4_firmware_invariants():
     assert 'LittleFS.open(rejp, "a")' in cmp and "CMP_REJ_CAP - have" in cmp          # N3
     wt = _func_body(cmp, "static int cmpWriteTmp(")
     verify = wt[wt.index("uint32_t vcrc"):]
-    assert "cmpAbortNow(http0, wake0)" in verify                                      # N4
+    assert "cmpAbortNow(http0)" in verify                                             # N4

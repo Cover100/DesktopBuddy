@@ -19,7 +19,7 @@ def test_firmware_architecture_invariants():
     web = (FW_DIR / "buddy_web.h").read_text(encoding="utf-8")
 
     # Non-vacuous boot order inside void setup() (§3)
-    setup_body = ino.split("void setup()", 1)[1].split("static void handleVoice", 1)[0]
+    setup_body = ino.split("void setup()", 1)[1].split("static void handleReactions", 1)[0]
     assert "FB_INTERNAL_RESERVE = 64 * 1024" in ino
     assert setup_body.index("WiFi.mode(WIFI_STA)") < setup_body.index("FB_INTERNAL_RESERVE")
     assert setup_body.index("FB_INTERNAL_RESERVE") < setup_body.index("storeInit(")
@@ -42,7 +42,9 @@ def test_firmware_architecture_invariants():
     assert web.count("HTTP_DELETE") == 1 and '{"/api/log",    HTTP_DELETE, hLogDelete,' in web
     assert "Access-Control-Allow-Origin" not in web
     assert "503 Service Unavailable" in web
-    assert 'httpd_resp_set_hdr(req, "Retry-After", "6")' in web
+    # write-gate 503s: OTA (Retry-After 30) and compacting (Retry-After 3); the voice gate (Retry-After 6) is gone
+    assert 'httpd_resp_set_hdr(req, "Retry-After", "30")' in web and 'httpd_resp_set_hdr(req, "Retry-After", "3")' in web
+    assert "voice_listening" not in web
     assert "X-Buddy-Key" in web
     assert "/api/react" in web
     assert 'if (!g_softap_active) return sendJson(req, "403 Forbidden"' in web
@@ -85,7 +87,7 @@ def test_route_count_within_max_uri_handlers():
         assert re.search(r'\{"/api/buddy",\s*' + method, routes), method
 
 
-def test_buddy_handlers_only_enqueue_and_gate_on_voice():
+def test_buddy_handlers_only_enqueue_and_use_write_gate():
     web = re.sub(r"//[^\n]*", "", (FW_DIR / "buddy_web.h").read_text(encoding="utf-8"))   # code only
     # buddy_web.h is included before tft/fb exist: no handler can draw
     assert not re.search(r"\btft\b", web)
@@ -96,17 +98,17 @@ def test_buddy_handlers_only_enqueue_and_gate_on_voice():
     for body in (post, put, get):
         assert not re.search(r"\b(tft|fb|renderBlobs|blit|fillPoly|startMood)\b", body)
         assert body.lstrip("{ \n").startswith("if (!requireAuth(req)) return ESP_OK;")   # paired key first
-    # order: auth -> 503 voice gate -> validate (400) -> enqueue
+    # order: auth -> 503 write gate -> validate (400) -> enqueue
     assert post.index("requireAuth(req)") < post.index("checkWriteGate(req, false)") < post.index("hudParseEvent(") < post.index("xQueueSend(g_hud_queue")
     assert '"400 Bad Request", "{\\"err\\":\\"bad_event\\"}"' in post
     assert put.index("requireAuth(req)") < put.index("checkWriteGate(req, false)") < put.index("hudApplySettings(")
     assert "g_hud_queue" in web and "portENTER_CRITICAL(&g_hud_mux)" in web
 
 
-def test_loop_drains_hud_queue_and_voice_outranks_hud():
+def test_loop_drains_hud_queue_and_rest_outranks_cheer():
     ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
     assert "g_hud_queue = xQueueCreate(HUD_QUEUE_LEN, sizeof(HudEvent));" in ino
-    setup_body = ino.split("void setup()", 1)[1].split("static void handleVoice", 1)[0]
+    setup_body = ino.split("void setup()", 1)[1].split("static void handleReactions", 1)[0]
     assert setup_body.index("g_hud_queue = xQueueCreate") < setup_body.index("startHttpServer()")
     assert "loadHudSettings();" in setup_body
     loop_body = ino.split("void loop()", 1)[1]
@@ -117,7 +119,8 @@ def test_loop_drains_hud_queue_and_voice_outranks_hud():
     assert drain.index("xQueueReceive(") < drain.index("hudRestSlotTake(") and "portENTER_CRITICAL(&g_hud_mux)" in drain
     drain = _func_body(ino, "static void hudApplyEvent(")
     upd = _func_body(ino, "static bool hudUpdate(")
-    assert upd.index("if (listening)") < upd.index("if (restActive && !hudRestOverlayDeferred(") < upd.index("hudNudgeDue(")
+    assert "listening" not in upd   # voice removed: nothing outranks the rest overlay any more
+    assert upd.index("if (restActive && !hudRestOverlayDeferred(") < upd.index("hudNudgeDue(")
     # PR before a rest: rest_start keeps a playing PR cheer (clock already running), set-done is cancelled
     assert "if (cheerKind != 2) hudCancelCheer();" in drain
     assert "hudLocalFromEpoch(" in upd and "g_time_ok" in upd
@@ -149,3 +152,31 @@ def test_slice5_hud_followups_rest_slot_and_next_line():
     line = _func_body(ino, "static void hudNextLine(")
     assert "hudFitNext(nm, HUD_NEXT_MAX_PX, &ell)" in line and "tft.setTextSize(2)" in line
     assert '"Next: %s"' not in ino and ino.count("hudNextLine(") == 3
+
+
+# ---------------- Voice (ESP-SR) removal ----------------
+def test_voice_removed_from_buddy_workout_and_custom_partitions():
+    """Sage remove-voice spec §1.6 / §5: no ESP-SR left in buddy_workout, custom partition table per §2.3."""
+    pat = re.compile(r"ESP_SR|buddy_sr|bsr_|srmodels|esp_sr_16|g_voice_listening|handleVoice|srOk")
+    hits = []
+    for p in sorted(FW_DIR.rglob("*")):
+        if p.is_file() and p.name != "web_bundle.h":
+            for i, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if pat.search(line):
+                    hits.append(f"{p.name}:{i}: {line.strip()}")
+    assert not (FW_DIR / "buddy_sr.c").exists() and not (FW_DIR / "buddy_sr.h").exists()
+    assert hits == [], hits
+    parts = [l.split(",") for l in (FW_DIR / "partitions.csv").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    rows = [tuple(c.strip() for c in r[:5]) for r in parts]
+    assert rows == [
+        ("nvs", "data", "nvs", "0x9000", "0x5000"),
+        ("otadata", "data", "ota", "0xe000", "0x2000"),
+        ("app0", "app", "ota_0", "0x10000", "0x300000"),
+        ("app1", "app", "ota_1", "0x310000", "0x300000"),
+        ("spiffs", "data", "spiffs", "0x610000", "0x9E0000"),
+        ("coredump", "data", "coredump", "0xFF0000", "0x10000"),
+    ], rows
+    # speaker chirp kept for /api/react
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    assert "static void chirpLoop(void *)" in ino and 'xTaskCreatePinnedToCore(chirpLoop, "chirp"' in ino
+    assert "if (chirpTask) xTaskNotifyGive(chirpTask);" in ino

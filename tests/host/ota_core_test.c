@@ -34,11 +34,10 @@ int main(void) {
 
   // arm state machine
   OtaArm a; memset(&a, 0, sizeof a);
-  OtaGates g = {0, 0, 0, 0};
+  OtaGates g = {0, 0, 0};
   const uint32_t SLOT = 0x300000;
   CHECK(otaArmTry(&a, 1000, &g, 1000, sha, SLOT) == OTA_E_BAD_BODY);         // < 64 KB
   CHECK(otaArmTry(&a, 1000, &g, SLOT + 1, sha, SLOT) == OTA_E_TOO_BIG);
-  g.voice = 1; CHECK(otaArmTry(&a, 1000, &g, 200000, sha, SLOT) == OTA_E_VOICE); g.voice = 0;
   g.compacting = 1; CHECK(otaArmTry(&a, 1000, &g, 200000, sha, SLOT) == OTA_E_BUSY); g.compacting = 0;
   g.softap = 1; CHECK(otaArmTry(&a, 1000, &g, 200000, sha, SLOT) == OTA_E_SETUP); g.softap = 0;
   g.inProgress = 1; CHECK(otaArmTry(&a, 1000, &g, 200000, sha, SLOT) == OTA_E_IN_PROGRESS); g.inProgress = 0;
@@ -139,11 +138,11 @@ int main(void) {
   CHECK(otaDigestEq(x, x) && !otaDigestEq(x, y));
   CHECK(otaPct(0, 100) == 0 && otaPct(50, 200) == 25 && otaPct(300, 200) == 100 && otaPct(5, 0) == 0);
 
-  OtaHealth h = {1, 1, 1, 1, 100, 20000};
+  OtaHealth h = {1, 1, 1, 100, 20000};   // fs, httpd, wifi, frames, uptime
   CHECK(otaHealthOk(&h));
   h.wifiOk = 0; CHECK(!otaHealthOk(&h)); h.wifiOk = 1;
-  h.srOk = 0; CHECK(!otaHealthOk(&h)); h.srOk = 1;
   h.fsOk = 0; CHECK(!otaHealthOk(&h)); h.fsOk = 1;
+  h.httpdOk = 0; CHECK(!otaHealthOk(&h)); h.httpdOk = 1;
   h.frames = 99; CHECK(!otaHealthOk(&h)); h.frames = 100;
   h.uptimeMs = 19999; CHECK(!otaHealthOk(&h));
   CHECK(!otaBootShouldRollback(1) && !otaBootShouldRollback(2) && otaBootShouldRollback(3));
