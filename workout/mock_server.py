@@ -636,7 +636,7 @@ def apply_buddy_settings(settings: dict[str, Any], body: bytes, today_ymd: int) 
 OTA_ARM_TTL_S = 120.0
 OTA_ARM_GAP_S = 10.0
 OTA_MIN_SIZE = 64 * 1024
-OTA_SLOT_SIZE = 0x300000           # esp_sr_16: app0/app1 are 3 MB each
+OTA_SLOT_SIZE = 0x300000           # custom partitions.csv (and old esp_sr_16): app0/app1 are 3 MB each
 OTA_CHIP_ESP32S3 = 0x0009
 OTA_DESC_MAGIC = 0xABCD5432
 OTA_PROJECT = b"arduino-lib-builder"   # Arduino's generic esp_app_desc_t.project_name
@@ -720,11 +720,9 @@ class OtaSim:
             return "idle"
         return self.phase
 
-    def arm(self, size: int, sha: bytes, *, voice: bool, compacting: bool, pending: bool = False) -> tuple[int, dict]:
+    def arm(self, size: int, sha: bytes, *, compacting: bool, pending: bool = False) -> tuple[int, dict]:
         if pending:   # N4: current image still pending verification
             return 409, {"err": "pending"}
-        if voice:
-            return 503, {"err": "voice_listening"}
         if self.phase in ("receiving", "rebooting"):
             return 409, {"err": "in_progress"}
         if compacting:
@@ -801,7 +799,6 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.pin = pin
         self.api_key = api_key or secrets.token_hex(16)
         self.started_at = time.monotonic()
-        self.listening = False
         self.compacting = False  # Slice 6: writes get 503 busy while a month is rewritten
         self.ota = OtaSim()      # Slice 7
         self.ota_throttle_s = 0.0  # E2E: slow the upload so the progress bar is visible
@@ -859,9 +856,6 @@ class MockBuddyServer(ThreadingHTTPServer):
             with self._state_lock:
                 self.compacting = False
 
-    def set_listening(self, active: bool) -> None:
-        with self._state_lock:
-            self.listening = active
 
 
 class MockBuddyHandler(BaseHTTPRequestHandler):
@@ -897,11 +891,7 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
 
     def _check_write_gate(self, fs_writer: bool = True) -> bool:
         with self.server._state_lock:
-            busy = self.server.listening
             compacting = self.server.compacting
-        if busy:
-            self._send_err(503, "listening", {"Retry-After": "6"})
-            return False
         if self.server.ota.active():  # Slice 7: no writes while an update is armed or running
             self._send_err(503, "ota", {"Retry-After": "30"})
             return False
@@ -944,8 +934,6 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
 
         ota.tick()   # a simulated reboot that is due has finished
         with self.server._state_lock:
-            if self.server.listening:
-                return reject(503, "voice_listening", {"Retry-After": "6"})
             if ota.phase in ("receiving", "rebooting"):
                 return reject(409, "in_progress")
             try:
@@ -1035,8 +1023,6 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                 "compact": dict(self.server.compact_last),
                 "ota": self.server.ota.status(),
                 "heap": {"int_free": 180000, "int_min": 140000, "psram_free": 6200000},
-                "sr_ok": True,
-                "listening": self.server.listening,
             })
             return
 
@@ -1157,10 +1143,10 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                 self._send_err(400, "bad_body")
                 return
             with self.server._state_lock:
-                code, obj = self.server.ota.arm(size, sha, voice=self.server.listening,
+                code, obj = self.server.ota.arm(size, sha,
                                                 compacting=self.server.compacting,
                                                 pending=self.server.ota.state == "pending")
-            hdr = {"503": {"Retry-After": "6" if obj.get("err") == "voice_listening" else "3"},
+            hdr = {"503": {"Retry-After": "3"},
                    "429": {"Retry-After": "10"}}.get(str(code))
             self._send_json(code, obj, hdr)
             return

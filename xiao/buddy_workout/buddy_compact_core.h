@@ -272,21 +272,21 @@ static inline int cmpEligible(int closed, int timeOk, uint32_t size, uint32_t ma
   return freeBytes >= size + head;
 }
 typedef struct {
-  int voice, softap, overlay, reactPending, compacting, timeOk, gaveUp;
-  uint32_t msSinceWake, msSinceHttp, largestInternal;
+  int softap, overlay, reactPending, compacting, timeOk, gaveUp;
+  uint32_t msSinceHttp, largestInternal;
   int localMinutes;   // minutes since local midnight (AEST)
 } CmpTrigger;
 static inline int cmpTriggerOk(const CmpTrigger *t) {
-  if (t->voice || t->softap || t->overlay || t->reactPending || t->compacting || !t->timeOk || t->gaveUp) return 0;
-  if (t->msSinceWake < 60000u || t->msSinceHttp < 30000u) return 0;
+  if (t->softap || t->overlay || t->reactPending || t->compacting || !t->timeOk || t->gaveUp) return 0;
+  if (t->msSinceHttp < 30000u) return 0;
   if (t->largestInternal < 32768u) return 0;
   int night = t->localMinutes >= 60 && t->localMinutes < 300;                   // 01:00-05:00
-  int idle = t->msSinceWake >= 600000u && t->msSinceHttp >= 600000u;            // >= 10 min fully idle
+  int idle = t->msSinceHttp >= 600000u;            // >= 10 min fully idle
   return night || idle;
 }
-// Abort between write chunks (§3): wake / listening / any HTTP request / Wi-Fi setup.
-static inline int cmpShouldAbort(int voice, int softap, uint32_t httpStampAtStart, uint32_t httpStampNow, uint32_t wakeStampAtStart, uint32_t wakeStampNow) {
-  return voice || softap || httpStampNow != httpStampAtStart || wakeStampNow != wakeStampAtStart;
+// Abort between write chunks (§3): any HTTP request / Wi-Fi setup.
+static inline int cmpShouldAbort(int softap, uint32_t httpStampAtStart, uint32_t httpStampNow) {
+  return softap || httpStampNow != httpStampAtStart;
 }
 
 // ---- whole-buffer compaction (host tests + fuzz; the firmware streams the same steps from LittleFS) ----

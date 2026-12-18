@@ -226,13 +226,13 @@ def test_delete_vs_compaction_busy_ordering_and_lock(srv):
     assert done["r"][0] == 200 and s.store.month_path("2026-12").read_bytes() == REAL21 + b"\n"
 
 
-def test_listening_gates_the_delete_too(srv):
+def test_compacting_gates_the_delete_too(srv):
     s, url = srv
     _put_month(s.store, "2026-12", [REAL14])
-    s.set_listening(True)
+    s.compacting = True
     code, hdr, _ = _req(url, "DELETE", "/api/log?t=session&id=20261214-upper_a", headers=AUTH)
-    assert code == 503 and hdr.get("Retry-After") == "6"
-    s.set_listening(False)
+    assert code == 503 and hdr.get("Retry-After") == "3"
+    s.compacting = False
     assert REAL14 in s.store.month_path("2026-12").read_bytes()
 
 

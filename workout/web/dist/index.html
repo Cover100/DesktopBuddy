@@ -565,7 +565,7 @@ function pump(){
   api.raw(it.m,it.u,it.b,it.h).then(r=>{
     if(r.status===503){
       const sec=parseInt(r.headers.get('Retry-After')||'6',10)||6;
-      toast('Buddy is listening – saving again in '+sec+' s…','t503',sec*1000);
+      toast('Buddy is busy – saving again in '+sec+' s…','t503',sec*1000);
       api.busy=false;
       clearTimeout(api.retryTimer);
       api.retryTimer=setTimeout(pump,sec*1000);

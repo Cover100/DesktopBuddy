@@ -216,17 +216,12 @@ def test_arm_body_validation_and_limits(srv):
     assert _arm(srv, b"", size=70_000, sha="00" * 32)[0] == 200
 
 
-def test_voice_has_priority_over_ota(srv):
+def test_ota_arm_and_upload_have_no_voice_gate(srv):
+    # Voice removed: the mock no longer models a listening state, and arm + upload go straight through.
     img = make_test_image(100_000)
-    srv.listening = True
-    st, j, h = _arm(srv, img)
-    assert (st, j["err"], h.get("Retry-After")) == (503, "voice_listening", "6")
-    srv.listening = False
+    assert not hasattr(srv, "listening")
     assert _arm(srv, img)[0] == 200
-    srv.listening = True                     # wake word between arm and upload
-    st, j, _ = _upload(srv, img)
-    assert (st, j["err"]) == (503, "voice_listening")
-    srv.listening = False
+    assert _upload(srv, img)[0] == 200
 
 
 def test_arm_during_compaction_is_busy_and_writes_are_blocked_while_armed(srv):
@@ -293,16 +288,17 @@ def test_slice7_firmware_invariants():
     # rollback
     assert 'extern "C" bool verifyRollbackLater() { return true; }' in ota
     tick = _func_body(ota, "static void otaHealthTick(")
+    assert "srOk" not in ota and "bool srOk" not in core   # health no longer needs speech recognition
+    assert "otaHealthTick(now, WiFi.status() == WL_CONNECTED)" in ino
     assert "otaHealthOk(" in tick and "esp_ota_mark_app_valid_cancel_rollback()" in tick and "OTA_DEADLINE_MS" in tick
     assert "otaRollback(" in _func_body(ota, "static void otaBootInit()")
     assert "esp_ota_mark_app_invalid_rollback_and_reboot()" in _func_body(ota, "static void otaRollback(")
     assert "#define OTA_DEADLINE_MS 180000u" in core and "#define OTA_ARM_TTL_MS 120000u" in core
-    # concurrency: voice wins, writes 503 while active, compaction stands down / aborts, LCD + voice in loop
+    # concurrency: OTA gate first, then compaction; writes 503 while active, compaction stands down / aborts
     gate = _func_body(web, "static bool checkWriteGate(")
-    assert gate.index("g_voice_listening") < gate.index("otaActive()") < gate.index("g_compacting")
+    assert gate.lstrip("{ \n").startswith("if (otaActive())") and gate.index("otaActive()") < gate.index("g_compacting")
     assert "otaActive() ||" in _func_body(cmp_, "static bool cmpAbortNow(")
     assert "if (otaActive()) return;" in _func_body(cmp_, "static void compactTick(")
-    assert "g_ota_phase >= OTA_PH_RECEIVING" in _func_body(ino, "static void handleVoice(")
     lp = _func_body(ino, "void loop()")
     assert lp.index("otaHealthTick(") < lp.index("otaLcdTick(now)") < lp.index("compactTick(")
     assert "!otaActive()" in _func_body(web, "static esp_err_t hReactPost(")
@@ -466,7 +462,7 @@ def test_rollback_deadline_timer_armed_before_wifi_connect():
     setup = _func_body(ino, "void setup()")
     assert "otaBootInit();" in setup
     i_init = setup.index("otaBootInit();")
-    for later in ("WiFi.mode(", "startWifiNonBlocking(", "startHttpServer(", "bsr_start(", "storeInit("):
+    for later in ("WiFi.mode(", "startWifiNonBlocking(", "startHttpServer(", "i2s.begin(", "storeInit("):
         assert i_init < setup.index(later), later
     assert setup.lstrip("{ \n").startswith("otaBootInit();")
     assert "otaBootInit()" not in _func_body(ino, "void loop()")

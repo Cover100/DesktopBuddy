@@ -1,9 +1,10 @@
-// Desktop Buddy - buddy_workout: JELLY eyes + offline voice (ESP-SR) + Local Workout Tracker Web App
-// XIAO ESP32-S3 Plus, ST7789 320x240, INMP441 I2S mic, MAX98357A amp.
+// Desktop Buddy - buddy_workout: JELLY eyes + speaker chirp + Local Workout Tracker Web App
+// XIAO ESP32-S3 Plus, ST7789 320x240, MAX98357A amp. Voice (ESP-SR) removed so the Buddy can host
+// multiple personal apps; the custom partition table (partitions.csv) gives the old model area to LittleFS.
 //
 // Boot order (architecture.md §3):
 //   1. LCD init (ST7789 320x240)
-//   2. I2S + ESP-SR (WakeNet + MultiNet on Core 0)
+//   2. I2S speaker output + chirp task
 //   3. WiFi.mode(WIFI_STA) (reserves Wi-Fi internal RAM before framebuffer decision)
 //   4. Framebuffer allocation (FB_INTERNAL_RESERVE = 64 KB -> PSRAM if internal RAM tight)
 //   5. LittleFS mount strictly by label "spiffs" + .tmp/.bak boot recovery
@@ -16,29 +17,20 @@
 //   - Hold 8 s:    enter SoftAP "Buddy-Setup" Wi-Fi provisioning mode
 //
 // Build settings (see README.md):
-//   Board: "ESP32S3 Dev Module", FlashSize: 16M, PartitionScheme: esp_sr_16,
+//   Board: "ESP32S3 Dev Module", FlashSize: 16M, PartitionScheme: custom (partitions.csv),
 //   PSRAM: opi, CDCOnBoot: cdc, FlashMode: qio, USBMode: hwcdc, CPUFreq: 240.
 
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 #include <ESP_I2S.h>
-#include <ESP_SR.h>        // ensures srmodels.bin is flashed to the model partition
 #include "esp_heap_caps.h"
-#include "buddy_sr.h"
 #include "buddy_web.h"   // also pulls in buddy_hud.h (Slice 4 pure HUD logic)
 #include "buddy_compact.h"   // Slice 6 monthly log compaction task
 
 // ============================ TUNABLES ============================
-const int      LISTEN_MS           = 5000;
-const float    WAKE_THRESHOLD      = 0.0f;
-const float    CMD_THRESHOLD       = 0.0f;
-const float    CMD_MIN_PROB        = 0.0f;
-const float    MIC_GAIN            = 16.0f;
-const bool     CHIRP_ON_WAKE       = true;
+const bool     CHIRP_ENABLED       = true;    // speaker chirp on /api/react (workout done / PR / chirp)
 const float    CHIRP_VOLUME        = 0.08f;
-const uint32_t PERK_MS             = 450;
-const bool     PRINT_MIC_LEVEL     = true;
 
 #define EYE_R 50
 #define EYE_G 230
@@ -76,20 +68,6 @@ const size_t   FB_INTERNAL_RESERVE = 64 * 1024;  // architecture.md §3: 64 KB r
 
 #include "jelly_core.h"
 
-// ---- voice commands ----
-enum { CMD_SLEEP, CMD_WAKEUP, CMD_HAPPY, CMD_ANGRY, CMD_WHATSUP, CMD_COUNT };
-static const bsr_cmd_t COMMANDS[] = {
-  {CMD_SLEEP,   "go to sleep"},
-  {CMD_WAKEUP,  "wake up"},
-  {CMD_HAPPY,   "are you happy"},
-  {CMD_HAPPY,   "be happy"},
-  {CMD_ANGRY,   "be angry"},
-  {CMD_WHATSUP, "whats up"},
-  {CMD_WHATSUP, "what is up"},
-};
-static const int CMD_MOOD[CMD_COUNT] = {SLEEPY, NEUTRAL, HAPPY, ANGRY, CURIOUS};
-static const char *CMD_NAME[CMD_COUNT] = {"go to sleep", "wake up", "be happy", "be angry", "whats up"};
-
 static inline float blinkCurve(float u) {
   if (u < 0 || u > 1) return 1.0f;
   return 1.0f - BLINK_CLOSED * sinf(3.14159265f * u);
@@ -98,47 +76,13 @@ static inline float blinkCurve(float u) {
 Adafruit_ST7789 tft(&SPI, TFT_CS, TFT_DC, -1);
 I2SClass i2s;
 
-// ================= audio: mic -> AFE, chirp -> amp =================
-static volatile uint32_t micMuteUntil = 0;
-static volatile uint32_t micClips = 0;
-static int32_t *micRaw = nullptr;
-static int micRawN = 0;
-static float hpX = 0, hpY = 0;
-
-static int fillMic(void *, int16_t *out, int n) {
-  if (micRawN < n) {
-    free(micRaw);
-    micRaw = (int32_t *)heap_caps_malloc(n * sizeof(int32_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    micRawN = micRaw ? n : 0;
-    if (!micRaw) return -1;
-  }
-  size_t want = n * sizeof(int32_t), got = 0;
-  while (got < want) {
-    size_t r = i2s.readBytes((char *)micRaw + got, want - got);
-    if (r == 0) return -1;
-    got += r;
-  }
-  const bool mute = (int32_t)(micMuteUntil - millis()) > 0;
-  const float k = MIC_GAIN / 256.0f;
-  for (int i = 0; i < n; i++) {
-    float x = (float)(micRaw[i] >> 8);
-    hpY = x - hpX + 0.995f * hpY;
-    hpX = x;
-    float v = hpY * k;
-    if (v > 32767.0f) { v = 32767.0f; micClips = micClips + 1; }
-    else if (v < -32768.0f) { v = -32768.0f; micClips = micClips + 1; }
-    out[i] = mute ? 0 : (int16_t)v;
-  }
-  return n;
-}
-
+// ================= audio: chirp -> amp (speaker only; the mic path went with voice) =================
 static TaskHandle_t chirpTask = nullptr;
 static void chirpLoop(void *) {
   static int32_t buf[240];
   const int total = SAMPLE_RATE * 140 / 1000;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    micMuteUntil = millis() + 140 + 120;
     float ph = 0;
     for (int done = 0; done < total;) {
       int n = min(240, total - done);
@@ -159,14 +103,12 @@ static void chirpLoop(void *) {
 }
 
 // ============================ eyes & overlay state ============================
-static int moodIdx = NEUTRAL, moodBeforeWake = NEUTRAL;
+static int moodIdx = NEUTRAL;
 static Params curP, fromP, toP;
 static bool transActive = false;
 static uint32_t transT0 = 0;
 static uint32_t blinkStart = 0, nextBlink = 0;
 static Box prevBox[2];
-static bool srOk = false, listening = false;
-static uint32_t perkUntil = 0;
 static uint32_t reactRevertAt = 0;
 static int moodBeforeReact = NEUTRAL;
 static uint32_t overlayUntil = 0;
@@ -273,7 +215,7 @@ static void printHeap(const char *tag) {
 // ======================= Slice 4: LCD HUD (rest overlay, cheers, nudge) =======================
 // Wren's hud-design.md. Everything below runs only from loop(); the /api/buddy handler just
 // xQueueSend()s a HudEvent (buddy_web.h) and never touches tft or fb.
-// Priority: PIN/IP overlay > voice > rest overlay (incl. GO!) > cheer > nudge > idle eyes.
+// Priority: PIN/IP overlay > rest overlay (incl. GO!) > cheer > nudge > idle eyes.
 #define C_CREAM 0xEF3B
 #define C_TEAL  0x3DD4
 #define C_AMBER 0xF5A7
@@ -284,7 +226,7 @@ static void printHeap(const char *tag) {
 
 enum { HUD_IDLE, HUD_REST, HUD_GO, HUD_NUDGE };
 static int hudScreen = HUD_IDLE;            // full-screen HUD currently on the LCD (IDLE = eyes)
-// rest countdown (runs on millis() even while voice hides it)
+// rest countdown (runs on millis())
 static bool restActive = false, restGo = false;
 static uint32_t restEnd = 0, restTotal = 0, goUntil = 0;
 static char restNext[HUD_NEXT_MAX + 1] = "";
@@ -528,7 +470,6 @@ static void hudQueueCheer(int kind, uint32_t now) {
     if (kind > pendingCheer) { pendingCheer = kind; pendingCheerAt = now; }
     return;
   }
-  if (listening) return;
   hudStartCheer(kind, now);
 }
 
@@ -548,7 +489,7 @@ static void hudApplyEvent(const HudEvent &ev, const HudSettings &cfg, uint32_t n
       Serial.printf("[hud] rest %us next '%s'\n", (unsigned)ev.seconds, restNext);
       break;
     case HUD_EV_REST_END:
-      if (restActive && !restGo) { restActive = false; if (!listening) hudLeaveScreen(); }   // skip: no GO!
+      if (restActive && !restGo) { restActive = false; hudLeaveScreen(); }   // skip: no GO!
       break;
     case HUD_EV_SET_DONE: if (cfg.cheer) hudQueueCheer(1, now); break;
     case HUD_EV_PR:       if (cfg.cheer) hudQueueCheer(2, now); break;
@@ -599,12 +540,6 @@ static bool hudScanTodayLog(int32_t ymd) {
 
 // Returns true when a full-screen HUD owns the LCD this frame (loop() then skips the eyes).
 static bool hudUpdate(uint32_t now) {
-  if (listening) {                       // voice outranks rest/cheer/nudge; rest keeps counting
-    hudCancelCheer();
-    if (hudScreen == HUD_NUDGE) nudgeUntil = 0;
-    hudLeaveScreen();
-    return false;
-  }
   if (restActive && !hudRestOverlayDeferred(restActive, restGo, cheerKind)) {
     if (!restGo && restSwitch < 4 && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }   // a HOLD screen stays until the phone's rest_end or the next countdown
     if (restGo) {
@@ -649,7 +584,7 @@ static bool hudUpdate(uint32_t now) {
 }
 
 void setup() {
-  otaBootInit();   // Slice 7: arm the 180 s rollback deadline before anything (Wi-Fi, SR, LCD) can hang
+  otaBootInit();   // Slice 7: arm the 180 s rollback deadline before anything (Wi-Fi, LCD) can hang
   Serial.begin(115200);
   delay(300);
   otaLogBoot();   // Slice 7 N6: deferred boot lines from otaBootInit()
@@ -668,36 +603,17 @@ void setup() {
   C_BG = tft.color565(0, 0, 0);
   C_EYE = tft.color565(EYE_R, EYE_G, EYE_B);
 
-  if (!psramFound()) Serial.println("WARNING: no PSRAM. Set PSRAM=opi (ESP-SR needs it).");
+  if (!psramFound()) Serial.println("WARNING: no PSRAM. Set PSRAM=opi.");
   printHeap("boot");
 
-  // 2. I2S + ESP-SR on Core 0
+  // 2. I2S speaker output + chirp task (voice/ESP-SR removed)
   i2s.setPins(I2S_BCLK, I2S_WS, AMP_DIN, MIC_SD);
   if (!i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
     Serial.println("I2S failed to start");
-  } else {
-    if (CHIRP_ON_WAKE) xTaskCreatePinnedToCore(chirpLoop, "chirp", 3072, nullptr, 3, &chirpTask, 1);
-    bsr_config_t cfg = {};
-    cfg.fill = fillMic;
-    cfg.cmds = COMMANDS;
-    cfg.n_cmds = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
-    cfg.listen_ms = LISTEN_MS;
-    cfg.wake_threshold = WAKE_THRESHOLD;
-    cfg.cmd_threshold = CMD_THRESHOLD;
-    cfg.feed_core = 0;
-    cfg.detect_core = 0;
-    char wn[32] = "", ww[64] = "";
-    uint32_t t0 = millis();
-    esp_err_t e = bsr_start(&cfg, wn, sizeof(wn), ww, sizeof(ww));
-    srOk = (e == ESP_OK);
-    if (srOk) {
-      Serial.printf("ESP-SR ready in %lu ms: wake word '%s' (%s), %u commands, chunk %d\n",
-                    (unsigned long)(millis() - t0), ww, wn, (unsigned)cfg.n_cmds, bsr_feed_chunk());
-    } else {
-      Serial.printf("ESP-SR failed (%s). Running without voice.\n", esp_err_to_name(e));
-    }
+  } else if (CHIRP_ENABLED) {
+    xTaskCreatePinnedToCore(chirpLoop, "chirp", 3072, nullptr, 3, &chirpTask, 1);
   }
-  printHeap("after SR");
+  printHeap("after I2S");
 
   // 3. Wi-Fi mode BEFORE framebuffer decision (architecture.md §3)
   loadNvsConfig();
@@ -732,8 +648,8 @@ void setup() {
   if (g_softap_active) showOverlay(600000u);
 
   randomSeed(esp_random());
-  curP = moodParams(srOk ? NEUTRAL : SAD);
-  moodIdx = srOk ? NEUTRAL : SAD;
+  curP = moodParams(NEUTRAL);   // boot eyes are always NEUTRAL
+  moodIdx = NEUTRAL;
   fromP = toP = curP;
   prevBox[0] = prevBox[1] = boxEmpty();
   nextBlink = millis() + random(BLINK_MIN_MS, BLINK_MAX_MS + 1);
@@ -794,50 +710,6 @@ static bool otaLcdTick(uint32_t now) {
   return true;
 }
 
-static void handleVoice(uint32_t now) {
-  bsr_event_t e;
-  if (g_ota_phase >= OTA_PH_RECEIVING) {   // Slice 7: bytes are flowing; drop wake/commands until reboot
-    while (bsr_get_event(&e, 0)) {}
-    return;
-  }
-  while (bsr_get_event(&e, 0)) {
-    if (e.type == BSR_EVT_WAKE) {
-      if (!listening) moodBeforeWake = moodIdx;
-      listening = true;
-      g_voice_listening = true;
-      g_last_wake_ms = now;            // Slice 6: compaction waits >= 60 s after a wake and aborts on one
-      g_wake_seq = g_wake_seq + 1;
-      perkUntil = now + PERK_MS;
-      startMood(SURPRISED, now);
-      if (chirpTask) xTaskNotifyGive(chirpTask);
-      Serial.printf("WAKE  word %d  level %.1f dBFS  -> listening %d ms\n",
-                    e.wake_word_index, e.volume_db, LISTEN_MS);
-    } else if (e.type == BSR_EVT_COMMAND) {
-      listening = false;
-      g_voice_listening = false;
-      perkUntil = 0;
-      bool known = e.command_id >= 0 && e.command_id < CMD_COUNT;
-      if (known && e.prob >= CMD_MIN_PROB) {
-        Serial.printf("CMD   id %d \"%s\" prob %.3f -> %s\n",
-                      e.command_id, CMD_NAME[e.command_id], e.prob, MOOD_NAMES[CMD_MOOD[e.command_id]]);
-        startMood(CMD_MOOD[e.command_id], now);
-      } else {
-        startMood(moodBeforeWake, now);
-      }
-    } else {
-      listening = false;
-      g_voice_listening = false;
-      perkUntil = 0;
-      Serial.println("TIMEOUT -> back to idle");
-      startMood(moodBeforeWake, now);
-    }
-  }
-  if (listening && perkUntil && (int32_t)(now - perkUntil) >= 0) {
-    perkUntil = 0;
-    startMood(CURIOUS, now);
-  }
-}
-
 static void handleReactions(uint32_t now) {
   if (!g_react_queue) return;
   BuddyReactEvent ev;
@@ -852,7 +724,7 @@ static void handleReactions(uint32_t now) {
       if (chirpTask) xTaskNotifyGive(chirpTask);
     }
   }
-  if (reactRevertAt && !listening && !cheerKind && (int32_t)(now - reactRevertAt) >= 0) {
+  if (reactRevertAt && !cheerKind && (int32_t)(now - reactRevertAt) >= 0) {
     reactRevertAt = 0;
     startMood(moodBeforeReact, now);
   }
@@ -864,8 +736,7 @@ void loop() {
   if (fpsT0 == 0) fpsT0 = now;
 
   pollNetwork();
-  otaHealthTick(now, srOk, WiFi.status() == WL_CONNECTED);   // S1 (Hale PR #7): SoftAP setup mode is NOT Wi-Fi OK (ota.md §5.3: STA + IP)
-  if (srOk) handleVoice(now);
+  otaHealthTick(now, WiFi.status() == WL_CONNECTED);   // S1 (Hale PR #7): SoftAP setup mode is NOT Wi-Fi OK (ota.md §5.3: STA + IP)
   if (otaLcdTick(now)) { delay(20); return; }   // Slice 7: "Updating..." owns the LCD
   handleReactions(now);
   compactTick(now, overlayUntil != 0,
@@ -916,7 +787,7 @@ void loop() {
     if (u >= 1.0f) { curP = toP; transActive = false; }
     else { curP = lerpParams(fromP, toP, smooth01(u)); blink = blinkCurve(u); }
   }
-  if (blinkStart == 0 && now >= nextBlink && !listening) blinkStart = now;
+  if (blinkStart == 0 && now >= nextBlink) blinkStart = now;
   if (blinkStart != 0) {
     float u = (float)(now - blinkStart) / BLINK_MS;
     if (u >= 1.0f) { blinkStart = 0; nextBlink = now + random(BLINK_MIN_MS, BLINK_MAX_MS + 1); }
@@ -965,8 +836,7 @@ void loop() {
                   (unsigned long)(renderUs / frames),
                   (unsigned long)(blitUs / frames),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-    if (PRINT_MIC_LEVEL && srOk) Serial.printf(" | mic %.1f dBFS, clips %lu", bsr_volume_db(), (unsigned long)micClips);
     Serial.println();
-    fpsT0 = now; frames = renderUs = blitUs = 0; micClips = 0;
+    fpsT0 = now; frames = renderUs = blitUs = 0;
   }
 }

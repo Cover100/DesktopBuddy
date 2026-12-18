@@ -40,21 +40,19 @@ static HudSettings g_hud_cfg = {1, 1, 1, 0, 0x7F, {{0}}};
 static volatile int32_t g_last_workout_ymd = 0;   // set when a session/cardio line is appended
 static volatile bool g_hud_rescan = false;        // history delete: loop() re-reads today's log for the nudge
 static portMUX_TYPE g_hud_mux = portMUX_INITIALIZER_UNLOCKED;   // guards g_hud_cfg (httpd vs loop)
-static volatile bool g_voice_listening = false;
 static volatile bool g_time_ok = false;
 // Slice 6 compaction: busy flag (writes -> 503 busy), activity stamps used by the trigger / abort checks.
 static volatile bool g_compacting = false;
 static volatile uint32_t g_last_http_ms = 0, g_http_seq = 0;   // stamped by every request (requireAuth/hRoot/hPing)
-static volatile uint32_t g_last_wake_ms = 0, g_wake_seq = 0;   // stamped by handleVoice() on a wake word
 static volatile uint32_t g_cmp_last_epoch = 0, g_cmp_saved_bytes = 0;
-// Slice 7 OTA state, shared by the httpd handlers (buddy_ota.h) and loop() (LCD, voice, compaction).
+// Slice 7 OTA state, shared by the httpd handlers (buddy_ota.h) and loop() (LCD, compaction).
 enum { OTA_PH_IDLE = 0, OTA_PH_ARMED = 1, OTA_PH_RECEIVING = 2, OTA_PH_DONE = 3 };
 static volatile uint8_t g_ota_phase = OTA_PH_IDLE;
 static volatile uint32_t g_ota_bytes = 0, g_ota_size = 0, g_ota_fail_at = 0;
 static OtaArm g_ota_arm;                 // httpd task only (single-threaded handlers)
 static char g_ota_last_err[24] = "";
 // True while an update is armed (unexpired) or being written/rebooted: other writes, reactions and
-// compaction stand down (ota.md §6). Voice still wins over an arm; it only loses once bytes flow.
+// compaction stand down (ota.md §6).
 static inline bool otaActive() {
   uint8_t p = g_ota_phase;
   return p >= OTA_PH_RECEIVING || (p == OTA_PH_ARMED && otaArmValid(&g_ota_arm, millis()));
@@ -266,11 +264,6 @@ static bool requireAuth(httpd_req_t *req) {
 }
 
 static bool checkWriteGate(httpd_req_t *req, bool fsWriter = true) {
-  if (g_voice_listening) {
-    httpd_resp_set_hdr(req, "Retry-After", "6");
-    sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}");
-    return false;
-  }
   if (otaActive()) {                 // Slice 7: no log/plan/HUD writes while an update is armed or running
     httpd_resp_set_hdr(req, "Retry-After", "30");
     sendJson(req, "503 Service Unavailable", "{\"err\":\"ota\"}");
@@ -673,7 +666,7 @@ static esp_err_t hReactPost(httpd_req_t *req) {
 }
 
 // ---- Slice 4: /api/buddy (LCD HUD events + settings) ----
-// POST: auth -> 503 during the voice window -> validate (400) -> enqueue only. Never draws.
+// POST: auth -> 503 write gate (OTA / compacting) -> validate (400) -> enqueue only. Never draws.
 static esp_err_t hBuddyPost(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req, false)) return ESP_OK;   // N1
@@ -706,7 +699,7 @@ static esp_err_t hBuddyGet(httpd_req_t *req) {
   return sendJson(req, "200 OK", buf);
 }
 
-// PUT: any subset of {rest,cheer,nudge,quiet_today,days}. NVS write, so it honours the voice gate.
+// PUT: any subset of {rest,cheer,nudge,quiet_today,days}. NVS write, so it honours the write gate.
 static esp_err_t hBuddyPut(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req, false)) return ESP_OK;   // N1
@@ -730,7 +723,7 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
 
 // History delete (Reports -> History long-press): DELETE /api/log?t=session|cardio&id=<id>.
 // Auth is requireAuth(), exactly as the OTA routes; the write gate is the one every log writer uses
-// (503 while listening / OTA / compacting). All month files are filtered under g_fs_mutex, the lock
+// (503 while OTA / compacting). All month files are filtered under g_fs_mutex, the lock
 // append, PUT, month reads and compaction hold, so no rewrite can interleave with any of them.
 static esp_err_t hLogDelete(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
@@ -760,8 +753,8 @@ static esp_err_t hLogDelete(httpd_req_t *req) {
 static void startHttpServer() {
   if (g_httpd) return;
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-  cfg.core_id = 1;                // Core 1 keeps voice/Wi-Fi on Core 0 (architecture.md §3)
-  cfg.task_priority = 2;          // Below bsr_feed (6) & bsr_detect (5)
+  cfg.core_id = 1;                // Core 1 keeps Wi-Fi on Core 0 (architecture.md §3)
+  cfg.task_priority = 2;          // Priority 2 (kept as before)
   cfg.max_open_sockets = 4;       // Lean internal RAM footprint
   cfg.lru_purge_enable = true;    // Evict stale phone keep-alive sockets
   cfg.recv_wait_timeout = 5;

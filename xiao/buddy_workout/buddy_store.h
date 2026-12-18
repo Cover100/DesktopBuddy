@@ -1,6 +1,6 @@
 #pragma once
 // LittleFS storage layer for Desktop Buddy Workout Tracker (architecture.md §8, §10).
-// Mounts strictly by partition label "spiffs" (6 MB LittleFS in esp_sr_16 partition table).
+// Mounts strictly by partition label "spiffs" (LittleFS, custom partition table: 9.875 MB after the voice removal).
 // Atomic writes via .tmp -> .bak rename + boot recovery; CRC32 ETags; zero JSON parsing.
 
 #include <Arduino.h>

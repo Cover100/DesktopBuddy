@@ -311,7 +311,7 @@ typedef struct {
   uint8_t shownMask;         // slots already shown today (bit k)
   int32_t shownYmd;          // date shownMask belongs to
   int snoozed;               // 1 while a button snooze is running
-  int idle;                  // screen idle (no PIN overlay, voice, rest, cheer)
+  int idle;                  // screen idle (no PIN overlay, rest, cheer)
 } HudNudgeIn;
 
 // The single nudge decision (spec §4): returns the slot index to show now, or -1.

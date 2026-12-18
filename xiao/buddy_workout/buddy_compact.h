@@ -5,7 +5,7 @@
 //   pass 2  write <month>.ndjson.tmp in 4 KB chunks (15 ms yield + abort check between chunks)
 //   verify  size, '\n' count and CRC32 of the .tmp (up to 3 tries)
 //   commit  storeCommitTmp(): orig -> .bak, .tmp -> orig, drop .bak; NVS marker cmp_YYYYMM = new size
-// Never runs while listening / just woken / serving HTTP / in Wi-Fi setup; writes get 503 busy meanwhile.
+// Never runs while serving HTTP recently / in Wi-Fi setup; writes get 503 busy meanwhile.
 // The API contract is untouched: /api/log keeps {m,bytes}; a changed size makes the SPA refetch the month.
 #include <Preferences.h>
 #include "buddy_compact_core.h"
@@ -18,14 +18,14 @@ static volatile uint8_t g_cmp_failures = 0;   // verify/commit failures this boo
 
 enum { CMPR_DONE = 0, CMPR_ABORT = 1, CMPR_FAIL = 2 };
 
-static bool cmpAbortNow(uint32_t http0, uint32_t wake0) {
+static bool cmpAbortNow(uint32_t http0) {
   // Slice 7: an OTA arm (or upload) also aborts a running compaction
-  return otaActive() || cmpShouldAbort(g_voice_listening, g_softap_active, http0, g_http_seq, wake0, g_wake_seq);
+  return otaActive() || cmpShouldAbort(g_softap_active, http0, g_http_seq);
 }
 
 // Pass 2 + verify. Caller holds g_fs_mutex. Returns CMPR_*.
 static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uint32_t m, uint32_t outBytes,
-                       uint8_t *wbuf, char *line, uint32_t http0, uint32_t wake0) {
+                       uint8_t *wbuf, char *line, uint32_t http0) {
   File src = LittleFS.open(path, "r");
   File dst = LittleFS.open(tmp, "w");
   if (!src || !dst) { if (src) src.close(); if (dst) dst.close(); LittleFS.remove(tmp); return CMPR_FAIL; }
@@ -42,7 +42,7 @@ static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uin
         ok = dst.write(wbuf, fill) == fill;
         crc = esp_rom_crc32_le(crc, wbuf, fill); total += fill; fill = 0;
         vTaskDelay(pdMS_TO_TICKS(15));               // let Wi-Fi / httpd / render breathe
-        if (cmpAbortNow(http0, wake0)) { src.close(); dst.close(); LittleFS.remove(tmp); return CMPR_ABORT; }
+        if (cmpAbortNow(http0)) { src.close(); dst.close(); LittleFS.remove(tmp); return CMPR_ABORT; }
       }
     }
   }
@@ -58,7 +58,7 @@ static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uin
     if (!n) break;
     vcrc = esp_rom_crc32_le(vcrc, wbuf, n);
     for (size_t j = 0; j < n; j++) nl += wbuf[j] == '\n';
-    if (cmpAbortNow(http0, wake0)) { v.close(); LittleFS.remove(tmp); return CMPR_ABORT; }   // N4
+    if (cmpAbortNow(http0)) { v.close(); LittleFS.remove(tmp); return CMPR_ABORT; }   // N4
   }
   v.close();
   if (vcrc != crc || nl != m) { LittleFS.remove(tmp); return CMPR_FAIL; }
@@ -66,7 +66,7 @@ static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uin
 }
 
 // Compacts one month. Caller set g_compacting and holds g_fs_mutex.
-static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char *mkey, uint32_t http0, uint32_t wake0) {
+static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char *mkey, uint32_t http0) {
   uint32_t t0 = millis();
   char path[40], tmp[48], rejp[40];
   snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
@@ -87,7 +87,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
       size_t n = f.read(wbuf, CMP_CHUNK);
       if (!n) break;
       cmpFeed(&s, (const char *)wbuf, n);
-      if (cmpAbortNow(http0, wake0)) { f.close(); res = CMPR_ABORT; goto out; }
+      if (cmpAbortNow(http0)) { f.close(); res = CMPR_ABORT; goto out; }
     }
     f.close();
     cmpFeedEnd(&s);
@@ -106,7 +106,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
       nvs.putUInt(mkey, size); res = CMPR_DONE; goto out;    // nothing worth a flash write
     }
     for (int attempt = 0; attempt < 3; attempt++) {
-      res = cmpWriteTmp(path, tmp, idx, m, ob, wbuf, line, http0, wake0);
+      res = cmpWriteTmp(path, tmp, idx, m, ob, wbuf, line, http0);
       if (res != CMPR_FAIL) break;
     }
     if (res != CMPR_DONE) goto out;
@@ -136,7 +136,7 @@ out:
 }
 
 static void compactTaskFn(void *) {
-  uint32_t http0 = g_http_seq, wake0 = g_wake_seq;
+  uint32_t http0 = g_http_seq;
   g_compacting = true;   // set before the mutex: new writes get 503 busy, in-flight ones finish first
   if (xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(2000)) == pdTRUE) {
     Preferences nvs;
@@ -166,8 +166,8 @@ static void compactTaskFn(void *) {
       }
       dir.close();
     }
-    if (pick[0] && !cmpAbortNow(http0, wake0)) {
-      int r = cmpMonth(pick, pickSize, nvs, mkey, http0, wake0);
+    if (pick[0] && !cmpAbortNow(http0)) {
+      int r = cmpMonth(pick, pickSize, nvs, mkey, http0);
       if (r == CMPR_FAIL) { g_cmp_failures = g_cmp_failures + 1; Serial.printf("[compact] %s: failed, original kept\n", pick); }
       else if (r == CMPR_ABORT) Serial.printf("[compact] %s: aborted (activity), retry later\n", pick);
     }
@@ -188,14 +188,12 @@ static void compactTick(uint32_t now, bool overlay, bool reactPending) {
   if (!g_fs_ok || g_cmp_task) return;
   CmpTrigger t;
   memset(&t, 0, sizeof(t));
-  t.voice = g_voice_listening;
   t.softap = g_softap_active;
   t.overlay = overlay;
   t.reactPending = reactPending;
   t.compacting = g_compacting;
   t.timeOk = g_time_ok;
   t.gaveUp = g_cmp_failures >= 3;
-  t.msSinceWake = now - g_last_wake_ms;
   t.msSinceHttp = now - g_last_http_ms;
   t.largestInternal = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   t.localMinutes = g_time_ok ? hudLocalFromEpoch((int64_t)time(nullptr)).minutes : -1;
