@@ -57,10 +57,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .btn.red{background:#EF4444;color:#fff;box-shadow:0 0 18px rgba(239,68,68,.35)}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .btn.sm2{height:48px;font-size:15px;border-radius:24px}
-.cta{position:relative;display:flex;align-items:center;width:100%;height:60px;border-radius:30px;padding:0 6px 0 22px;margin-top:12px;
- background:var(--glass2);border:1px solid var(--rim);color:#fff;font-weight:800;font-size:17px;transition:transform .12s ease}
-.cta:active{transform:scale(.985)}
-.cta .go{margin-left:auto;width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px var(--accglow)}
+.cta{flex:none;padding:12px 16px calc(14px + var(--sb));background:linear-gradient(rgba(7,10,24,0),var(--bg) 36%)}
 
 /* Tiles & Glass Cards */
 .tile{width:var(--s,44px);height:var(--s,44px);border-radius:calc(var(--s,44px) * .3);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -350,3 +347,64 @@ select.in option{background:#0B1130;color:#fff}
 .lrr>b{width:28px;font-weight:800;font-size:15px;color:var(--acc)}
 .wro{display:flex;align-items:center;justify-content:space-between;width:100%;height:48px;padding:0 16px;border-radius:16px;background:var(--glass2);border:1px solid var(--rim);color:#DCE3F5;font-size:14px;font-weight:700;margin-bottom:12px}
 .wro u{color:var(--left);text-decoration:none;font-weight:800}
+
+/* ---------- Workout Result (vResult): header + 3-up glass stats, scrollable body, pinned Save & Close ---------- */
+.rhd{flex:none;padding:calc(18px + var(--st)) 16px 4px}
+.rhd h1{font-size:28px}
+.rhd .st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.rhd .st>div{min-width:0;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:18px;
+ background:var(--glass);border:1px solid var(--rim);border-top-color:var(--rimtop);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.rhd .st b{display:block;font-size:22px;font-weight:800;line-height:1.2;letter-spacing:-.02em;white-space:nowrap}
+.rhd .st span{display:block;font-size:12px;color:var(--mut);font-weight:600}
+/* .rb = result scroll body. Scoped under .full so the rubber-band nudge class .rb on steppers is unaffected */
+.full{overflow:hidden}
+.full>.rb{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 16px 16px;scrollbar-width:none}
+.full>.rb::-webkit-scrollbar{display:none}
+.rsum{padding:6px 14px}
+.rsum:empty{display:none}
+.rnt{margin:16px 2px 8px;font-size:19px}
+#nt{display:block;width:100%;min-height:92px;resize:none;padding:12px 14px;border-radius:16px;background:rgba(4,8,24,.42);border:1px solid var(--rim);color:#fff;font-size:16px;font-weight:600;line-height:1.4}
+#nt::placeholder{color:var(--mut2)}
+#nt:focus{outline:none;border-color:rgba(54,242,228,.55);box-shadow:0 0 0 3px rgba(54,242,228,.18)}
+.ct{text-align:right;font-size:12px;color:var(--mut);margin-top:4px}
+.rate{display:flex;gap:8px}
+.rate button{flex:1;min-width:0;height:48px;border-radius:16px;background:var(--glass2);border:1px solid var(--rim);font-weight:800;font-size:17px;color:#DCE3F5;transition:all .14s ease}
+.rate button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent;box-shadow:0 0 16px var(--accglow)}
+pre{background:rgba(4,8,24,.42);border:1px solid var(--rim);border-radius:12px;padding:10px;font-size:11px;color:#DCE3F5;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+/* ---------- PR #17 CSS audit: classes orphaned by the PR #15 Theme A rewrite ---------- */
+.big{display:flex;gap:8px}
+.big>div{flex:1;min-width:0;background:var(--glass2);border:1px solid var(--rim);border-radius:16px;padding:10px 12px}
+.big b{display:block;font-size:22px;font-weight:800;overflow-wrap:anywhere}
+.big small{display:block;color:var(--mut);font-size:12px;font-weight:600}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g2>.big{display:block}
+.bm{padding:12px}
+.bm b{display:block;font-size:22px;font-weight:800;margin-top:8px}
+.bm small{color:var(--mut);font-size:12px;display:block}
+.bm .d{font-size:12px;font-weight:800;color:var(--acc)}
+svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
+.hnote{background:var(--glass2);border:1px solid var(--rim);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px;white-space:pre-wrap;word-break:break-word}
+.lbl{font-size:13px;color:var(--mut);font-weight:700;margin:2px 0 -2px}
+.lrh{display:flex;justify-content:flex-end;margin:-4px 0 2px}
+.lrh .chip{height:44px;min-width:64px}
+.meter{height:12px;border-radius:6px;background:rgba(255,255,255,.10);overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.meta .pb{color:#fff}
+.meta svg{vertical-align:-5px}
+.pe{min-height:24px;color:#FCA5A5;font-weight:600;text-align:center;margin-bottom:10px}
+.readout{min-height:28px;display:flex;align-items:center;margin:6px 0 4px}
+.rpill{display:inline-flex;align-items:center;gap:6px;background:var(--glass2);border:1px solid var(--rim);color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp .seg button{height:48px}
+.wkd{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.wkd>b{flex:none;width:36px;color:var(--acc)}
+/* Hold timer start/stop: .btn's dark ink on the dark --d2 glass was unreadable */
+.btn.sec2{background:var(--glass2);color:#fff;border:1px solid var(--rim);box-shadow:none;font-size:16px}
+
+/* Final-set rep entry (no rest countdown): header, scrollable centre-locked pickers, pinned CTA */
+.fhd{flex:none;padding:14px 16px 2px}
+.fhd h1{font-size:28px;margin-top:4px}
+.full>.rb.fin{padding-top:10px}
+.full>.rb.fin .lbl{margin:10px 0 4px}
+.picker.lp{padding-inline:calc(50% - 24px)}
+.picker.lp button{width:48px;min-width:48px;height:48px}

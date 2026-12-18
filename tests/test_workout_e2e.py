@@ -695,9 +695,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "A.tab('today'); A.tab('progress'); if (/DB goblet squat/.test(bumpTxt())) return 'n5-bump-card ' + bumpTxt();" +
       "S.day = 'tue'; A.tab('today'); const gr = $$('.scard .li2').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
       // cardio init: device plan sets Wed speed to [7, 8] -> form starts at 7.5; built-in [5, 6] -> 5.5
-      "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); S.day = 'wed'; S.cd = null; A.tab('cardio');" +
+      "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); T.now = () => Date.UTC(2026, 11, 16, 7, 0, 0); S.day = 'wed'; S.cd = null; A.tab('cardio');   /* PR #17: cardio defaults come from today's day (Wed 16 Dec), not the browsed S.day */" +
       "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
-      "await put(P0); S.day = 'tue'; S.cd = null; A.tab('today'); return 'ok';");
+      "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.cd = null; A.tab('today'); return 'ok';");
     // R-N1 / R-N2 (Hale PR #5 nits): a direct PUT /api/plan with huge set counts is clamped to 10 and Start Workout stays fast;
     // an unknown or prototype session name shows the raw name in the Today hero (never "undefined" / native code)
     await step('rn1-rn2', "const put = async p => { await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100); };" +
@@ -2282,6 +2282,185 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
                              capture_output=True, text=True, timeout=90, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "PR16_E2E_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_pr17_result_cardio_tag_and_final_set_entry(built_spa: Path, tmp_path: Path):
+    """PR #17 E2E at 360x800:
+    - Workout Result (vResult) Theme A: dark glass notes textarea, 3-up spaced stat tiles, >=48 px RPE/Energy
+      buttons with active state, scrollable .rb body, pinned Save & Close inside the viewport that saves & exits.
+    - Hale PR #16 N1: browsing another day on Home must not leak into the standalone Cardio log's id/session.
+    - Final-set rep entry: the final set (single exercise on Thu, superset on Fri) opens the rep-entry screen,
+      edited reps are saved into the completed session, and the screen survives a draft resume."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const drain = async () => { for (let i = 0; i < 40; i++) await wait(25); };
+const over = () => document.documentElement.scrollWidth > document.documentElement.clientWidth;
+const runTo = async (stop) => { for (let i = 0; i < 90 && !stop(); i++) { const s = S.screen; if (s === 'rest') A.next(); else if (s === 'switch') A.swgo(); else if (s === 'active') A.done(); else if (s === 'flex') A.fnext(); else break; await wait(15); } };
+const lum = c => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c); return m ? (+m[1] + +m[2] + +m[3]) / 3 : 255; };
+
+// ---------- 1. Hale PR #16 N1: Cardio day tag ----------
+T.now = () => Date.UTC(2026, 11, 18, 7, 0, 0);   // Fri 18 Dec 2026
+S.day = 'fri'; S.screen = 'today'; S.cd = null; T.render();
+q('.wd[data-v="mon"]').click(); await wait(60);
+if (S.day !== 'mon') return 'n1-day-not-mon';
+A.tab('cardio'); await wait(60);
+A.csave(); await drain();
+let cl = T.DB.logs.filter(l => l.t === 'cardio' && l.date === '2026-12-18');
+if (cl.length !== 1) return 'n1-cardio-count-' + cl.length;
+if (cl[0].session !== 'upper_pull' || cl[0].id !== '20261218-upper_pull') return 'n1-cardio-tag ' + cl[0].id + ' ' + cl[0].session;
+// same via the Home "Log Cardio" slider on a browsed cardio day (Wed), saved from the Cardio tab
+S.cd = null; A.tab('today'); await wait(40);
+q('.wd[data-v="wed"]').click(); await wait(60);
+A.startcardio(); await wait(60);
+if (S.screen !== 'cardio') return 'n1-slider-not-cardio ' + S.screen;
+A.csave(); await drain();
+cl = T.DB.logs.filter(l => l.t === 'cardio' && l.date === '2026-12-18');
+if (cl.some(l => l.session !== 'upper_pull' || /x$/.test(l.id))) return 'n1-slider-tag ' + JSON.stringify(cl.map(l => [l.id, l.session]));
+
+// ---------- 2. Final set, superset (Fri: DB hammer curl + Hanging knee raise) ----------
+S.cd = null; A.tab('today'); S.day = 'fri'; T.render();
+A.start(); A.fnext(); await wait(40);
+await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
+if (S.screen !== 'final') return 'ss-no-final-screen ' + S.screen;
+if (S.wo.pend.length !== 2) return 'ss-pend-' + JSON.stringify(S.wo.pend);
+if (q('.cdn') || q('#rest')) return 'ss-countdown-shown';
+if (qa('.rb.fin .picker').length !== 2) return 'ss-pickers-' + qa('.rb.fin .picker').length;
+if (!q('.pkwrap .pkmid')) return 'ss-no-centre-lock';
+const cta = q('[data-a=finalgo]');
+if (!cta || cta.textContent !== 'Start Cool-down') return 'ss-cta-' + (cta && cta.textContent);
+if (cta.getBoundingClientRect().bottom > 800 || cta.getBoundingClientRect().height < 48) return 'ss-cta-pos';
+if (over()) return 'ss-overflow';
+// draft resume keeps the final-set screen and its pending sets
+const draft = JSON.parse(localStorage.getItem('bd_draft'));
+if (!draft || draft.screen !== 'final' || draft.wo.pend.length !== 2) return 'ss-draft-' + (draft && draft.screen);
+S.draft = draft; S.wo = null; A.resume(); await wait(40);
+if (S.screen !== 'final' || S.wo.pend.length !== 2) return 'ss-resume-' + S.screen;
+const tap = (pk, v) => { const b = [...pk.querySelectorAll('button[data-a=pick]')].find(x => x.dataset.v === String(v)); if (!b) throw new Error('no pick ' + v); b.click(); };
+tap(qa('.rb.fin .picker')[0], 11); await wait(150);
+tap(qa('.rb.fin .picker')[1], 8); await wait(150);
+if (S.wo.log[3][2].reps !== 11 || S.wo.log[4][2].reps !== 8) return 'ss-pick-not-logged ' + S.wo.log[3][2].reps + '/' + S.wo.log[4][2].reps;
+q('[data-a=finalgo]').click(); await wait(40);
+if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.pend.length) return 'ss-confirm-' + S.screen + '/' + S.wo.blk;
+A.fnext(); await wait(40);
+if (S.screen !== 'result') return 'ss-no-result ' + S.screen;
+
+// ---------- 3. Workout Result screen ----------
+{
+  const rb = q('.full > .rb'), nt = q('#nt'), save = q('.cta [data-a=finish]');
+  if (!rb || !nt || !save) return 'res-missing-parts';
+  const cs = getComputedStyle(nt);
+  if (lum(cs.backgroundColor) > 90) return 'res-textarea-light ' + cs.backgroundColor;
+  if (lum(cs.color) < 180) return 'res-textarea-text-dark ' + cs.color;
+  const tiles = qa('.rhd .st > div');
+  if (tiles.length !== 3) return 'res-stat-tiles-' + tiles.length;
+  const tops = tiles.map(t => Math.round(t.getBoundingClientRect().top));
+  if (new Set(tops).size !== 1) return 'res-stats-not-3up ' + tops;
+  for (const t of tiles) { const b = t.querySelector('b'), s = t.querySelector('span'); if (getComputedStyle(b).display !== 'block' || getComputedStyle(s).display !== 'block') return 'res-stat-not-stacked'; }
+  if (!q('.rb .rsum.g') || !qa('.rb .rsum .ex').length) return 'res-summary-card-missing';
+  const rates = qa('.rate button');
+  if (rates.length !== 10) return 'res-rate-count-' + rates.length;
+  for (const b of rates) { const r = b.getBoundingClientRect(); if (r.height < 48 || r.width < 48) return 'res-rate-small ' + r.width + 'x' + r.height; const bs = getComputedStyle(b); if (bs.backgroundColor === 'rgba(0, 0, 0, 0)' || parseFloat(bs.borderTopWidth) < 1 || bs.borderTopStyle === 'none') return 'res-rate-unstyled ' + bs.backgroundColor; }
+  q('.rate button[data-k=rpe][data-v="4"]').click(); await wait(40);
+  q('.rate button[data-k=energy][data-v="3"]').click(); await wait(40);
+  const on = q('.rate button[data-k=rpe][data-v="4"]');
+  if (on.getAttribute('aria-pressed') !== 'true') return 'res-rate-not-pressed';
+  if (!/linear-gradient/.test(getComputedStyle(on).backgroundImage)) return 'res-rate-active-not-cyan ' + getComputedStyle(on).backgroundImage;
+  if (over()) return 'res-overflow';
+  const rb2 = q('.full > .rb');
+  if (!(rb2.scrollHeight > rb2.clientHeight)) return 'res-rb-not-scrollable ' + rb2.scrollHeight + '/' + rb2.clientHeight;
+  if (getComputedStyle(rb2).overflowY !== 'auto') return 'res-rb-overflow-' + getComputedStyle(rb2).overflowY;
+  rb2.scrollTop = 9999; await wait(80);
+  if (!(rb2.scrollTop > 0)) return 'res-rb-scroll-stuck';
+  const save2 = q('.cta [data-a=finish]');   // re-rendered after the rating taps
+  const sr = save2.getBoundingClientRect();
+  if (sr.bottom > 800 || sr.top < 0 || sr.height < 48) return 'res-save-clipped ' + sr.top + '-' + sr.bottom;
+  const hit = document.elementFromPoint(sr.left + sr.width / 2, sr.top + sr.height / 2);
+  if (!hit || !save2.contains(hit)) return 'res-save-covered';
+  const nt2 = q('#nt'); nt2.value = 'Good session'; nt2.dispatchEvent(new Event('input', { bubbles: true }));   // current node after re-renders
+  save2.click(); await drain();
+  if (S.screen !== 'today') return 'res-save-no-exit ' + S.screen;
+  const sl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261218-upper_pull');
+  if (!sl.length) return 'res-not-saved';
+  const ex = Object.fromEntries(sl[0].ex.map(e => [e.ex, e.sets.map(s => s.reps)]));
+  if (ex.db_hammer_curl[2] !== 11 || ex.hanging_knee_raise[2] !== 8) return 'ss-final-reps-not-saved ' + JSON.stringify(ex);
+  const sv = sl[sl.length - 1];   // the session saved by this Save & Close
+  if (sv.effort_rpe !== 4 || sv.energy !== 3 || sv.notes !== 'Good session') return 'res-fields-not-saved';
+}
+
+// ---------- 4. Final set, single exercise (Thu 17 Dec: DB lateral raise) ----------
+T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
+S.day = 'thu'; S.screen = 'today'; S.draft = null; T.render();
+A.start(); A.fnext(); await wait(40);
+await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
+if (S.screen !== 'final') return 'single-no-final-screen ' + S.screen;
+if (S.wo.pend.length !== 1 || qa('.rb.fin .picker').length !== 1) return 'single-pend-' + S.wo.pend.length;
+if (!/How many DB lateral raise did you do\?/.test(q('.rb.fin').textContent)) return 'single-prompt ' + q('.pr').textContent;
+{ const pk = q('.rb.fin .picker'); const b = [...pk.querySelectorAll('button[data-a=pick]')].find(x => x.dataset.v === '14'); if (!b) return 'single-no-14'; b.click(); await wait(150); }
+const li = S.wo.steps.length - 1, ls = S.wo.steps[li];
+if (S.wo.log[ls.e][ls.s].reps !== 14) return 'single-pick-not-logged';
+q('[data-a=finalgo]').click(); await wait(40);
+if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'single-confirm-' + S.screen;
+A.fnext(); await wait(40);
+if (S.screen !== 'result') return 'single-no-result ' + S.screen;
+A.finish(); await drain();
+const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261217-upper_push');
+if (tl.length !== 1) return 'single-not-saved-' + tl.length;
+const lr = tl[0].ex.find(e => e.ex === 'db_lateral_raise');
+if (!lr || lr.sets[lr.sets.length - 1].reps !== 14) return 'single-final-reps-not-saved ' + JSON.stringify(lr);
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #17 E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR17_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=120, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR17_E2E_OK" in res.stdout
     finally:
         srv.shutdown()
         srv.server_close()

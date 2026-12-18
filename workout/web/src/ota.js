@@ -55,8 +55,8 @@ function otaCard(){const o=S.ota,st=S.status&&S.status.ota,busy=o&&/^(hash|armin
   if(o.st==='ready')b+='<button class="btn" style="margin-top:12px" data-a="otago">Install update</button><p class="sm mut" style="margin-top:8px">Buddy shows “Updating…” and restarts. Keep this page open and Buddy plugged in.</p>';
   if(o.st==='arming')b+='<p class="sm" style="margin-top:8px">Preparing Buddy…</p>';
   if(o.st==='up'||o.st==='boot')b+='<div class="meter" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+o.pct+'"><i id="otam" style="width:'+o.pct+'%"></i></div><div class="sm"><b id="otap">'+o.pct+'%</b> '+(o.st==='up'?'Uploading — keep this page open':'Restarting and checking the new firmware…')+'</div>';
-  if(o.st==='done')b+='<p class="sm" style="margin-top:8px;color:#0B6E9E"><b>'+esc(o.msg)+'</b></p>';
-  if(o.st==='err')b+='<p class="sm" role="alert" style="margin-top:8px;color:#B91C1C"><b>'+esc(o.msg)+'</b></p>';
+  if(o.st==='done')b+='<p class="sm" style="margin-top:8px;color:#36F2E4"><b>'+esc(o.msg)+'</b></p>';
+  if(o.st==='err')b+='<p class="sm" role="alert" style="margin-top:8px;color:#FCA5A5"><b>'+esc(o.msg)+'</b></p>';
   b+='</div>'}
  return b+'</div>'}
 const OTA_ACT={otago(){otaGo()}};
