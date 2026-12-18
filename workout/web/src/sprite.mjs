@@ -2,8 +2,8 @@
 const h=(x,y,r=4.5)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="currentColor" stroke="none"/>';
 const p=(d,w)=>'<path'+(w?' stroke-width="'+w+'"':'')+' d="'+d+'"/>';
 const q=d=>'<path stroke-width="3" opacity=".55" d="'+d+'"/>';          // equipment, thin + lighter
-const db=(x,y,l=5)=>'<path stroke-width="6" d="M'+(x-l)+' '+y+'h'+2*l+'"/>'; // dumbbell head (horizontal)
-const dv=(x,y,l=5)=>'<path stroke-width="6" d="M'+x+' '+(y-l)+'v'+2*l+'"/>'; // dumbbell (vertical plates)
+const db=(x,y,l=5)=>'<path stroke="#7FA6BE" stroke-width="6" d="M'+(x-l)+' '+y+'h'+2*l+'"/>'; // dumbbell head (horizontal)
+const dv=(x,y,l=5)=>'<path stroke="#7FA6BE" stroke-width="6" d="M'+x+' '+(y-l)+'v'+2*l+'"/>'; // dumbbell (vertical plates)
 const T=(d)=>p(d,8);                                                    // torso
 const floor=q('M3 59H61');
 export const SYM={
@@ -53,6 +53,8 @@ export const ICO={ // 24x24 UI icons, drawn with the .i class
 'i-star':'<path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/>',
 'i-redo':'<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/>',
 'i-today':'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/>',
+'i-home':'<path d="M3.5 10.5 12 3.5l8.5 7M5.5 9v10.5h4.5v-6h4v6h4.5V9"/>',
+'i-arrow':'<path d="M5 12h14M13 6l6 6-6 6"/>',
 'i-cardio':'<path d="M3 12h4l2-5 4 10 2-5h6"/>',
 'i-chart':'<path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/>',
 'i-backup':'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',

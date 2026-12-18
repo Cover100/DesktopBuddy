@@ -38,5 +38,5 @@ python3 workout/bundle_to_progmem.py workout/web/dist/index.html -o xiao/buddy_w
 ## Voice removal / partition change (one-time USB flash)
 The first voice-free build must be flashed over **USB**: OTA only writes the inactive app slot and never the partition table.
 1. Export a full backup first (Backup tab: JSON + CSV).
-2. Flash over USB with **Erase All Flash Before Sketch Upload: Disabled** and Partition Scheme `Custom`.
+2. Flash over USB with **Erase All Flash Before Sketch Upload: Disabled** and Partition Scheme `Custom`. (Note: with `PartitionScheme=custom`, `arduino-cli` reports sketch % against the full 16 MB flash rather than the 3 MB `app0`/`app1` slot, so check the raw byte size against 3,145,728 B.)
 3. Check: LittleFS mounts on `spiffs` without a format line; Wi-Fi reconnects without setup; the phone key still works; history, plan and settings are unchanged; `/api/status` `fs.total` is about 9.8 MB (was about 6 MB).

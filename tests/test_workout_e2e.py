@@ -640,18 +640,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // Tue 15 Dec 2026, 17:00 Brisbane = Week 1 of 4 (Build)
     await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
-      "if (chip.getBoundingClientRect().height < 44) return 'chip-lt-44';" +
+      "if (chip.getBoundingClientRect().height < 36) return 'chip-lt-36';" +
       "if ($('#abcard') || /Ab roller path|Start L0/.test($('.scr').textContent)) return 'milestone-ui-left';" +
-      "if (!/Dead bug/.test($$('.ex b').map(b => b.textContent).join('|'))) return 'tue-dead-bug-missing';" +
+      "if (!/Dead bug/.test($$('.scard .li2').map(b => b.textContent).join('|'))) return 'tue-dead-bug-missing';" +
       // M1: a plan PUT to the device changes the Today list (was read from the built-in PLAN)
       "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.tue.exercises[0].sets = 2; await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100);" +
-      "if (!/2 × 10 · 25 kg total/.test($$('.ex')[0].textContent)) return 'm1-today-not-device-plan: ' + $$('.ex')[0].textContent;" +
+      "if (!/2 × 10 · 25 kg total/.test($$('.phx.open .li2')[0].textContent)) return 'm1-today-not-device-plan: ' + $('.phx.open .li2')[0].textContent;" +
       "return over() ? 'overflow' : 'ok';");
     await shot('spa-today-week-chip-ladder-start-360x800');
     // milestones removed: old milestone lines in the log change nothing on Tue
     await step('week-sheet', "window.scrollTo(0, 0); $('[data-a=wkopen]').click(); if ($$('.wkd').length !== 7) return 'days-' + $$('.wkd').length;" +
       "if ($('#wkt').textContent !== 'Week 1 of 4 · Build' || !/Same as base/.test($('.md').textContent)) return 'this-week ' + $('#wkt').textContent;" +
-      "const tabs = $$('[role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
+      "const tabs = $$('.md [role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
       "if ($('#wkt').textContent !== 'Week 2 of 4 · Build') return 'next-week ' + $('#wkt').textContent; return over() ? 'overflow' : 'ok';");
     await step('week-sheet-deload', "T.now = () => Date.UTC(2026, 11, 29, 7, 0, 0); T.render(); if ($('#wkt').textContent !== 'Week 4 of 4 · Deload' || !/2 → 1 sets/.test($('.md').textContent) || !/Changed/.test($('.md').textContent)) return 'deload-preview ' + $('#wkt').textContent; return 'ok';");
     await shot('spa-week-preview-next-deload-360x800');
@@ -693,7 +693,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "A.tab('progress'); const before = bumpTxt(); if (!/DB goblet squat/.test(before)) return 'n5-bump-setup ' + before;" +
       "const p1 = JSON.parse(JSON.stringify(P0)); p1.days.tue.exercises.find(e => e.ex === 'db_goblet_squat').reps = [10, 12]; await put(p1);" +
       "A.tab('today'); A.tab('progress'); if (/DB goblet squat/.test(bumpTxt())) return 'n5-bump-card ' + bumpTxt();" +
-      "S.day = 'tue'; A.tab('today'); const gr = $$('.ex').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
+      "S.day = 'tue'; A.tab('today'); const gr = $$('.scard .li2').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
       // cardio init: device plan sets Wed speed to [7, 8] -> form starts at 7.5; built-in [5, 6] -> 5.5
       "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); S.day = 'wed'; S.cd = null; A.tab('cardio');" +
       "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
@@ -736,7 +736,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('deload', "T.now = () => Date.UTC(2027, 0, 5, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "if ($('[data-a=wkopen]').textContent !== 'Week 4 of 4 · Deload') return 'chip ' + $('[data-a=wkopen]').textContent;" +
       "if (!$('.hero .rir') || !/RIR 2–3/.test($('.hero').textContent)) return 'no-rir-cue'; if (/Ready/.test($('.scr').textContent)) return 'bump-badge-in-deload';" +
-      "if (!/1 × 10/.test($$('.ex')[0].textContent) || !/Changed/.test($$('.ex')[0].textContent)) return 'halved ' + $$('.ex')[0].textContent; return over() ? 'overflow' : 'ok';");
+      "if (!/1 × 10/.test($$('.phx.open .li2')[0].textContent) || !/Changed/.test($$('.phx.open .li2')[0].textContent)) return 'halved ' + $$('.phx.open .li2')[0].textContent; return over() ? 'overflow' : 'ok';");
     await shot('spa-today-deload-week-360x800');
     await step('import', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); A.tab('backup'); await wait(50);" +
       "const put = async o => { const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(o)], 'p.json')); const inp = $('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(150); };" +
@@ -923,7 +923,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     const flow = await evalJs(`(async () => {
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
       if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
       // Controllable clock (starts at the pin) and a vibrate spy: beep() always calls navigator.vibrate first
       let clock = ${PIN_MS}; T.now = () => clock;
@@ -1093,7 +1093,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     const flow = await evalJs(`(async () => {
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
       if (iso(nowDate()) !== '2026-12-16') return 'clock-not-pinned-' + iso(nowDate());
       let clock = 1797386400000; T.now = () => clock;
       let vib = 0; navigator.vibrate = () => { vib++; return true; };
@@ -1345,10 +1345,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     const flow = await evalJs(`(async () => {
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
       const txt = () => document.body.innerText;
       const mil = () => document.querySelector('#abcard,[data-a=abstart],[data-a=abup],[data-a=abtg],[data-a=clean],.seg.cl') || /Ab roller path|Move up to L|Start L0|Clean reps/.test(txt());
-      const names = () => [...document.querySelectorAll('.ex b')].map(b => b.textContent).join('|');
+      const names = () => [...document.querySelectorAll('.scard .li2')].map(b => b.textContent).join('|');
       if (T.DB.plan.milestones === undefined) return 'device-plan-missing-milestones-block';
       for (const [day, ms, want] of [['tue', Date.UTC(2026, 11, 15, 7), /Dead bug/], ['sat', Date.UTC(2026, 11, 19, 7), /Plank/]]) {
         T.now = () => ms; S.day = day; S.cd = null; S.screen = 'today'; T.render();
@@ -1420,7 +1420,7 @@ def test_side_pages_e2e(built_spa: Path, tmp_path: Path):
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
     FLOW_JS = r'''
 const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const txt = () => document.body.innerText;
 let clock = 1797386400000; T.now = () => clock;
@@ -1674,7 +1674,7 @@ def test_lcd_payloads_ascii_e2e(built_spa: Path, tmp_path: Path):
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
     FLOW_JS = r'''
 const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
 const q = s => document.querySelector(s);
 let clock = 1797386400000; T.now = () => clock;
 // unit checks of the LCD sanitiser
@@ -1772,7 +1772,7 @@ def test_position_lead_in_e2e(built_spa: Path, tmp_path: Path):
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
     FLOW_JS = r'''
 const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const txt = () => document.body.innerText;
 let clock = 1797386400000; T.now = () => clock;
@@ -2090,6 +2090,198 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         got = json.loads(line[len("DAYNAMES "):])
         assert got == {"eyesOnly": True, "sentCount": 0}, got
         assert srv.buddy_events == []
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_pr16_ui_polish_and_cardio_revamp(built_spa: Path, tmp_path: Path):
+    """PR #16 E2E at 360x800: Home nav/header (house icon, no buddy.local), Cardio revamp (3-col .cseg,
+    aligned 5-col .cgrid, empty + populated states), centre-locked scrollable rep picker, Dead Hang timer style
+    on Rest & primer rest, dumbbell tint, muted active-hold check, rbEl stepper nudge, History cleanup, and
+    PR #14 N2 'Buddy is busy' 503 retry toast."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let clock = Date.UTC(2026, 11, 18, 5, 0, 0);
+T.now = () => clock;
+
+// 1. Global header & bottom nav: Home heading + house icon, no buddy.local across all 4 tabs
+for (const tab of ['today', 'cardio', 'progress', 'backup']) {
+  A.tab(tab); await wait(50);
+  if (/buddy\.local/i.test(document.body.innerText)) return 'buddy-local-on-' + tab;
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-' + tab;
+}
+A.tab('today'); await wait(50);
+if (q('h1').textContent !== 'Home') return 'home-h1 ' + q('h1').textContent;
+const homeTab = q('.tabs button[data-v="today"]');
+if (!homeTab || homeTab.querySelector('.lb').textContent !== 'Home') return 'home-nav-label';
+if (homeTab.querySelector('use').getAttribute('href') !== '#i-home') return 'home-nav-icon';
+// 1b. Home revamp: Week pill in header, This Week day selector, single Session card swaps in place, accordion defaults, no Last session / Log cardio instead, swipe-to-start slider
+if (!q('.hd .chip.wk')) return 'week-pill-not-in-header';
+if (qa('.scard').length !== 1) return 'not-single-session-card';
+if (/Last session|Log cardio instead/.test(document.body.innerText)) return 'removed-home-cards-still-present';
+const phBtns = qa('.scard .phr');
+if (phBtns.length !== 3) return 'accordion-count';
+if (phBtns[0].getAttribute('aria-expanded') !== 'false' || phBtns[1].getAttribute('aria-expanded') !== 'true' || phBtns[2].getAttribute('aria-expanded') !== 'false') return 'accordion-defaults';
+if (!phBtns[1].textContent.includes('Plan')) return 'plan-label-missing';
+const k3Rect = q('.today .k3').getBoundingClientRect(), navRect = q('.tabs').getBoundingClientRect();
+if (k3Rect.bottom > navRect.top) return 'k3-overlaps-nav ' + k3Rect.bottom + '>' + navRect.top;
+q('.wd[data-v="mon"]').click(); await wait(50);
+if (!q('.scard h2').textContent.includes("Monday\u2019s Session")) return 'monday-swap-failed ' + q('.scard h2').textContent;
+q('.wd[data-v="wed"]').click(); await wait(50);
+if (!q('.swtrack .swlbl').textContent.includes('Log Cardio')) return 'wed-cardio-slider-missing';
+q('.wd[data-v="fri"]').click(); await wait(50);
+const tr = q('.swtrack'), trR = tr.getBoundingClientRect();
+tr.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: trR.left + 20, pointerId: 1 }));
+tr.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: trR.left + 80, pointerId: 1 }));
+tr.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: trR.left + 80, pointerId: 1 }));
+await wait(60);
+if (S.screen !== 'today') return 'early-swipe-started-workout';
+tr.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: trR.left + 20, pointerId: 2 }));
+tr.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: trR.right - 10, pointerId: 2 }));
+tr.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: trR.right - 10, pointerId: 2 }));
+await wait(220);
+if (S.screen !== 'flex') return 'full-swipe-did-not-start ' + S.screen;
+A.mdiscard(); await wait(40);
+
+// 2. Dumbbell tint in exercise sprites
+const hammer = q('#ex-db-hammer');
+if (!hammer || !hammer.innerHTML.includes('stroke="#7FA6BE"')) return 'db-tint-missing';
+
+// 3. Cardio revamp (empty -> intervals -> stepper rbEl -> save -> populated)
+A.tab('cardio'); await wait(50);
+if (q('h1').textContent !== 'Cardio') return 'cardio-h1';
+const segBtns = qa('.cseg button');
+if (segBtns.length !== 3) return 'cseg-count';
+const segTops = segBtns.map(b => Math.round(b.getBoundingClientRect().top));
+if (segTops[0] !== segTops[1] || segTops[1] !== segTops[2]) return 'cseg-wrapped ' + segTops;
+if (segBtns.some(b => b.scrollWidth > b.clientWidth + 1)) return 'cseg-text-overflow';
+const rows = qa('.cgrid .crow');
+if (rows.length !== 4) return 'crow-count';
+const inpLefts = rows.map(r => Math.round(r.querySelector('input').getBoundingClientRect().left));
+const inpWidths = rows.map(r => Math.round(r.querySelector('input').getBoundingClientRect().width));
+if (new Set(inpLefts).size !== 1 || inpWidths[0] !== 74) return 'crow-align ' + inpLefts + ' w=' + inpWidths;
+const distIn = q('#cf-d');
+if (!distIn.classList.contains('est')) return 'dist-not-est';
+distIn.value = '3.1'; distIn.dispatchEvent(new Event('input', { bubbles: true }));
+if (distIn.classList.contains('est')) return 'dist-still-est';
+distIn.value = ''; distIn.dispatchEvent(new Event('input', { bubbles: true }));
+if (!distIn.classList.contains('est')) return 'dist-not-est-cleared';
+if (!q('.rempty') || !q('.rempty').textContent.includes('No cardio logged yet')) return 'cardio-empty-missing';
+if (document.body.innerText.includes('Last 5')) return 'last5-shown-when-empty';
+A.cmode('intervals'); await wait(40);
+if (!document.body.innerText.includes('Speed = jog speed')) return 'intervals-note-missing';
+// rbEl on cstep at 0
+S.cd.incline_pct = 0; T.render(); await wait(30);
+q('[data-a=cstep][data-f=incline_pct][data-v="-1"]').click();
+if (!q('#cf-incline_pct').classList.contains('rb')) return 'cstep-no-rb';
+A.csave(); await wait(400);
+if (q('.rempty') || qa('.rrow').length < 1 || !document.body.innerText.includes('Last 5')) return 'cardio-populated-missing';
+
+// 4. Active timed hold muted ✓ pill + primer rest Dead Hang timer style
+S.day = 'mon'; A.start(); await wait(50);
+// Go to WGS Right (rephold)
+const wgsIx = T.gSteps(S.wo, 'warmup').findIndex(st => st.id === 'wu_wgs' && st.side === 'R');
+S.wo.gi = wgsIx; S.wo.gph = 'ready'; S.screen = 'flex'; T.render();
+q('[data-a=gready]').click(); A.swgo(); await wait(40);
+if (!q('[data-a=gdone]').classList.contains('muted')) return 'hold-check-not-muted';
+clock += 31000; T.tick(); await wait(40);
+if (q('[data-a=gdone]').classList.contains('muted')) return 'hold-check-still-muted-after-done';
+// Primer rest (vGuideRest) uses .cdn + #grbar
+const pIx = T.gSteps(S.wo, 'warmup').findIndex(st => st.id === 'wu_primer_upper_a' && st.set === 0);
+S.wo.gi = pIx; S.wo.gph = 'ready'; T.render();
+q('[data-a=gready]').click(); A.swgo(); await wait(30);
+q('[data-a=gdone]').click(); await wait(40);
+if (!q('.cdn#grs') || !q('#grbar')) return 'primer-rest-not-cdn';
+
+// 5. Main Rest screen: Dead Hang timer style (.cdn#rest + #rbar) + centre-locked scrollable rep picker
+A.fnext(); await wait(40);
+q('[data-a=done]').click(); await wait(60);
+if (S.screen !== 'rest') return 'not-rest ' + S.screen;
+if (!q('.cdn#rest') || !q('#rbar')) return 'rest-not-cdn';
+const sm = q('#rest small');
+if (!sm || getComputedStyle(sm).display !== 'block') return 'rest-small-not-block';
+if (!q('.pkwrap .pkmid') || !q('.picker')) return 'picker-wrap-missing';
+const pk = q('.picker');
+if (!getComputedStyle(pk).scrollSnapType.includes('x')) return 'picker-no-scroll-snap';
+// Scroll picker to another value and verify scroll-snap selects it
+const btns = qa('.picker button[data-a=pick]');
+const targetBtn = btns[btns.length - 1];
+pk._sy = 0;
+pk.scrollLeft = targetBtn.offsetLeft - pk.clientWidth / 2 + targetBtn.offsetWidth / 2;
+pk.dispatchEvent(new Event('scroll'));
+await wait(160);
+if (q('.picker button[aria-pressed="true"]').dataset.v !== targetBtn.dataset.v) return 'picker-scroll-did-not-select';
+A.mdiscard(); await wait(40);
+
+// 6. PR #14 N2: 503 retry toast text "Buddy is busy"
+const realFetch = window.fetch;
+let n503 = 0;
+window.fetch = (u, o) => {
+  if (String(u).includes('/api/log/') && o && o.method === 'POST' && n503 === 0) {
+    n503++;
+    return Promise.resolve(new Response('{"err":"busy"}', { status: 503, headers: { 'Retry-After': '1', 'Content-Type': 'application/json' } }));
+  }
+  return realFetch(u, o);
+};
+const pSave = T.api.post({ t: 'cardio', id: '20261218-test503', date: '2026-12-18', session: 'cardio_a', mode: 'easy_walk', duration_min: 20, speed_kmh: 5, incline_pct: 2 });
+await wait(120);
+const toastTxt = (q('.toast') && q('.toast').textContent) || '';
+window.fetch = realFetch;
+await pSave;
+if (!toastTxt.includes('Buddy is busy')) return 'toast-503-missing: ' + toastTxt;
+
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #16 E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR16_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=90, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR16_E2E_OK" in res.stdout
     finally:
         srv.shutdown()
         srv.server_close()

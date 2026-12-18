@@ -74,7 +74,6 @@ const api={
   },
   // Eyes-only LCD (PR #15): Buddy sits in another room, so the SPA sends no workout HUD, rest/hold, cheer, nudge or react calls.
   react(){return Promise.resolve()},
-  hq:[],hb:false,
   buddy(){},
   hpump(){},
   async loadBuddy(){S.bd=null},
@@ -178,9 +177,8 @@ const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
 const sheet=h=>'<div class="ov" data-a="noop"><div class="md xf" role="dialog" aria-modal="true">'+h+'</div></div>';
-const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
+const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Home','i-home'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
-const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
 // ---------- workout engine ----------
 function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLAN.days[S.day],exs=clone(day.exercises),steps=[];
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
@@ -216,7 +214,7 @@ const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=lcdEx(w.exs[nx.e].ex);
  // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
  return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
-function doneStep(){const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
+function doneStep(){pulseEl('[data-a="done"]');const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  finishSet(r)}

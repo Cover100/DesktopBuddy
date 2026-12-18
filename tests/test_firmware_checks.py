@@ -212,3 +212,44 @@ def test_luminous_jelly_eyes_and_eyes_only_lcd():
     assert draw.index("C_EYE_GLOW") < draw.index("C_EYE_DIM") < draw.index("C_EYE)") < draw.index("C_EYE_HI") < draw.index("p.cheek > 0")
     render = _func_body(jelly, "static void renderBlobs(")
     assert "gBox.x0 > 8 ? gBox.x0 - 8 : 0" in render and "gBox.x1 + 8 < SCR_W" in render
+
+
+def test_pr16_parked_nits_and_targeted_assertions():
+    """PR #14/15 nits + Hale's 3 targeted assertions (halo x-scale, glint blink-gate, prefers-reduced-motion)."""
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    jelly = (FW_DIR / "jelly_core.h").read_text(encoding="utf-8")
+    readme = (FW_DIR / "README.md").read_text(encoding="utf-8")
+    web_src = REPO_ROOT / "workout" / "web" / "src"
+
+    # PR #14 N1: README note on PartitionScheme=custom reporting % against 16 MB
+    assert "PartitionScheme=custom" in readme and "16 MB" in readme
+
+    # PR #14 N3: dead voice_listening removed from ota.js
+    assert "voice_listening" not in (web_src / "ota.js").read_text(encoding="utf-8")
+
+    # PR #14 N4: unused MIC_SD removed from buddy_workout.ino
+    assert "MIC_SD" not in ino
+    assert "i2s.setPins(I2S_BCLK, I2S_WS, AMP_DIN);" in ino
+
+    # PR #15 N5: PIN/IP overlay and OTA progress screens use navy C_BG instead of ST77XX_BLACK
+    assert "ST77XX_BLACK" not in ino
+    info_fn = _func_body(ino, "static void drawInfoOverlay(")
+    ota_fn = _func_body(ino, "static bool otaLcdTick(")
+    assert "tft.fillScreen(C_BG);" in info_fn
+    assert "tft.fillScreen(C_BG);" in ota_fn and "tft.fillRect(100, 140, 120, 30, C_BG);" in ota_fn
+
+    # PR #15 N7: dead bdCard() and api.hq/hb removed
+    assert "bdCard" not in (web_src / "app3.js").read_text(encoding="utf-8")
+    app1 = (web_src / "app1.js").read_text(encoding="utf-8")
+    assert "hq:[]" not in app1 and "hb:false" not in app1
+
+    # PR #15 N4 (Hale's 3 targeted assertions):
+    draw = _func_body(jelly, "static void drawBlob(")
+    # 1. Halo x-scale (both 1.12f and 1.05f applied to halo[i].x)
+    assert "halo[i].x = cx + (pts[i].x - cx) * 1.12f;" in draw
+    assert "halo[i].x = cx + (pts[i].x - cx) * 1.05f;" in draw
+    # 2. Glint blink-gate
+    assert "if (blink > 0.35f && h > 18.0f)" in draw
+    # 3. prefers-reduced-motion in CSS
+    css = (web_src / "style.css").read_text(encoding="utf-8")
+    assert "@media(prefers-reduced-motion:reduce)" in css
