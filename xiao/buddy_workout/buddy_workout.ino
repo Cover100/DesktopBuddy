@@ -77,7 +77,6 @@ const size_t   FB_INTERNAL_RESERVE = 64 * 1024;  // architecture.md §3: 64 KB r
 #define I2S_BCLK 4
 #define I2S_WS   5
 #define AMP_DIN  6
-#define MIC_SD   1
 #define SAMPLE_RATE 16000
 
 #include "jelly_core.h"
@@ -139,7 +138,7 @@ static void startMood(int m, uint32_t now) {
 }
 
 static void drawInfoOverlay() {
-  tft.fillScreen(ST77XX_BLACK);
+  tft.fillScreen(C_BG);
   tft.setTextWrap(false);
   tft.setTextColor(ST77XX_CYAN);
   tft.setTextSize(2);
@@ -625,7 +624,7 @@ void setup() {
   printHeap("boot");
 
   // 2. I2S speaker output + chirp task (voice/ESP-SR removed)
-  i2s.setPins(I2S_BCLK, I2S_WS, AMP_DIN, MIC_SD);
+  i2s.setPins(I2S_BCLK, I2S_WS, AMP_DIN);
   if (!i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
     Serial.println("I2S failed to start");
   } else if (CHIRP_ENABLED) {
@@ -699,7 +698,7 @@ static bool otaLcdTick(uint32_t now) {
   if (mode == drawnMode && (mode != 1 || pct == drawnPct)) return true;
   const uint16_t TEAL = 0x3DD4, CREAM = 0xEF3B, MIST = 0x8CB4, TRACK = 0x2187, AMBER = 0xF5A7;
   if (mode != drawnMode) {
-    tft.fillScreen(ST77XX_BLACK);
+    tft.fillScreen(C_BG);
     tft.setTextWrap(false);
     if (mode == 1) {
       hudText("Updating", 160 - 9, 62, 3, CREAM);
@@ -721,7 +720,7 @@ static bool otaLcdTick(uint32_t now) {
     if (w >= 22) tft.fillRoundRect(30, 104, w, 22, 11, TEAL);
     char b[8];
     snprintf(b, sizeof(b), "%d%%", pct);
-    tft.fillRect(100, 140, 120, 30, ST77XX_BLACK);
+    tft.fillRect(100, 140, 120, 30, C_BG);
     hudText(b, 160, 155, 3, CREAM);
     drawnPct = pct;
   }
