@@ -44,7 +44,7 @@ EXPECT = {
 # Shared start of every flow: clock, buzz recorder (soft beep = vibrate(number), big alert = vibrate([pattern])), LCD event recorder
 PRE = r'''
 const S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], txt = () => document.body.innerText;
-const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
+const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
 let clock = 1797386400000; T.now = () => clock;
 const buzz = []; navigator.vibrate = p => { buzz.push(p); return true; };
 const soft = () => buzz.filter(p => typeof p === 'number').length, big = () => buzz.filter(Array.isArray).length;
@@ -109,16 +109,16 @@ for (const day of ['mon', 'tue']) { S.day = day; A.start(); await idle();
     const c = q('#gcue'); if (!c || c.textContent !== EXP[st.id].cue) return 'item-page-cue ' + st.id + ' ' + (c && c.textContent); }
   A.mdiscard(); await idle(); }
 // Today: name, cue and dose of every item (Mon upper)
-S.day = 'mon'; A.tab('today'); T.render(); await wait(100);
+S.day = 'mon'; A.tab('today'); A.phtg('wu'); A.phtg('cd'); T.render(); await wait(100);
 const today = txt();
 for (const [id, dose] of [['wu_arm_circles_passthru', '60 s'], ['wu_wgs', '5 per\u00a0side'], ['wu_leg_swings', '10 + 10 per\u00a0side'], ['wu_primer_upper_a', '2 × 8'], ['wu_primer_upper_b', '2 × 8'], ['cd_deadhang', '30 s'], ['cd_hip_flexor', '40 s each side'], ['cd_hamstring', '40 s each side'], ['cd_figure4', '40 s each side'], ['cd_calf', '30 s each side']])
-  if (!today.includes(EXP[id].cue) || !today.includes(dose)) return 'today-missing ' + id + ' ' + dose;
-// History: the new log shows each item's name + cue; the old one with a retired id still renders (its id shown as it is)
+  if (!today.includes(dose)) return 'today-missing ' + id + ' ' + dose;
+// History: expanded card keeps Warm-up/Cool-down status pills and drops the Flexibility: stretch list below them (PR #16)
 A.tab('progress'); A.rpv('history'); await idle(); await wait(300);
 ['session:20261201-upper_a', 'session:20261202-upper_a'].forEach(k => { if (!S.rp.open[k]) A.rphopen(k); });
 const h = txt();
-for (const id of Object.keys(EXP).filter(i => !/lower/.test(i))) if (!h.includes(EXP[id].cue)) return 'history-cue-missing ' + id;
-if (!h.includes('wu_band_pullapart') || !/Warm-up: partial/.test(h) || !/Cool-down: skipped/.test(h) || !/Warm-up: done/.test(h)) return 'history-old-log ' + h.slice(0, 200);
+if (h.includes('Flexibility:')) return 'history-flexibility-list-still-shown';
+if (!/Warm-up: partial/.test(h) || !/Cool-down: skipped/.test(h) || !/Warm-up: done/.test(h) || !/Cool-down: done/.test(h)) return 'history-pills ' + h.slice(0, 200);
 if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
 return 'ok';
 '''

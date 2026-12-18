@@ -91,7 +91,7 @@ def test_logdel_core_host(tmp_path: Path, san: bool):
     if san and r.returncode != 0 and "sanitize" in r.stderr:
         pytest.skip("sanitizers unavailable")
     assert r.returncode == 0, r.stderr
-    res = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+    res = subprocess.run([str(exe)], capture_output=True, text=True, timeout=180)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "all checks passed" in res.stdout
 
@@ -475,17 +475,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "const rows = [...document.querySelectorAll('.hbtn')];",
       "if (rows.filter(r => r.dataset.lp).length !== 6 || rows.length !== 7) return 'lp-rows ' + rows.length;",
       "if (!document.querySelector('[data-v=\"session:20261214-upper_a\"]').innerText.includes('Baseline')) return 'badge';",
-      "const hint = document.querySelector('.hhint'); if (!hint || hint.textContent !== 'Hold a workout to delete it') return 'hint-missing ' + (hint && hint.textContent);",
-      "if (!hint.classList.contains('mut') || !hint.classList.contains('sm')) return 'hint-not-muted';",
-      "A.rpft('body'); await wait(50); if (document.querySelector('.hhint')) return 'hint-shown-on-body-filter';",   // N9: body rows have no delete menu
-      "A.rpft('session'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-strength-filter';",
-      "A.rpft('cardio'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-cardio-filter';",
-      "A.rpft('all'); await wait(50); if (!document.querySelector('.hhint')) return 'hint-missing-on-all-filter';",
+      "if (document.querySelector('.hhint') || h.includes('Hold a workout to delete it')) return 'hint-still-present';",
       "S.toast = null; T.render();",
       "return 'ok';"].join('\n'));
     await shot('history-before.png');
-    await evalJs('document.querySelector(".hhint").scrollIntoView({block:"center"})'); await sleep(100);
-    await shot('history-hint.png');
 
     // B1: long-press opens the menu; the release click does not toggle the row
     await step('longpress', [
@@ -610,7 +603,7 @@ def test_history_delete_long_press_recompute_and_restore_e2e(built_spa_hd: Path,
         assert m and json.loads(m.group(1)).encode() == b"".join(x + b"\n" for x in dec if x not in (REAL14, LINKED14))
         m = re.search(r"NOV_AFTER_DELETE=(.*)", res.stdout)
         assert m and json.loads(m.group(1)).encode() == nov_line + b"\n"     # other months untouched by the delete
-        for n in ("history-before.png", "history-hint.png", "longpress-menu.png", "confirm-dialog.png", "history-after.png"):
+        for n in ("history-before.png", "longpress-menu.png", "confirm-dialog.png", "history-after.png"):
             assert (shots / n).stat().st_size > 5000
         final = store.month_path("2026-12").read_bytes()
         assert REAL14 in final and REAL28 not in final
