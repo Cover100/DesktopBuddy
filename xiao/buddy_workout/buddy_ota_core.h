@@ -32,7 +32,6 @@ enum {
   OTA_OK = 0,
   OTA_E_BAD_BODY,       // 400
   OTA_E_TOO_BIG,        // 413
-  OTA_E_VOICE,          // 503 Retry-After 6
   OTA_E_BUSY,           // 503 Retry-After 3 (compaction)
   OTA_E_SETUP,          // 403 (SoftAP setup mode)
   OTA_E_IN_PROGRESS,    // 409
@@ -81,12 +80,11 @@ static inline int otaParseArmBody(const char *b, uint32_t *size, uint8_t sha[32]
   return 1;
 }
 
-typedef struct { int voice, compacting, softap, inProgress; } OtaGates;
+typedef struct { int compacting, softap, inProgress; } OtaGates;
 
 // POST /api/ota/arm decision. On OTA_OK the arm is stored (replacing any previous one).
 static inline int otaArmTry(OtaArm *a, uint32_t now, const OtaGates *g, uint32_t size, const uint8_t sha[32], uint32_t slotSize) {
   if (g->softap) return OTA_E_SETUP;
-  if (g->voice) return OTA_E_VOICE;
   if (g->inProgress) return OTA_E_IN_PROGRESS;
   if (g->compacting) return OTA_E_BUSY;
   if (size < OTA_MIN_SIZE) return OTA_E_BAD_BODY;
@@ -180,9 +178,9 @@ static inline uint8_t otaPct(uint32_t done, uint32_t size) {
 }
 
 // ---- rollback-safe boot (§5) ----
-typedef struct { int fsOk, httpdOk, srOk, wifiOk; uint32_t frames, uptimeMs; } OtaHealth;
+typedef struct { int fsOk, httpdOk, wifiOk; uint32_t frames, uptimeMs; } OtaHealth;
 static inline int otaHealthOk(const OtaHealth *h) {
-  return h->fsOk && h->httpdOk && h->srOk && h->wifiOk && h->frames >= 100u && h->uptimeMs >= 20000u;
+  return h->fsOk && h->httpdOk && h->wifiOk && h->frames >= 100u && h->uptimeMs >= 20000u;
 }
 // Boot of a PENDING_VERIFY image: the NVS try counter is incremented first; more than 2 tries => roll back.
 static inline int otaBootShouldRollback(uint32_t triesAfterIncrement) { return triesAfterIncrement > 2u; }

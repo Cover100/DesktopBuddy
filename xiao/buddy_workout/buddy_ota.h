@@ -7,7 +7,7 @@
 //
 // Design notes (see ota.md):
 //  - esp_ota_* directly (not Update.h): esp_ota_get_next_update_partition() only ever returns the
-//    inactive app0/app1 slot, so the esp_sr model, NVS, LittleFS and the bootloader are never written.
+//    inactive app0/app1 slot, so the partition table, NVS, LittleFS and the bootloader are never written.
 //  - The upload is streamed in 4 KB chunks straight to flash inside the httpd task (as hLogMonthPut
 //    streams), hashed with PSA SHA-256 as it goes. Nothing is buffered whole.
 //  - Checked before esp_ota_set_boot_partition(): image magic, chip id, app descriptor magic,
@@ -61,8 +61,6 @@ static void otaSendErr(httpd_req_t *req, int e) {
   switch (e) {
     case OTA_E_BAD_BODY:      sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}"); break;
     case OTA_E_TOO_BIG:       sendJson(req, "413 Payload Too Large", "{\"err\":\"too_big\"}"); break;
-    case OTA_E_VOICE:         httpd_resp_set_hdr(req, "Retry-After", "6");
-                              sendJson(req, "503 Service Unavailable", "{\"err\":\"voice_listening\"}"); break;
     case OTA_E_BUSY:          httpd_resp_set_hdr(req, "Retry-After", "3");
                               sendJson(req, "503 Service Unavailable", "{\"err\":\"busy\"}"); break;
     case OTA_E_SETUP:         sendJson(req, "403 Forbidden", "{\"err\":\"setup_mode\"}"); break;
@@ -93,7 +91,7 @@ static esp_err_t hOtaArm(httpd_req_t *req) {
     sendJson(req, "409 Conflict", "{\"err\":\"pending\"}");
     return ESP_OK;
   }
-  OtaGates g = {g_voice_listening ? 1 : 0, g_compacting ? 1 : 0, g_softap_active ? 1 : 0,
+  OtaGates g = {g_compacting ? 1 : 0, g_softap_active ? 1 : 0,
                 g_ota_phase >= OTA_PH_RECEIVING ? 1 : 0};
   // A running compaction sees this request's httpStamp() (requireAuth) and aborts within one chunk;
   // the arm itself answers 503 busy + Retry-After 3 and the SPA re-arms (ota.md §6).
@@ -121,7 +119,6 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
   // Every early reject leaves the body unread, so close the socket instead of draining megabytes.
   httpd_resp_set_hdr(req, "Connection", "close");
   if (!requireAuth(req)) return ESP_FAIL;
-  if (g_voice_listening) { otaSendErr(req, OTA_E_VOICE); return ESP_FAIL; }    // voice wins (§6)
   if (g_softap_active) { otaSendErr(req, OTA_E_SETUP); return ESP_FAIL; }
   if (g_ota_phase >= OTA_PH_RECEIVING) { otaSendErr(req, OTA_E_IN_PROGRESS); return ESP_FAIL; }
   uint8_t want[32];
@@ -136,7 +133,7 @@ static esp_err_t hOtaUpload(httpd_req_t *req) {
 
   g_ota_size = size;
   g_ota_bytes = 0;
-  g_ota_phase = OTA_PH_RECEIVING;     // LCD shows "Updating", voice events dropped, other writes 503
+  g_ota_phase = OTA_PH_RECEIVING;     // LCD shows "Updating", other writes 503
   bool sleepWas = WiFi.getSleep();
   WiFi.setSleep(false);               // throughput; restored on failure (reboot on success)
 
@@ -304,10 +301,10 @@ static void otaBootInit() {
 
 // From loop(): marks the image valid once healthy. Backup for the esp_timer deadline: if that timer
 // could not be created, loop() rolls back at 180 s itself.
-static void otaHealthTick(uint32_t now, bool srOk, bool wifiOk) {
+static void otaHealthTick(uint32_t now, bool wifiOk) {
   g_ota_loop_beats++;
   if (!g_ota_pending_verify) return;
-  OtaHealth hs = {g_fs_ok ? 1 : 0, g_httpd ? 1 : 0, srOk ? 1 : 0, wifiOk ? 1 : 0, g_ota_loop_beats, now};
+  OtaHealth hs = {g_fs_ok ? 1 : 0, g_httpd ? 1 : 0, wifiOk ? 1 : 0, g_ota_loop_beats, now};
   if (!BUDDY_OTA_FORCE_UNHEALTHY && otaHealthOk(&hs)) {
     // N1/S2: clear the flag BEFORE marking valid, so a deadline callback firing in this gap sees
     // "not pending" and can't roll back a healthy image. The timer is stopped only AFTER mark-valid
