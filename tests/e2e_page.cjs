@@ -39,8 +39,8 @@ const PIN_MS = Number(pinArg || 1797386400000);
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs("(async () => { const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      "for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()");
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      "for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()");
+    if (!loaded) throw new Error('Failed to load logs');
     const flow = fs.readFileSync(flowFile, 'utf8');
     const out = await evalJs('(async () => { const T = window.__BUDDY_TEST__; window.__shotRes = {}; const shot = name => new Promise(res => { window.__shotRes[name] = res; window.__shotBinding(name); });' + flow + '\n})()');
     if (out !== 'ok') throw new Error('Flow failed: ' + out);

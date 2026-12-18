@@ -48,7 +48,7 @@ async function otaGo(){const o=S.ota;if(!o||o.st!=='ready')return;o.st='arming';
  o.st='err';o.msg='Buddy did not come back — check its screen';render()}
 function otaCard(){const o=S.ota,st=S.status&&S.status.ota,busy=o&&/^(hash|arming|up|boot)$/.test(o.st);
  const pill=st?(st.state==='rolled_back'?'<span class="pill bad">Rolled back</span>':st.state==='pending'?'<span class="pill warn">Checking</span>':'<span class="pill ok">'+esc(st.slot)+'</span>'):'';
- let b='<div class="card sec" id="ota"><div class="row"><h2 class="sp">Firmware update</h2>'+pill+'</div><p class="mut sm" style="margin:2px 0 12px">'+(S.status?'Running '+esc(S.status.fw||'—')+'. ':'')+'Choose <b>buddy_workout.ino.bin</b> from the build. Your logs, plan and voice model are not touched.</p>';
+ let b='<div class="card sec" id="ota"><div class="row"><h2 class="sp">Firmware update</h2>'+pill+'</div><p class="mut sm" style="margin:2px 0 12px">'+(S.status?'Running '+esc(S.status.fw||'—')+'. ':'')+'Choose <b>buddy_workout.ino.bin</b> from the build. Your logs and plan are not touched.</p>';
  if(!busy)b+='<label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose firmware (.bin)<input type="file" accept=".bin,application/octet-stream" data-c="otafile" class="sr"'+(S.online?'':' disabled')+'></label>';
  if(o){b+='<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(o.name)+'</b><div class="sm mut">'+Math.round(o.size/1024)+' KB'+(o.sha?' · SHA-256 '+o.sha.slice(0,12)+'…':'')+'</div>';
   if(o.st==='hash')b+='<p class="sm" style="margin-top:8px">Checking file…</p>';

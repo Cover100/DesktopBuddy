@@ -70,12 +70,12 @@ function chart(o){
   // Single-entry state (1 point on line chart, or 1 non-empty bar on bar chart)
   if(nonEmpty.length===1&&o.kind==='line'){
     const p=nonEmpty[0],cx=L+pw/2,cy=T+ph/2;
-    let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+ph)+'" y2="'+(T+ph)+'" stroke="#E5E7EB"/>';
+    let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+ph)+'" y2="'+(T+ph)+'" stroke="rgba(255,255,255,.10)"/>';
     if(o.hl&&o.hl.length){
       const h0=o.hl[0];
       g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(cy+26)+'" y2="'+(cy+26)+'" stroke="#6B7280" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(cy+22)+'">'+esc(h0.t)+'</text>';
     }
-    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="#56BDF0" stroke="#111827" stroke-width="2"/>';
+    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="#36F2E4" stroke="#FFFFFF" stroke-width="2"/>';
     g+='<text x="'+cx.toFixed(1)+'" y="'+(cy-12).toFixed(1)+'" text-anchor="middle" style="fill:#111827;font-weight:700;font-size:12px">'+esc(p.vf)+'</text>';
     g+='<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.lb)+'</text>';
     return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg><div class="mut sm" style="text-align:center;margin-top:2px">1 entry · log another to see a trend</div>';
@@ -89,7 +89,7 @@ function chart(o){
     const seen=new Set();
     for(let k=0;k<=3;k++){
       const v=hi*k/3,y=T+ph-k/3*ph,lbl=o.fmtY?o.fmtY(v):String(Math.round(v));
-      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#E5E7EB"/>';
+      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.10)"/>';
       if(!seen.has(lbl)){seen.add(lbl);g+='<text x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+esc(lbl)+'</text>'}
     }
     const n=pts.length,slot=pw/Math.max(1,n),bw=Math.min(22,Math.max(4,slot-4)),hitW=Math.max(24,slot);
@@ -97,7 +97,7 @@ function chart(o){
       const cx=L+(i+.5)*slot,x=cx-bw/2,sel=i===si;
       if(p.has&&p.v>0){
         const y=yi(p.v),bh=Math.max(3,T+ph-y);
-        g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="#56BDF0"'+(p.cur?' opacity="0.55"':'')+(sel?' stroke="#111827" stroke-width="1.5"':'')+'/>';
+        g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="#36F2E4"'+(p.cur?' opacity="0.55"':'')+(sel?' stroke="#FFFFFF" stroke-width="1.5"':'')+'/>';
       }else{
         g+='<rect x="'+x.toFixed(1)+'" y="'+(T+ph-2).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="2" rx="1" fill="#E5E7EB"/>';
       }
@@ -124,7 +124,7 @@ function chart(o){
   for(let k=0;k<=3;k++){
     const v=lo+(hi-lo)*k/3,y=T+ph-k/3*ph;
     const lbl=o.fmtY?o.fmtY(v):((o.int||(hi-lo)>12)?String(Math.round(v)):String(+v.toFixed(1)));
-    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#E5E7EB"/>';
+    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.10)"/>';
     if(!seen.has(lbl)){seen.add(lbl);g+='<text x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+esc(lbl)+'</text>'}
   }
   const xis=pickXIdxs(pts.length),lastPx=xi(pts[pts.length-1].x);
@@ -140,15 +140,15 @@ function chart(o){
     const y=yi(h.y);
     g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#6B7280" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(y-4).toFixed(1)+'">'+esc(h.t)+'</text>';
   });
-  g+='<polyline fill="none" stroke="#56BDF0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(p=>xi(p.x).toFixed(1)+','+yi(p.v).toFixed(1)).join(' ')+'"/>';
+  g+='<polyline fill="none" stroke="#36F2E4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(p=>xi(p.x).toFixed(1)+','+yi(p.v).toFixed(1)).join(' ')+'"/>';
   pts.forEach((p,i)=>{
     const cx=xi(p.x),cy=yi(p.v),sel=i===si;
-    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#56BDF0" stroke="'+(sel?'#111827':'#56BDF0')+'" stroke-width="2"/>';
+    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#111827':'#36F2E4')+'" stroke-width="2"/>';
     g+='<rect x="'+(cx-14).toFixed(1)+'" y="'+T+'" width="28" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
   });
   if(o.pr){
     const x=xi(o.pr.x),y=yi(o.pr.v)-12;
-    g+='<path transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') scale(.6)" d="M0-10l3 6.5 7 .9-5.2 4.8 1.4 7L0 5.7-6.2 9.2l1.4-7L-10 -2.6l7-.9z" fill="#111827"/>';
+    g+='<path transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') scale(.6)" d="M0-10l3 6.5 7 .9-5.2 4.8 1.4 7L0 5.7-6.2 9.2l1.4-7L-10 -2.6l7-.9z" fill="#FFFFFF"/>';
   }
   return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg>';
 }
@@ -422,7 +422,8 @@ function vHistory(){
   if(fl.t!=='all')rows=rows.filter(x=>x.t===fl.t);
   if((fl.t==='all'||fl.t==='session')&&fl.ex)rows=rows.filter(x=>x.t==='session'&&(x.ex||[]).some(e=>e.ex===fl.ex));
 
-  let h='<div class="chips" role="group" aria-label="Filter by type">'+[['all','All'],['session','Strength'],['cardio','Cardio'],['body','Body']].map(([k,l])=>'<button class="chip" data-a="rpft" data-v="'+k+'" aria-pressed="'+(fl.t===k)+'">'+l+'</button>').join('')+'</div>';
+  const _ss=sess(),_wk=Math.max(1,(Math.max(..._ss.map(s=>+dd(s.date)),+nowDate())-Math.min(..._ss.map(s=>+dd(s.date)),+nowDate()))/6048e5),_spw=_ss.length?(_ss.length/_wk).toFixed(1):'0',_fl=_ss.length?Math.round(_ss.filter(s=>s.warmup&&s.warmup.status==='done').length/_ss.length*100)+'%':'—';
+  let h='<div class="k3" style="margin:0 0 12px"><div class="g k"><span class="ki">'+ic('i-bolt',16)+'</span><b>'+streak()+'</b><small>day streak</small></div><div class="g k"><span class="ki">'+ic('i-chart',16)+'</span><b>'+_spw+'</b><small>sessions / wk</small></div><div class="g k"><span class="ki">'+ic('i-redo',16)+'</span><b>'+_fl+'</b><small>flexibility</small></div></div><div class="chips" role="group" aria-label="Filter by type">'+[['all','All'],['session','Strength'],['cardio','Cardio'],['body','Body']].map(([k,l])=>'<button class="chip" data-a="rpft" data-v="'+k+'" aria-pressed="'+(fl.t===k)+'">'+l+'</button>').join('')+'</div>';
   const hint=fl.t!=='body'&&all.some(x=>x.t!=='body')?'<div class="mut sm hhint">Hold a workout to delete it</div>':'';   // long-press hint
   if(fl.t==='all'||fl.t==='session'){
     h+='<select class="in" style="margin-top:10px" data-c="rpfex" aria-label="Filter by exercise"><option value="">All exercises</option>'+allEx.map(k=>'<option value="'+esc(k)+'"'+(fl.ex===k?' selected':'')+'>'+esc(CAT[k]?CAT[k][0]:k)+'</option>').join('')+'</select>';
@@ -449,7 +450,7 @@ function vHistory(){
     h+='<div class="hrow"><button class="hbtn" data-a="rphopen" data-v="'+esc(key)+'"'+(it.t!=='body'?' data-lp="'+esc(key)+'"':'')+' aria-expanded="'+open+'">'+tile(ico,32)+
       '<div class="sp" style="min-width:0"><div class="row" style="gap:8px;justify-content:space-between"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(title)+'</b><b style="font-size:13px;white-space:nowrap;flex:none">'+esc(histHeadline(it))+'</b></div><div class="row" style="gap:6px;margin-top:2px"><span class="mut sm">'+esc(sub)+'</span>'+(isBase?'<span class="badge" style="height:20px;font-size:11px;padding:0 6px">Baseline</span>':'')+'</div></div>'+
       '<span class="chev">'+ic('i-chev',18)+'</span></button>'+
-      (open?'<div class="hdet">'+histDetail(it,fl.ex)+'</div>':'')+'</div>';
+      '<div class="hdetw'+(open?' open':'')+'"><div>'+(open?'<div class="hdet">'+histDetail(it,fl.ex)+'</div>':'')+'</div></div>'+'</div>';
   });
   if(rows.length>R.n){
     h+='<button class="btn sec" style="margin-top:8px" data-a="rpmore">Load more ('+(rows.length-R.n)+' left)</button>';
@@ -482,7 +483,7 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">Built in your browser from the Buddy logs. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export all (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
  '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Choose a <b>buddy-backup-….json</b> file. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
  (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.cyc?' · '+im.cyc+'-week cycle':'')+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
- bdCard()+'<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div>'+otaCard()+'</div>'+tabs()}
+ '<div class="card sec"><h2>Device</h2><div class="fld"><label>Paired phone</label><span class="pill ok">'+(S.paired?'Key stored':'Unpaired')+'</span><button class="chip" data-a="repair" style="height:44px">Re-pair</button></div><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div>'+otaCard()+'</div>'+tabs()}
 // Slice 4: "Buddy screen" settings (stored on the Buddy, GET/PUT /api/buddy)
 function bdCard(){const b=S.bd,on=!!(b&&S.online),row=(k,t,d)=>'<button class="tg" data-a="bdtg" data-v="'+k+'" role="switch" aria-checked="'+!!(b&&b[k])+'"'+(on?'':' disabled')+'><span class="sp"><b>'+t+'</b><small class="mut">'+d+'</small></span><span class="sw"><i></i></span></button>';
  return '<div class="card sec" id="bdcard"><h2>Buddy screen</h2>'+(on?'':'<p class="mut sm" style="margin:2px 0 4px">Connect to Buddy to change</p>')+row('rest','Rest countdown on Buddy','Show rest timer on the Buddy screen')+row('cheer','Cheer animations','Happy eyes after a set, stars on a PR')+row('nudge','Workout reminder 4–7 pm','Gentle nudge if nothing is logged yet')+

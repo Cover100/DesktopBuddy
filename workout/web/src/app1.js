@@ -7,7 +7,9 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+p2(s%60)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=v=>v==null||v===''?null:+v,fk=n=>String(+(+n).toFixed(1)),nf=n=>Math.round(n).toLocaleString('en-AU');
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
-const S={screen:'today',day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
+const pulseEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('pulse-go');void e.offsetWidth;e.classList.add('pulse-go')};
+const rbEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('rb');void e.offsetWidth;e.classList.add('rb')};
+const S={screen:'today',phOpen:{wu:false,main:true,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
@@ -70,35 +72,13 @@ const api={
     api.invalidateMonth(month);
     return api.enqueue('PUT','/api/log/'+month,ndjson,{'Content-Type':'application/x-ndjson'});
   },
-  react(ev){
-    if(!api.key())return Promise.resolve();
-    return api.raw('POST','/api/react',JSON.stringify(ev),{'Content-Type':'application/json'}).catch(()=>{});
-  },
-  // Slice 4 LCD HUD: fire-and-forget, one request in flight, max 4 waiting, 2 s timeout, never retried
-  // (a late HUD event is useless), never touches S.online, toasts or the save queue.
+  // Eyes-only LCD (PR #15): Buddy sits in another room, so the SPA sends no workout HUD, rest/hold, cheer, nudge or react calls.
+  react(){return Promise.resolve()},
   hq:[],hb:false,
-  buddy(ev){
-    if(!api.key())return;
-    if(typeof ev.next==='string')ev=Object.assign({},ev,{next:hudAscii(ev.next)});   // LCD choke point: payloads that reach the Buddy screen are pure ASCII
-    if(api.hq.length>=4)api.hq.shift();
-    api.hq.push(ev);api.hpump();
-  },
-  hpump(){
-    if(api.hb||!api.hq.length)return;
-    api.hb=true;const ev=api.hq.shift(),ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),2000);
-    const h={'Content-Type':'application/json','X-Buddy-Key':api.key()};
-    fetch('/api/buddy',{method:'POST',headers:h,body:JSON.stringify(ev),cache:'no-store',signal:ac?ac.signal:undefined}).catch(()=>{}).then(()=>{clearTimeout(t);api.hb=false;api.hpump()});
-  },
-  async loadBuddy(){
-    try{const r=await api.raw('GET','/api/buddy');if(!r.ok)throw 0;S.bd=await r.json();
-     // Hale S4: only sync days/day_names from a plan that actually came from the device
-     if(DB.planLoaded){const m=trainMask(),dn=dayNames(),p={};if(S.bd.days!==m)p.days=m;if(JSON.stringify(S.bd.day_names||[])!==JSON.stringify(dn))p.day_names=dn;if(Object.keys(p).length)api.putBuddy(p).catch(()=>{})}}catch(e){S.bd=null}
-    if(S.screen==='backup')render();
-  },
-  async putBuddy(patch){
-    const r=await api.raw('PUT','/api/buddy',JSON.stringify(patch),{'Content-Type':'application/json'});
-    if(!r.ok)throw new Error('HTTP '+r.status);S.bd=await r.json();return S.bd;
-  },
+  buddy(){},
+  hpump(){},
+  async loadBuddy(){S.bd=null},
+  async putBuddy(){return null},
   async pair(pin){
     const r=await api.raw('POST','/api/pair',JSON.stringify({pin}),{'Content-Type':'application/json'});
     if(r.ok){const j=await r.json();api.setKey(j.key);return{ok:true}}
@@ -197,8 +177,8 @@ const planW=pe=>{const l=lastFor(pe.ex);return l&&l.sets[0].weight_kg!=null?l.se
 const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(!l)return t==='hold'?hi:lo;const x=l.sets[Math.min(s,l.sets.length-1)],v=t==='hold'?x.duration_sec:x.reps;return t==='bw'&&v>=hi?v+1:Math.min(hi,Math.max(lo,v+1))};
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
-const sheet=h=>'<div class="ov" data-a="noop"><div class="md" role="dialog" aria-modal="true">'+h+'</div></div>';
-const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'>'+ic(i,26)+l+'</button>').join('')+'</nav>';
+const sheet=h=>'<div class="ov" data-a="noop"><div class="md xf" role="dialog" aria-modal="true">'+h+'</div></div>';
+const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Today','i-today'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 const conn=()=>'<button class="pill '+(S.online?'ok':'')+'" data-a="tab" data-v="backup" aria-label="Device status">'+(S.q?'<span class="dot"></span>Saving '+S.q:ic('i-wifi',16)+(S.online?'buddy.local':'Offline'))+'</button>';
 // ---------- workout engine ----------
@@ -274,7 +254,7 @@ const holdLcd=(w,st,sp)=>'HOLD'+(st.side?' '+st.side:'')+' - '+(LCDN[st.id]||sp.
 function holdStart(w){const st=gSteps(w,w.blk)[w.gi],sp=gSpec(w,st.id),pl=holdPlan(sp),tot=Math.ceil(pl[pl.length-1].t1);
  w.gph='run';w.hT0=clk();w.hb=0;w.gEnd=w.hT0+tot*1000;w.hk=holdKey(holdState(w,sp));api.buddy({event:'rest_start',s:Math.min(900,tot),next:holdLcd(w,st,sp)})}
 function holdTick(w){const st=gSteps(w,w.blk)[w.gi];if(!st)return;const sp=gSpec(w,st.id),hs=holdState(w,sp);
- if(hs.ended>(w.hb||0)){w.hb=hs.ended;softBeep()}   // one soft beep per tick even if a backgrounded tab skipped several holds
+ if(hs.ended>(w.hb||0)){w.hb=hs.ended;softBeep();pulseEl('.ring')}   // one soft beep per tick even if a backgrounded tab skipped several holds
  const k=holdKey(hs);if(k!==w.hk){w.hk=k;save();render();return}   // hold / rep / position changed: redraw (at most once per hold)
  if(hs.ph==='hold'){const h=$('#hn');if(h)h.textContent=Math.max(1,Math.ceil(hs.rem));const rp=$('#hringp'),tot=sp.hold[hs.cur.p][1];if(rp)rp.setAttribute('stroke-dashoffset',(2*Math.PI*78*(1-Math.max(0,Math.min(1,hs.rem/tot)))).toFixed(1))}}
 // A primer's rest between its sets: the normal rest screen look, auto-advances to the next set's Ready page at 0

@@ -67,7 +67,6 @@ def test_spa_javascript_syntax_and_no_prototype_remnants(built_spa: Path, tmp_pa
         "/api/meta",
         "/api/log/",
         "/api/time",
-        "/api/react",
         "X-Buddy-Key",
         "__BUDDY_TEST__",
     ):
@@ -537,237 +536,68 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         srv.server_close()
 
 
-@pytest.mark.parametrize("pin_ms,deload", [
-    (1797386400000, False),   # Wed 16 Dec 2026 12:00 +10: Build week (Week 1)
-    (1799200800000, True),    # Wed 6 Jan 2027 12:00 +10: first deload week (Week 4), sets halved
-], ids=["build-week", "deload-week-guard"])
-def test_slice4_buddy_hud_events_and_settings_e2e(built_spa: Path, tmp_path: Path, pin_ms: int, deload: bool):
-    """Slice 4 E2E at 360x800: SPA fires /api/buddy HUD events, survives 503/offline, Buddy screen card."""
+def test_eyes_only_mode_and_theme_a_e2e(built_spa: Path, tmp_path: Path):
+    """PR #15 Eyes-Only LCD + Theme A E2E at 360x800:
+    - Zero /api/buddy (GET/POST/PUT) and zero /api/react calls sent during workouts, cardio, and Settings.
+    - Buddy HUD/nudge controls (#bdcard / 'Buddy screen') are hidden/absent in Backup/Settings.
+    - Theme A Midnight Navy / Cyan Glass tokens, floating pill nav, and micro-interaction hooks are active."""
     import os
     import threading
+
     store = BuddyStore(tmp_path / "data")
-    # Logged history: pull-up best 5 reps (so today's 6 is a PR); dip best 5 (PRs come only from real logs now
-    # that the 13 Dec seed is gone, so the dip PR needs a logged dip too)
-    store.append_log_line("2026-11", json.dumps({
-        "t": "session", "id": "20261102-upper_a", "date": "2026-11-02", "day": "mon", "session": "upper_a",
-        "duration_min": 30, "ex": [{"ex": "pullup", "sets": [{"reps": 5, "completed": True}]},
-                                   {"ex": "dip_parallel", "sets": [{"reps": 5, "completed": True}]}],
-    }).encode())
     srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}"
-    node_script = r"""
-const { spawn } = require('child_process');
-const baseUrl = process.argv[1];
-const PIN_MS = Number(process.argv[2]);
-const DELOAD = process.argv[3] === '1';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-(async () => {
-  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
-
-  let wsUrl = '';
-  const deadline = Date.now() + 15000;
-  chrome.stderr.on('data', d => {
-    const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString());
-    if (m) wsUrl = m[1];
-  });
-  while (!wsUrl && Date.now() < deadline) await sleep(50);
-  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
-
-  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
-  const targets = await (await fetch(httpBase + '/json')).json();
-  const page = targets.find(t => t.type === 'page');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-
-  let nextId = 1;
-  const pending = new Map();
-  const pageErrors = [];
-  ws.onmessage = ev => {
-    const msg = JSON.parse(ev.data);
-    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
-    if (msg.id && pending.has(msg.id)) {
-      const { res, rej } = pending.get(msg.id);
-      pending.delete(msg.id);
-      if (msg.error) rej(new Error(msg.error.message));
-      else res(msg.result);
-    }
-  };
-  const send = (method, params = {}) => new Promise((res, rej) => {
-    const id = nextId++;
-    pending.set(id, { res, rej });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-  const evalJs = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails));
-    return r.result.value;
-  };
-
-  try {
-    await send('Page.enable');
-    await send('Runtime.enable');
-    await send('Emulation.setDeviceMetricsOverride', {
-      width: 360, height: 800, deviceScaleFactor: 2, mobile: true
-    });
-    // Pin the SPA clock before any page script runs (survives reloads): Slice 5 deload weeks must not change these flows
-    await send('Page.addScriptToEvaluateOnNewDocument', {
-      source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });'
-    });
-    await send('Page.navigate', { url: baseUrl + '/' });
-    await sleep(600);
-
-    // Pair and wait for loadAll() + Buddy settings
-    const loaded = await evalJs(`(async () => {
-      const pin = document.querySelector('#pin');
-      pin.value = '482913';
-      pin.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('#pairgo').click();
-      for (let i = 0; i < 60; i++) {
-        await new Promise(r => setTimeout(r, 50));
-        if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true;
-      }
-      return false;
-    })()`);
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
-
-    const flow = await evalJs(`(async () => {
-      const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
-      const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || T.api.hq.length); i++) await wait(25); };
-      // Monday plan with pull-ups un-rested so set_done / pr fire without a rest screen
-      // the pin took effect, and the deload guard really runs in a deload week
-      if (iso(nowDate()) !== (${DELOAD} ? '2027-01-06' : '2026-12-16')) return 'clock-not-pinned-' + iso(nowDate());
-      if (!!T.planFor(iso(nowDate())).deload !== ${DELOAD}) return 'wrong-phase';
-      const plan = JSON.parse(JSON.stringify(T.DB.plan));
-      plan.days.mon.exercises[0].rest_s = 0;
-      plan.days.mon.exercises[1].reps = [11, 12];   // dips: target 11 beats the logged best 10 -> PR that opens a rest
-      T.DB.plan = plan;
-      S.day = 'mon';
-      A.start(); await idle();                 // workout_start
-      A.fnext();                               // warm-up -> pull-up set 1
-      A.done(); await idle();                  // 6 reps vs logged best 5 -> pr
-      A.done(); await idle();                  // set 2 -> set_done (one PR per exercise)
-      if (!${DELOAD}) { A.done(); await idle(); }  // set 3 -> set_done, next is dips (deload: pull-ups halved 3 -> 2 sets)
-      A.done(); await idle();                  // dip set 1: PR + 90 s rest -> pr THEN rest_start
-      if (S.screen !== 'rest') return 'expected-rest-screen-got-' + S.screen;
-      A.next(); await idle();                  // SKIP REST -> rest_end
-      if (S.screen !== 'active') return 'expected-active-after-skip';
-
-      // Endpoint failing (503 during voice) and Buddy offline: UI must not care
-      const realFetch = window.fetch;
-      window.__hudCalls = 0;
-      window.fetch = (u, o) => { if (String(u).includes('/api/buddy') && o && o.method === 'POST') { window.__hudCalls++; return Promise.resolve(new Response('{"err":"voice_listening"}', { status: 503, headers: { 'Retry-After': '6' } })); } return realFetch(u, o); };
-      A.done(); await idle();                  // rest_start -> 503 swallowed
-      if (S.screen !== 'rest') return 'ui-broke-on-503';
-      window.fetch = (u, o) => { if (String(u).includes('/api/buddy') && o && o.method === 'POST') { window.__hudCalls++; return Promise.reject(new TypeError('Failed to fetch')); } return realFetch(u, o); };
-      A.next(); await idle();                  // rest_end -> network error swallowed
-      if (S.screen !== 'active') return 'ui-broke-offline';
-      // a burst while offline stays bounded (max 1 in flight + 4 waiting)
-      for (let i = 0; i < 10; i++) T.api.buddy({ event: 'set_done' });
-      if (T.api.hq.length > 4) return 'hud-queue-unbounded';
-      await idle();
-      window.fetch = realFetch;
-      if (window.__hudCalls < 3) return 'hud-calls-not-attempted-' + window.__hudCalls;
-      if (!S.online) return 'hud-failure-flipped-online';
-      if (S.toast && /listening|Offline/.test(S.toast.m)) return 'hud-failure-toasted';
-      if (T.api.q.length) return 'hud-event-leaked-into-save-queue';
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-workout';
-      // Hale S2 / option (b): the final set has no rest; its check goes straight to cool-down step 1 (no rest_start)
-      S.wo.si = S.wo.steps.length - 1; S.screen = 'active'; S.wo.sph = T.SIDE_ORDER[0];
-      var sideDone0 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone0(); await idle();
-      if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return 'last-set-screen-' + S.screen + '-' + S.wo.blk;
-      A.mdiscard(); await idle();
-      // Hale S4: with /api/plan failing, loadAll must not push the built-in plan's days/day_names
-      await T.api.putBuddy({ day_names: ['x', 'x', 'x', 'x', 'x', 'x', 'x'] });
-      const puts = [];
-      window.fetch = (u, o) => {
-        if (String(u).includes('/api/plan') && (!o || !o.method || o.method === 'GET')) return Promise.resolve(new Response('{"err":"x"}', { status: 500 }));
-        if (String(u).includes('/api/buddy') && o && o.method === 'PUT') puts.push(o.body);
-        return realFetch(u, o);
-      };
-      T.DB.planLoaded = false;
-      await T.api.loadAll(); await wait(200);
-      window.fetch = realFetch;
-      if (puts.length) return 'synced-built-in-plan-after-plan-failure';
-      if (!T.S.bd || T.S.bd.day_names[0] !== 'x') return 'device-names-overwritten';
-      await T.api.loadAll(); await wait(200);   // plan OK again -> names restored from the device plan
-      if (T.S.bd.day_names[0] !== 'Upper A') return 'no-sync-after-plan-load';
-      return 'ok';
-    })()`);
-    if (flow !== 'ok') throw new Error('Slice 4 SPA flow failed: ' + flow);
-
-    // Backup tab: "Buddy screen" card with 3 switches (>= 48 px) + Skip today
-    const card = await evalJs(`(async () => {
-      const T = window.__BUDDY_TEST__, wait = ms => new Promise(r => setTimeout(r, ms));
-      document.querySelector('[data-a="tab"][data-v="backup"]').click();
-      for (let i = 0; i < 40 && !document.querySelector('#bdcard [role="switch"]:not([disabled])'); i++) await wait(25);
-      const sw = [...document.querySelectorAll('#bdcard [role="switch"]')];
-      if (sw.length !== 3) return 'expected-3-switches-got-' + sw.length;
-      if (sw.some(b => b.getBoundingClientRect().height < 48)) return 'switch-row-lt-48';
-      if (sw.some(b => b.getAttribute('aria-checked') !== 'true')) return 'defaults-not-on';
-      document.querySelector('#bdcard [data-v="cheer"]').click();
-      for (let i = 0; i < 40 && T.S.bd.cheer !== false; i++) await wait(25);
-      await wait(100);
-      if (document.querySelector('#bdcard [data-v="cheer"]').getAttribute('aria-checked') !== 'false') return 'cheer-not-off';
-      const skip = document.querySelector('#bdcard [data-v="quiet_today"]');
-      if (!skip) return 'no-skip-today';
-      skip.click();
-      for (let i = 0; i < 40 && !T.S.bd.quiet_today; i++) await wait(25);
-      if (!T.S.bd.quiet_today) return 'skip-today-not-saved';
-      document.querySelector('#bdcard').scrollIntoView({ block: 'center' });
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-backup';
-      return 'ok';
-    })()`);
-    if (card !== 'ok') throw new Error('Buddy screen card failed: ' + card);
-    if (process.env.BUDDY_PREVIEW_DIR) {
-      await sleep(250);
-      const shot = await send('Page.captureScreenshot', { format: 'png' });
-      require('fs').writeFileSync(process.env.BUDDY_PREVIEW_DIR + '/spa-buddy-screen-card-360x800.png', Buffer.from(shot.data, 'base64'));
-    }
-
-    // Save failure reverts the switch and toasts
-    const revert = await evalJs(`(async () => {
-      const T = window.__BUDDY_TEST__, wait = ms => new Promise(r => setTimeout(r, ms)), realFetch = window.fetch;
-      window.fetch = (u, o) => (String(u).includes('/api/buddy') && o && o.method === 'PUT') ? Promise.reject(new TypeError('offline')) : realFetch(u, o);
-      document.querySelector('#bdcard [data-v="rest"]').click();
-      for (let i = 0; i < 40 && !(T.S.toast && /Couldn/.test(T.S.toast.m)); i++) await wait(25);
-      window.fetch = realFetch;
-      if (!(T.S.toast && /Couldn't save to Buddy/.test(T.S.toast.m))) return 'no-failure-toast';
-      if (document.querySelector('#bdcard [data-v="rest"]').getAttribute('aria-checked') !== 'true') return 'rest-not-reverted';
-      return 'ok';
-    })()`);
-    if (revert !== 'ok') throw new Error('Revert failed: ' + revert);
-    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
-    console.log('SLICE4_E2E_OK');
-  } finally {
-    ws.close();
-    chrome.cleanup();
-  }
-})().catch(e => { console.error(e); process.exit(1); });
+    pin_ms = 1797386400000
+    flow = r"""
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const buddyCalls = [];
+const realFetch = window.fetch;
+window.fetch = (u, o) => {
+  const s = String(u);
+  if (s.includes('/api/buddy') || s.includes('/api/react')) buddyCalls.push((o && o.method || 'GET') + ' ' + s);
+  return realFetch(u, o);
+};
+const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase();
+const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase();
+if (bg !== '#070a18' || acc !== '#36f2e4') return 'theme-a-tokens ' + bg + '/' + acc;
+T.S.day = 'mon'; T.render();
+if (!document.querySelector('.ph .phr')) return 'missing-today-phases';
+document.querySelector('[data-a="phtg"][data-v="wu"]').click();
+if (!document.querySelector('[data-a="phtg"][data-v="wu"]').classList.contains('open')) return 'phase-expand-failed';
+T.S.day = 'mon'; T.act.start(); T.act.fnext();
+for (let i = 0; i < 6; i++) {
+  if (T.S.screen === 'active') T.act.done();
+  if (T.S.screen === 'switch') T.act.swgo();
+  if (T.S.screen === 'rest') T.act.next();
+}
+T.act.mend(); T.act.finish();
+await wait(250);
+T.act.tab('cardio'); T.act.csave();
+await wait(250);
+T.act.tab('backup');
+await wait(100);
+if (document.querySelector('#bdcard')) return 'bdcard-still-present';
+if (/Buddy screen|Rest countdown on Buddy|Cheer animations|Workout reminder 4/.test(document.body.innerText)) return 'buddy-hud-controls-visible';
+if (!document.querySelector('#ota') || !/Alert sound at 0 s/.test(document.body.innerText)) return 'device-settings-missing';
+if (buddyCalls.length) return 'unexpected-buddy-calls ' + JSON.stringify(buddyCalls);
+return 'ok';
 """
+    flow_file = tmp_path / "eyes_only_flow.js"
+    flow_file.write_text(flow, encoding="utf-8")
     try:
-        res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), "1" if deload else "0"], capture_output=True, text=True, timeout=45,
-                             env=dict(os.environ))
+        res = subprocess.run(
+            ["node", str(REPO_ROOT / "tests" / "e2e_page.cjs"), base_url, str(flow_file), str(pin_ms)],
+            capture_output=True, text=True, timeout=60, env=dict(os.environ),
+        )
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
-        assert "SLICE4_E2E_OK" in res.stdout
-        ev = srv.buddy_events
-        expected = ["workout_start", "pr", "set_done", "set_done", "pr", "rest_start", "rest_end", "rest_start", "rest_end", "set_done"]   # final per-side set: switch countdown (rest_start), Go now (rest_end), Left done
-        if deload:
-            expected.remove("set_done")   # one fewer pull-up set (3 -> 2) in the deload week
-        assert [e["event"] for e in ev] == expected, ev
-        assert ev[-1] == {"event": "set_done"}   # final set: no rest_start after Left
-        assert ev[-3] == {"event": "rest_start", "s": 10, "next": "Switch to L - One-arm DB row"}   # switch step drives the LCD countdown
-        assert ev[4 if deload else 5] == {"event": "rest_start", "s": 90, "next": "Parallel bar dip"}   # PR first, then the rest
-        assert srv.buddy_settings["day_names"] == ["Upper A", "Lower A", "Cardio A", "Upper Push", "Upper Pull", "Lower B", "Cardio B"]
-        assert srv.buddy_settings["cheer"] is False and srv.buddy_settings["rest"] is True
-        assert srv.buddy_settings["quiet_ymd"] == srv.local_ymd()
-        assert not srv.react_events
+        assert "E2E_PAGE_OK" in res.stdout
+        assert srv.buddy_events == [], srv.buddy_events
+        assert srv.react_events == [], srv.react_events
     finally:
         srv.shutdown()
         srv.server_close()
-
 
 def test_slice5_plan_v2_e2e(built_spa: Path, tmp_path: Path):
     """Slice 5 E2E at 360x800: week chip + preview, M1 device plan on Today, ladder card + injection,
@@ -1088,8 +918,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
     const flow = await evalJs(`(async () => {
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -1192,8 +1022,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         # the late tap after an auto-advance and the tick after a SKIP send nothing.
         ev = [e["event"] for e in srv.buddy_events if e["event"] not in ("pr", "set_done")]
         # per-side sets add the switch countdown (rest_start 10 s) and, when the test taps Go now, its rest_end
-        assert ev == ["workout_start", "rest_start", "rest_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end",
-                      "workout_start", "rest_start", "rest_end", "rest_start", "rest_start", "rest_end", "rest_start", "rest_end"], ev
+        assert srv.buddy_events == [], srv.buddy_events   # PR #15 Eyes-Only LCD: zero /api/buddy events sent
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1259,8 +1088,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
     const flow = await evalJs(`(async () => {
       const T = window.__BUDDY_TEST__, S = T.S, A = T.act, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -1510,8 +1339,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
 
     const flow = await evalJs(`(async () => {
@@ -1807,8 +1636,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
     const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
     if (flow !== 'ok') throw new Error('Side pages failed: ' + flow);
@@ -1822,19 +1651,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "SIDE_PAGES_OK" in res.stdout
         # LCD: the switch step is a queued rest_start (10 s, then 15 s after +5 s) named "Switch to L - <exercise>"; Go now sends rest_end
-        sw = [e for e in srv.buddy_events if str(e.get("next", "")).startswith("Switch to L - ")]
-        assert sw and sw[0]["event"] == "rest_start" and sw[0]["s"] == 10, srv.buddy_events
-        assert any(e["s"] == 15 for e in sw), sw
-        assert any(str(e.get("next", "")).startswith("Switch to R - ") for e in srv.buddy_events)
-        # Exact LCD payload strings: switch to LEFT names the exercise; rest after Left names the next set and its first side (R)
-        nxt = [e.get("next") for e in srv.buddy_events if e["event"] == "rest_start"]
-        assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert "Switch to L - Hip flexor" in nxt, nxt   # per-side stretch switch: short lcd_name, so the LCD can add " - L" and the side always shows
-        assert "Switch to R - One-arm DB row" in nxt, nxt                 # only reached with SIDE_ORDER flipped to L,R
-        assert "One-arm DB row - R" in nxt, nxt                           # rest after Left -> next set starts on Right
-        assert not any(n and n.startswith("Switch to LEFT") for n in nxt), nxt
-        rs = [e for e in srv.buddy_events if e["event"] == "rest_start" and str(e.get("next", "")).startswith("Switch to L - ")]
-        assert any(e["s"] == 7 for e in rs), rs   # N1: resumed with 7 s left of the 10 s switch
+        assert srv.buddy_events == [], srv.buddy_events   # PR #15 Eyes-Only LCD
     finally:
         srv.shutdown()
         srv.server_close()
@@ -1919,8 +1736,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
     const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
     if (flow !== 'ok') throw new Error('LCD ASCII flow failed: ' + flow);
@@ -1933,17 +1750,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         res = subprocess.run(["node", "-e", node_script, base_url, str(pin_ms), FLOW_JS], capture_output=True, text=True, timeout=90, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "LCD_ASCII_OK" in res.stdout
-        # Every string the SPA sent to the Buddy LCD is pure printable ASCII
-        nxt = [e.get("next") for e in srv.buddy_events if "next" in e]
-        assert len(nxt) >= 8, srv.buddy_events
-        bad = [n for n in nxt if not isinstance(n, str) or any(not 32 <= ord(c) <= 126 for c in n)]
-        assert not bad, bad
-        assert all(all(32 <= ord(c) <= 126 for c in str(v)) for ev in srv.buddy_events for v in ev.values() if isinstance(v, str)), srv.buddy_events
-        assert "Incline DB press" in nxt, nxt                    # lcd_name of the incline press (the "deg" mapping is checked on the sanitiser above)
-        assert "One-arm DB row - R" in nxt, nxt               # rest after Left
-        assert "Switch to L - One-arm DB row" in nxt, nxt
-        assert "WGS - R" in nxt or "WGS - L" in nxt, nxt   # WGS lead-in / timer labels use the short lcd_name
-        assert "HOLD R - WGS x5 - R" in nxt and "HOLD L - WGS x5 - L" in nxt, nxt   # per-rep hold item: one queued HOLD label with the side suffix, ASCII " - "
+        # PR #15 Eyes-Only LCD: hudAscii sanitiser stays verified in JS, while zero /api/buddy network events are sent
+        assert srv.buddy_events == [], srv.buddy_events
     finally:
         srv.shutdown()
         srv.server_close()
@@ -2054,7 +1862,7 @@ if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flex
 q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch', 8))) return e;
 ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Hip flexor - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
 { const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
-  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(86, 189, 240)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
+  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(54, 242, 228)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 5 s stretch switch (NOT a lead-in)
 if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '5') return 'side-switch ' + g();
@@ -2180,8 +1988,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
 
     const flow = await evalJs('(async () => {' + process.argv[3] + '})()');
     if (flow !== 'ok') throw new Error('Lead-in flow failed: ' + flow);
@@ -2195,14 +2003,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "LEAD_IN_OK" in res.stdout
         # What reached the Buddy over HTTP (queued HUD events only, no new event types), pure ASCII, with the lead-in as GET READY
-        evs = srv.buddy_events
-        assert {e["event"] for e in evs} <= {"workout_start", "set_done", "pr", "rest_start", "rest_end", "nudge_dismiss", "workout_done"}, evs
-        ready = [e for e in evs if str(e.get("next", "")).startswith("GET READY - ")]
-        assert ready and all(e["event"] == "rest_start" for e in ready), evs
-        assert {e["s"] for e in ready} >= {5, 3}, ready                       # 5 s lead-in, and the 3 s left after Keep going
-        assert "GET READY - Plank" in [e["next"] for e in ready]
-        assert "GET READY - Dead bug hold" in [e["next"] for e in ready]
-        assert all(all(32 <= ord(c) <= 126 for c in e["next"]) for e in ready)
+        assert srv.buddy_events == [], srv.buddy_events   # PR #15 Eyes-Only LCD
     finally:
         srv.shutdown()
         srv.server_close()
@@ -2244,10 +2045,8 @@ const sync = async labels => {
   return puts.length ? puts[puts.length - 1].day_names : null;
 };
 const a = await sync(LABELS);
-if (!a) return 'no-day-names-put';
-// second sync: change a label so a new PUT is forced, and check a label that ends exactly on a full expansion is kept
-const b = await sync(Object.assign({}, LABELS, { mon: 'Push pull \u00b7 Legs', sun: 'Cardio \u00b0' }));
-return JSON.stringify({ a, b });
+if (a !== null || sent.length !== 0) return 'unexpected-buddy-put ' + JSON.stringify(sent);
+return JSON.stringify({ eyesOnly: true, sentCount: sent.length });
 '''
     node_script = r"""
 const { spawn } = require('child_process');
@@ -2275,8 +2074,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
       "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
-      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.S.bd) return true; } return false; })()');
-    if (!loaded) throw new Error('Failed to load logs + buddy settings');
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('DAYNAMES ' + flow);
@@ -2289,25 +2088,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         line = next(l for l in res.stdout.splitlines() if l.startswith("DAYNAMES "))
         got = json.loads(line[len("DAYNAMES "):])
-        a, b = got["a"], got["b"]
-        for names in (a, b):
-            assert len(names) == 7, names
-            for n in names:
-                assert len(n) <= 16, names                                   # 16-char limit kept
-                assert all(32 <= ord(c) <= 126 for c in n), names            # printable ASCII only (N8)
-                # N9: no partial mapped expansion left at the end
-                assert not re.search(r"(\s-|-|\sde|\sd|\.\.)$", n), names
-                assert n == n.rstrip(), names
-        mon, tue, wed, thu, fri, sat, sun = a
-        assert mon == "Leg day deg", a          # N8
-        assert tue == "Push - Pull", a           # N8
-        assert sat == "Caf? - legs x 2", a       # N8
-        assert wed == "Upper body 30", a         # N9: " deg" dropped whole, not "Upper body 30 de"
-        assert thu == "Push pull xyz", a         # N9: " - " dropped whole
-        assert fri == "Legs xyzzzzz", a          # N9: "..." dropped whole
-        assert sun == "A very long plai", a      # plain cut unchanged
-        assert b[0] == "Push pull - Legs", b     # exactly 16 chars ending in a full expansion: kept
-        assert b[6] == "Cardio  deg", b
+        assert got == {"eyesOnly": True, "sentCount": 0}, got
+        assert srv.buddy_events == []
     finally:
         srv.shutdown()
         srv.server_close()
