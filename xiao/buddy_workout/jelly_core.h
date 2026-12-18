@@ -13,7 +13,7 @@
 #define TAU_F 6.28318530717958647692f
 
 static uint16_t *fb = nullptr;       // SCR_W*SCR_H RGB565 frame buffer (native endianness)
-static uint16_t C_EYE = 0, C_BG = 0; // set in setup() via tft.color565
+static uint16_t C_EYE = 0, C_BG = 0, C_EYE_HI = 0, C_EYE_GLOW = 0, C_EYE_DIM = 0; // Theme A RGB565, set in setup()
 static float gWobbleScale = 1.0f, gWobbleSpeed = 1.0f;
 
 struct Pt { float x, y; };
@@ -189,10 +189,36 @@ static void drawBlob(float cx, float cy, const Params &p, int side, double t, fl
       pts[i].y = cy + dx * s + dy * c;
     }
   }
+  // Option 1: Luminous Jelly — 2-step halo (x1.12 outer glow, x1.05 inner dim) drawn before cheek/lid cuts
+  Pt halo[OUTLINE_N];
+  for (int i = 0; i < OUTLINE_N; i++) {
+    halo[i].x = cx + (pts[i].x - cx) * 1.12f;
+    halo[i].y = cy + (pts[i].y - cy) * 1.12f;
+  }
+  fillPoly(halo, OUTLINE_N, C_EYE_GLOW);
+  for (int i = 0; i < OUTLINE_N; i++) {
+    halo[i].x = cx + (pts[i].x - cx) * 1.05f;
+    halo[i].y = cy + (pts[i].y - cy) * 1.05f;
+  }
+  fillPoly(halo, OUTLINE_N, C_EYE_DIM);
   fillPoly(pts, OUTLINE_N, C_EYE);
+  // Top-left specular glint (~19x11 px, tilted -35 deg) drawn before lid/cheek cuts so blinks & smiles clip cleanly
+  if (blink > 0.35f && h > 18.0f) {
+    float gs = h < 50.0f ? (h / 50.0f) : 1.0f;
+    const float gcx = cx - w * 0.42f, gcy = cy - h * 0.52f;
+    const float rx = 9.5f * gs, ry = 5.5f * gs;
+    const float ca = 0.81915204f, sa = -0.57357644f;   // cos(-35 deg), sin(-35 deg)
+    Pt gl[ELLIPSE_N];
+    for (int i = 0; i < ELLIPSE_N; i++) {
+      float lx = rx * ECOS[i], ly = ry * ESIN[i];
+      gl[i].x = gcx + lx * ca - ly * sa;
+      gl[i].y = gcy + lx * sa + ly * ca;
+    }
+    fillPoly(gl, ELLIPSE_N, C_EYE_HI);
+  }
   const float nose = side == 0 ? 1.0f : -1.0f;         // +x points toward the nose for the left blob
-  if (p.cheek > 0 && blink > 0.3f) {                   // happy: upward smile cut under the blob
-    fillEllipse(cx, cy + h * (1.0f + 0.95f - p.cheek * 1.2f), w * 1.15f, h * 0.72f, C_BG);
+  if (p.cheek > 0 && blink > 0.3f) {                   // happy: widened smile cut (~x1.12) clears halo below smile
+    fillEllipse(cx, cy + h * (1.0f + 1.11f - p.cheek * 1.2f), w * 1.29f, h * 0.88f, C_BG);
   }
   if (p.toplid > 0.001f && blink > 0.3f) {             // angry: slanted lid, low toward the nose
     float k = p.toplid, top = cy - h, big = 220.0f;
@@ -234,6 +260,12 @@ static void renderBlobs(const Params &p, double t, float gx, float gy, float sx,
     if (fabsf(a) > 1e-6f && side == 1) cy += 12.0f * a;
     if (blink < 1.0f) cy += q.h * (1.0f - blink) * 0.55f;   // settle toward the floor like jelly
     drawBlob(cx, cy, q, side, t, blink);
+    if (!boxIsEmpty(gBox)) {                           // grow dirty box by 8 px for halo margin
+      gBox.x0 = gBox.x0 > 8 ? gBox.x0 - 8 : 0;
+      gBox.y0 = gBox.y0 > 8 ? gBox.y0 - 8 : 0;
+      gBox.x1 = gBox.x1 + 8 < SCR_W ? gBox.x1 + 8 : SCR_W - 1;
+      gBox.y1 = gBox.y1 + 8 < SCR_H ? gBox.y1 + 8 : SCR_H - 1;
+    }
     boxes[side] = gBox;
   }
 }

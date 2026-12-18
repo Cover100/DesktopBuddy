@@ -31,10 +31,24 @@
 // ============================ TUNABLES ============================
 const bool     CHIRP_ENABLED       = true;    // speaker chirp on /api/react (workout done / PR / chirp)
 const float    CHIRP_VOLUME        = 0.08f;
+const bool     EYES_ONLY_LCD       = true;    // PR #15: keep LCD in eyes-only mode (no workout HUD/rest/hold/cheer/nudge)
 
-#define EYE_R 50
-#define EYE_G 230
-#define EYE_B 255
+// Theme A (Midnight Navy / Cyan Glass) RGB565 palette — Option 1: Luminous Jelly
+#define BG_R        8
+#define BG_G        12
+#define BG_B        32
+#define EYE_R       54
+#define EYE_G       242
+#define EYE_B       228
+#define EYE_HI_R    168
+#define EYE_HI_G    255
+#define EYE_HI_B    248
+#define EYE_GLOW_R  18
+#define EYE_GLOW_G  72
+#define EYE_GLOW_B  88
+#define EYE_DIM_R   20
+#define EYE_DIM_G   94
+#define EYE_DIM_B   106
 const float WOBBLE_SCALE           = 1.0f;
 const float WOBBLE_SPEED           = 1.0f;
 const float GLANCE_AMP             = 13.0f;
@@ -507,14 +521,14 @@ static void hudDrainEvents(uint32_t now) {
   if (!g_hud_queue) return;
   HudSettings cfg = hudCfgSnapshot();
   HudEvent ev;
-  while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) hudApplyEvent(ev, cfg, now);
+  while (xQueueReceive(g_hud_queue, &ev, 0) == pdTRUE) { if (!EYES_ONLY_LCD) hudApplyEvent(ev, cfg, now); }
   // N-R2: a rest event that found the queue full waits in the latest-rest slot; it is newer than anything queued.
   // Known limit (Hale N3): if the slot filled while the queue was full and a newer rest event was queued after space freed,
   // the older slot event is applied last. Needs 8+ backlogged events, so it is left as is.
   portENTER_CRITICAL(&g_hud_mux);
   int got = hudRestSlotTake(&g_hud_rest_slot, &g_hud_rest_has, &ev);
   portEXIT_CRITICAL(&g_hud_mux);
-  if (got) hudApplyEvent(ev, cfg, now);
+  if (got && !EYES_ONLY_LCD) hudApplyEvent(ev, cfg, now);
 }
 
 // Read today's month file once a day so a reboot does not forget an already-logged workout.
@@ -540,6 +554,7 @@ static bool hudScanTodayLog(int32_t ymd) {
 
 // Returns true when a full-screen HUD owns the LCD this frame (loop() then skips the eyes).
 static bool hudUpdate(uint32_t now) {
+  if (EYES_ONLY_LCD) return false;   // eyes-only LCD: skip workout HUD, rest/hold, cheer and nudge overlays
   if (restActive && !hudRestOverlayDeferred(restActive, restGo, cheerKind)) {
     if (!restGo && restSwitch < 4 && (int32_t)(now - restEnd) >= 0) { restGo = true; goUntil = now + HUD_GO_MS; hudGoDraw(); }   // a HOLD screen stays until the phone's rest_end or the next countdown
     if (restGo) {
@@ -598,10 +613,13 @@ void setup() {
   tft.init(240, 320);
   tft.setRotation(1);
   tft.setSPISpeed(40000000);
-  tft.fillScreen(ST77XX_BLACK);
+  C_BG       = tft.color565(BG_R, BG_G, BG_B);             // 0x0864
+  C_EYE      = tft.color565(EYE_R, EYE_G, EYE_B);          // 0x379C
+  C_EYE_HI   = tft.color565(EYE_HI_R, EYE_HI_G, EYE_HI_B); // 0xAFFF
+  C_EYE_GLOW = tft.color565(EYE_GLOW_R, EYE_GLOW_G, EYE_GLOW_B); // 0x124B
+  C_EYE_DIM  = tft.color565(EYE_DIM_R, EYE_DIM_G, EYE_DIM_B);    // 0x12ED
+  tft.fillScreen(C_BG);
   tft.cp437(true);
-  C_BG = tft.color565(0, 0, 0);
-  C_EYE = tft.color565(EYE_R, EYE_G, EYE_B);
 
   if (!psramFound()) Serial.println("WARNING: no PSRAM. Set PSRAM=opi.");
   printHeap("boot");
@@ -671,7 +689,7 @@ static bool otaLcdTick(uint32_t now) {
   if (mode == 0) {
     if (drawnMode) {   // hand the screen back to the eyes/HUD
       drawnMode = 0; drawnPct = -1; g_ota_fail_at = 0;
-      tft.fillScreen(ST77XX_BLACK);
+      tft.fillScreen(C_BG);
       prevBox[0] = prevBox[1] = boxEmpty();
       hudScreen = HUD_IDLE; nudgeUntil = 0; restDrawnN = 0;
     }
@@ -751,7 +769,7 @@ void loop() {
   } else if (btn == 1) {
     if (overlayUntil && !g_softap_active) {
       overlayUntil = 0;
-      tft.fillScreen(ST77XX_BLACK);
+      tft.fillScreen(C_BG);
       prevBox[0] = prevBox[1] = boxEmpty();
     } else {
       startMood((moodIdx + 1) % MOOD_COUNT, now);
@@ -767,7 +785,7 @@ void loop() {
   if (overlayUntil) {
     if (!g_softap_active && (int32_t)(now - overlayUntil) >= 0) {
       overlayUntil = 0;
-      tft.fillScreen(ST77XX_BLACK);
+      tft.fillScreen(C_BG);
       prevBox[0] = prevBox[1] = boxEmpty();
     } else {
       if (!overlayDrawn) drawInfoOverlay();
