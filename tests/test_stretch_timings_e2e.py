@@ -141,7 +141,7 @@ let e;
 if ((e = want(0, 'Elbow drop | Position 1 of 2 · 3 s', 1, 0))) return e;
 if (q('#hn').textContent !== '3') return 'ring-number-0 ' + q('#hn').textContent;
 if (q('#gcue')) return 'cue-footer-on-hold-page';   // designer review: the cue stays on the item page only
-if (ringCol() !== '#56BDF0') return 'ring-not-sky-on-right ' + ringCol();
+if (ringCol() !== '#36F2E4') return 'ring-not-sky-on-right ' + ringCol();
 if (q('#hpos').getClientRects()[0].height > 40) return 'position-name-wrapped';
 tick(1000); if (q('#hn').textContent !== '2' || soft() !== 0) return 'ring-number-1 ' + q('#hn').textContent;
 tick(2000); if ((e = want(3, 'Rotation | Position 2 of 2 · 3 s', 1, 1))) return e;
@@ -168,7 +168,7 @@ if (!S.wo.warmup.wu_wgs) return 'wgs-not-marked-done';
 return 'ok';
 '''
     stdout, ev = run_flow(built_spa, tmp_path, flow)
-    assert not [e for e in ev if e.get("next", "").startswith("WGS") and e["event"] != "rest_start"]
+    assert ev == [], ev   # PR #15 Eyes-Only LCD: zero /api/buddy events sent to Buddy
 
 
 def test_primer_holds_and_rest(built_spa: Path, tmp_path: Path):
@@ -284,7 +284,7 @@ if (!txt().includes('5 per' + nb + 'side') || /\d \/ side/.test(txt())) return '
 A.swgo(); await idle();
 if (q('#hpos').textContent !== 'Elbow drop' || q('#hsub').textContent !== 'Position 1 of 2 · 3 s') return 'hold-label ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
 if (q('#gcue') || txt().includes('Hold 3 s each position')) return 'cue-footer-on-hold-page';
-if (q('#hringp').getAttribute('stroke') !== '#56BDF0') return 'ring-right';
+if (q('#hringp').getAttribute('stroke') !== '#36F2E4') return 'ring-right';
 const b0 = soft(), v0 = buzz.length;
 tick(3000);
 if (soft() !== b0 + 1 || buzz.length !== v0 + 1 || buzz[buzz.length - 1] !== 40) return 'position-change-beep ' + (soft() - b0) + '/' + (buzz.length - v0);

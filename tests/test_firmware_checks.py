@@ -180,3 +180,35 @@ def test_voice_removed_from_buddy_workout_and_custom_partitions():
     ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
     assert "static void chirpLoop(void *)" in ino and 'xTaskCreatePinnedToCore(chirpLoop, "chirp"' in ino
     assert "if (chirpTask) xTaskNotifyGive(chirpTask);" in ino
+
+
+# ---------------- Theme A Luminous Jelly eyes & Eyes-Only LCD (PR #15) ----------------
+def test_luminous_jelly_eyes_and_eyes_only_lcd():
+    """PR #15: Option 1 Luminous Jelly Theme A RGB565 palette, 2-step halo, glint, widened cheek cut,
+    +8 px dirty-box margin, and Eyes-Only LCD mode in buddy_workout.ino."""
+    ino = (FW_DIR / "buddy_workout.ino").read_text(encoding="utf-8")
+    jelly = (FW_DIR / "jelly_core.h").read_text(encoding="utf-8")
+
+    for define in (
+        "#define BG_R        8", "#define BG_G        12", "#define BG_B        32",
+        "#define EYE_R       54", "#define EYE_G       242", "#define EYE_B       228",
+        "#define EYE_HI_R    168", "#define EYE_HI_G    255", "#define EYE_HI_B    248",
+        "#define EYE_GLOW_R  18", "#define EYE_GLOW_G  72", "#define EYE_GLOW_B  88",
+        "#define EYE_DIM_R   20", "#define EYE_DIM_G   94", "#define EYE_DIM_B   106",
+    ):
+        assert define in ino, f"Missing {define}"
+
+    assert "const bool     EYES_ONLY_LCD       = true;" in ino
+    drain = _func_body(ino, "static void hudDrainEvents(")
+    upd = _func_body(ino, "static bool hudUpdate(")
+    assert "if (!EYES_ONLY_LCD) hudApplyEvent(" in drain
+    assert "if (EYES_ONLY_LCD) return false;" in upd
+    assert "tft.fillScreen(C_BG);" in ino
+
+    draw = _func_body(jelly, "static void drawBlob(")
+    assert "1.12f" in draw and "C_EYE_GLOW" in draw
+    assert "1.05f" in draw and "C_EYE_DIM" in draw
+    assert "C_EYE_HI" in draw and "1.29f" in draw
+    assert draw.index("C_EYE_GLOW") < draw.index("C_EYE_DIM") < draw.index("C_EYE)") < draw.index("C_EYE_HI") < draw.index("p.cheek > 0")
+    render = _func_body(jelly, "static void renderBlobs(")
+    assert "gBox.x0 > 8 ? gBox.x0 - 8 : 0" in render and "gBox.x1 + 8 < SCR_W" in render
