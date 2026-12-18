@@ -232,6 +232,10 @@ function leaveBlock(){const w=S.wo;if(w.blk==='warmup')S.screen='active';else{w.
 // Option (b): the final set of the final exercise has no rest; its check goes straight to cool-down step 1
 // (or to the finish when the cool-down is empty). Isolated so the transition is easy to change.
 function afterFinalSet(){enterBlock('cooldown')}
+// Pending sets whose reps were not entered on the active screen (everything except per-side sets)
+const needsFinalEntry=w=>w.pend.some(i=>!sideMode(w,w.exs[w.steps[i].e]));
+// Confirm on the final-set rep-entry screen: reps are already written to w.log by the picker, same as leaving the rest screen
+function finalGo(){const w=S.wo;if(!w||S.screen!=='final')return;w.pend=[];w.rEdit=0;afterFinalSet();save();render()}
 const gRunNext=()=>{const w=S.wo,st=gStep(),sp=st&&gSpec(w,st.id);return sp&&sp.ty==='rephold'?holdLcd(w,st,sp):gNextName()};
 const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?lcdStep(w,nx):w.blk==='warmup'?'First set':'Finish'};
 // Start the item's real run: a timed countdown, or the guided per-rep holds (rephold)
@@ -312,7 +316,9 @@ function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
 // Common tail of a completed set (single-page or second side): record it, then rest / next step / cool-down
 function finishSet(r){const{w,st,pe}=cur();
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
- if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});afterFinalSet()}   // option (b): no rest after the final set
+ if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});
+  // Final set: no rest countdown, but reps are only entered on the rest screen's picker, so show the final-set rep-entry screen first when a pending set still needs rep entry (per-side sets already logged their reps on the active screen)
+  if(needsFinalEntry(w))S.screen='final';else afterFinalSet()}   // option (b): no rest after the final set
  else if(st.rest===0){w.si++;sideReset(w);api.buddy({event:pr?'pr':'set_done'})}else{w.restEnd=clk()+st.rest*1000;w.restTot=st.rest;S.screen='rest';if(st.rest>0&&w.si<w.steps.length-1){if(pr)api.buddy({event:'pr'});api.buddy({event:'rest_start',s:Math.min(900,st.rest),next:restNext()})}else api.buddy({event:pr?'pr':'set_done'})}save();render()}
 // Single guarded advance out of the switch countdown (auto at 0, or Go now): second side follows
 function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
