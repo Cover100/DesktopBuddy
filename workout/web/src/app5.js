@@ -85,9 +85,9 @@ function ssLetters(xs){const L={};let n=0;for(let i=0;i<xs.length-1;i++)if(xs[i]
 function ssClean(xs){const before=xs.filter(x=>x.ss).length;for(let i=0;i<xs.length;i++){const s=xs[i].ss;if(!s)continue;
   const ok=(xs[i-1]&&xs[i-1].ss===s&&!(xs[i-2]&&xs[i-2].ss===s))||(xs[i+1]&&xs[i+1].ss===s&&!(xs[i+2]&&xs[i+2].ss===s));if(!ok)delete xs[i].ss}
  return before&&!xs.filter(x=>x.ss).length||xs.filter(x=>x.ss).length<before}
-const xdesc=pe=>planStr(pe)+' · rest '+(+pe.rest_s||0)+' s';
+const xdesc=pe=>esc(planStr(pe))+' · <span class="nw">rest '+(+pe.rest_s||0)+' s</span>';
 function xrow(e,i){return '<div class="xr" data-i="'+i+'"><button class="grip" data-g="'+i+'" data-a="noop" aria-label="Reorder '+esc(exN(e.ex))+'. Drag, or use the arrow keys">'+ic('i-grip',20)+'</button>'+
- '<span class="tile" style="--s:38px">'+ic(CAT[e.ex]?CAT[e.ex][4]:'ex-dumbbell',26,'ic')+'</span><button class="xb2" data-a="mwex" data-v="'+i+'"><b class="nm">'+esc(exN(e.ex))+'</b><small>'+esc(xdesc(e))+'</small></button><span class="ch">'+ic('i-chev',18)+'</span></div>'}
+ '<span class="tile" style="--s:38px">'+ic(CAT[e.ex]?CAT[e.ex][4]:'ex-dumbbell',26,'ic')+'</span><button class="xb2" data-a="mwex" data-v="'+i+'"><b class="nm">'+esc(exN(e.ex))+'</b><small>'+xdesc(e)+'</small></button><span class="ch">'+ic('i-chev',18)+'</span></div>'}
 function vWEdit(){const e=S.we;if(!e)return vWorkouts();const dirty=weDirty(),L=ssLetters(e.exs),parts=e.name.trim().split(' ');
  const last=parts.length>1?parts.pop():'',first=parts.join(' ');
  let h='<div class="scr we mw"><div class="weh"><button class="bk" data-a="mwback" aria-label="Back to My workouts">'+ic('i-back',22)+'</button><div class="sp"><div class="cap">'+(e.isNew?'New workout':'Edit workout')+'</div><h1>'+(last?esc(first)+' <em>'+esc(last)+'</em>':'<em>'+esc(first)+'</em>')+'</h1></div>'+

@@ -6,7 +6,7 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
  const mdH=mwModal();
  const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
- APP.innerHTML=m()+(mdH!=null?mdH:modal())+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ APP.innerHTML=m()+(mdH!=null?mdH:modal())+(S.toast?'<div class="toast '+S.toast.c+(S.screen==='workouts'&&!S.modal?' mwb':'')+'" role="status">'+esc(S.toast.m)+'</div>':'');
  const af=APP.querySelector('[data-af]');if(af&&S.afFor!==S.modal)af.focus({preventScroll:true});S.afFor=af?S.modal:null;   // default focus (Cancel) only when the dialog opens
  if(fA&&document.activeElement===document.body){const f2=[...APP.querySelectorAll('[data-a]')].find(e=>e.dataset.a===fA&&e.dataset.k===fK);if(f2)f2.focus({preventScroll:true})}   // re-render replaced it: put focus back
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;

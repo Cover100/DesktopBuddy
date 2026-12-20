@@ -3319,3 +3319,124 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pr19_design_check_toast_bottom_and_add_exercise_clear(built_spa: Path, tmp_path: Path):
+    '''PR #19 design check (Wren) at 360x800: on the My workouts screen the toast (after Save and after delete) sits at the bottom,
+above the floating nav, on one line, and does not cover the Week plan strip; other screens keep the top toast. In the editor,
+"Add exercise" scrolls fully above the Discard / Save bar with a small gap (new workout, with the swap note, and a long list),
+and superset rows keep "rest 60 s" on one line.'''
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, D = T.DB;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const drain = async () => { for (let i = 0; i < 40; i++) await wait(25); };
+const click = async (sel) => { const b = q(sel); if (!b) throw new Error('missing ' + sel); b.click(); await wait(50); };
+const typeName = async (v) => { const i = q('#mwnm'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); };
+const R = s => q(s).getBoundingClientRect();
+const scrollEnd = () => { const e = q('.scr.we.mw'); e.scrollTop = e.scrollHeight; return e.scrollTop >= e.scrollHeight - e.clientHeight - 1; };
+T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
+
+// ---- create Arms & Core (copy of Upper Pull), assign Fri (swap note) and save ----
+A.tab('workouts'); await wait(40);
+await click('[data-a=mwnew]'); await typeName('Arms & Core'); await click('#mwngo');
+if (S.screen !== 'wedit') return 'new-editor';
+
+// ---- editor: "Add exercise" scrolls fully above the Discard / Save bar, with a small gap (04, 08, 08b) ----
+const checkAdd = async (tag) => {
+  if (!scrollEnd()) return tag + '-not-at-end';
+  await wait(80);
+  const a = R('[data-a=mwadd]'), b = R('.abar');
+  if (a.bottom > b.top - 8) return tag + '-add-covered-' + Math.round(a.bottom) + '-bar-' + Math.round(b.top);
+  if (a.top < 0) return tag + '-add-above-screen';
+  return null;
+};
+{ const e = await checkAdd('04'); if (e) return e; }
+await click('[data-a=mwday][data-v=fri]');
+{ const e = await checkAdd('08'); if (e) return e; }
+// a longer list scrolls too: add exercises until the editor overflows well past one screen
+for (let k = 0; k < 8; k++) { await click('[data-a=mwadd]'); const p = qa('.prow')[k % qa('.prow').length]; p.click(); await wait(60); }
+{ const e = await checkAdd('long'); if (e) return e; }
+// superset rows keep "rest 60 s" together on one line
+{ const nw = qa('.xr small .nw'); if (!nw.length) return 'no-nw';
+  for (const n of nw) if (n.getBoundingClientRect().height > 20) return 'nw-wrapped-' + n.textContent; }
+await click('[data-a=mwsave]'); await drain();
+if (S.screen !== 'workouts') return 'after-save-' + S.screen;
+
+// ---- toast after Save sits at the bottom, above the floating nav, on one line ----
+{ await wait(100); const t = q('.toast'); if (!t) return 'save-toast-missing';
+  const tr = t.getBoundingClientRect(), nr = R('.tabs');
+  if (!t.classList.contains('mwb')) return 'save-toast-class-' + t.className;
+  if (tr.bottom > nr.top || tr.top < nr.top - 80) return 'save-toast-pos-' + Math.round(tr.top) + '-' + Math.round(tr.bottom) + '-nav-' + Math.round(nr.top);
+  if (tr.height > 50) return 'save-toast-multiline-' + Math.round(tr.height); }
+await wait(3300);
+
+// ---- delete Upper Pull: toast at the bottom, Week plan strip fully visible ----
+await click('.more[data-v=upper_pull]'); await click('[data-a=mwdelask]'); await click('[data-a=mwdelgo]'); await wait(150);
+{ const t = q('.toast'); if (!t) return 'del-toast-missing';
+  if (!t.textContent.includes('Upper Pull deleted')) return 'del-toast-text-' + t.textContent;
+  const tr = t.getBoundingClientRect(), nr = R('.tabs'), wr = R('.wk2');
+  if (!t.classList.contains('mwb')) return 'del-toast-class-' + t.className;
+  if (tr.bottom > nr.top || tr.top < nr.top - 80) return 'del-toast-pos-' + Math.round(tr.top) + '-' + Math.round(tr.bottom);
+  if (tr.height > 50) return 'del-toast-multiline-' + Math.round(tr.height);
+  if (!(tr.top > wr.bottom)) return 'del-toast-over-strip';
+  const hit = document.elementFromPoint(wr.left + 40, wr.top + 12);
+  if (!hit || !q('.wk2').contains(hit)) return 'strip-title-covered'; }
+
+// ---- other screens keep the toast at the top ----
+A.tab('today'); await wait(40); S.toast = { m: 'Test toast', c: '' }; T.render(); await wait(100);
+{ const t = q('.toast'); if (!t) return 'home-toast-missing';
+  if (t.classList.contains('mwb')) return 'home-toast-bottom';
+  if (t.getBoundingClientRect().top > 200) return 'home-toast-not-top-' + Math.round(t.getBoundingClientRect().top); }
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    let loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #19 My workouts E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR19_DESIGN_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=180, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR19_DESIGN_E2E_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()

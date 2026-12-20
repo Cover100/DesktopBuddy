@@ -582,3 +582,10 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .ad small.lng{font-size:8.5px}
 /* superset rows: the description may wrap to a second line rather than lose the rest time */
 .ssg .xr small{white-space:normal}
+
+/* PR #19 design check: on the My workouts screen the toast sits at the bottom, above the floating nav (mockup 11) */
+.toast.mwb{top:auto;bottom:calc(92px + var(--sb));white-space:nowrap;max-width:calc(100% - 24px)}
+/* PR #19 design check: the sheet hint inherited display:flex from .hint, which split it into columns; lay it out as text */
+.bsheet .hint{display:block;text-align:left}
+/* keep "rest 60 s" together; the description wraps before it instead */
+.xr small .nw{white-space:nowrap}
