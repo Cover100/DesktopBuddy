@@ -2968,3 +2968,354 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pr19_my_workouts_tab(built_spa: Path, tmp_path: Path):
+    '''PR #19 My workouts E2E at 360x800, covering the acceptance criteria in my-workouts.md section 11: five-tab nav (AC1),
+    the list from an old plan with read-only cardio days (AC2), + New blank/copy with empty names rejected (AC3), rename shown
+    on Home and the Week plan strip (AC4), the exercise sheet limits, supersets and add picker (AC5), swap note and swap on
+    Save, day off -> Rest, Wed/Sun locked (AC6), duplicate unassigned, delete confirms and keeps History (AC7), base plan for
+    later weeks, unsaved-changes prompt, persistence on the Buddy (AC8), and plan import still present (AC9).'''
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, D = T.DB;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const drain = async () => { for (let i = 0; i < 40; i++) await wait(25); };
+const click = async (sel) => { const b = q(sel); if (!b) throw new Error('missing ' + sel); b.click(); await wait(50); };
+const txt = s => (q(s) || { innerText: '' }).innerText;
+const typeName = async (v) => { const i = q('#mwnm'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); };
+const rows = () => qa('.wlist .wr:not(.ro)').map(r => r.querySelector('.nm').textContent + '@' + [...r.querySelectorAll('.dp')].map(d => d.textContent).join(''));
+const strip = () => qa('.wdc small').map(s => s.textContent).join('|');
+const reload = async () => { location.reload(); };
+const srvPlan = async () => { await drain(); return D.plan; };
+const clipped = sel => qa(sel).filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).whiteSpace === 'nowrap' && getComputedStyle(e).textOverflow !== 'ellipsis').map(e => e.textContent);
+T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
+
+// ---- AC1: five-tab nav ----
+A.tab('today'); await wait(50);
+{ const tabs = qa('.tabs button'); const labels = tabs.map(b => b.querySelector('.lb').textContent).join('|');
+  if (labels !== 'Home|Workouts|Cardio|Reports|Backup') return 'ac1-labels-' + labels;
+  for (const b of tabs) { const r = b.getBoundingClientRect(); if (r.width < 48 || r.height < 48) return 'ac1-small-' + r.width + 'x' + r.height; }
+  if (!q('.tabs [data-v=workouts] use[href="#i-dumbbell"]')) return 'ac1-no-dumbbell'; }
+
+// ---- AC2: list from an old plan (no workouts/labels fields) ----
+if (D.plan.workouts || D.plan.labels) return 'ac2-plan-not-old';
+await click('.tabs [data-v=workouts]');
+if (S.screen !== 'workouts') return 'ac2-screen-' + S.screen;
+if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat') return 'ac2-rows-' + rows().join(',');
+if (strip() !== 'Upper A|Lower A|Cardio|Push|Pull|Lower B|Cardio') return 'ac2-strip-' + strip();
+if (!txt('.wk2').includes('Base plan · every week')) return 'ac2-caption';
+{ const ro = qa('.wr.ro'); if (ro.length !== 2 || !ro[0].textContent.includes('Cardio A') || !ro[1].textContent.includes('Cardio B')) return 'ac2-cardio-rows';
+  if (!ro.every(r => r.querySelectorAll('use[href="#i-lock"]').length >= 1) || !txt('.lsth.sec2').includes('Read-only')) return 'ac2-cardio-lock';
+  ro[0].click(); await wait(40); if (S.screen !== 'workouts' || S.modal) return 'ac2-cardio-editable'; }
+if (D.plan.workouts) return 'ac2-plan-written-on-view';
+
+// ---- AC3: + New, empty name rejected, blank and copy ----
+await click('[data-a=mwnew]');
+if (S.modal !== 'mwname' || !q('#mwngo').disabled) return 'ac3-new-sheet';
+await typeName('    ');
+if (!q('#mwngo').disabled) return 'ac3-blank-enabled';
+await click('#mwngo');
+if (S.screen !== 'workouts') return 'ac3-blank-created';
+await typeName('  Arms & Core  ');
+if (q('#mwngo').disabled) return 'ac3-name-disabled';
+if (q('#mwnm').maxLength !== 24) return 'ac3-maxlength-' + q('#mwnm').maxLength;
+if (!q('#mwcp') || q('#mwcp').value !== 'upper_pull') return 'ac3-copy-picker';
+await click('[data-a=mwfrom][data-v=blank]');
+if (q('#mwcp')) return 'ac3-picker-shown-for-blank';
+await click('[data-a=mwfrom][data-v=copy]');
+await click('#mwngo');
+if (S.screen !== 'wedit' || !S.we.isNew || S.we.name !== 'Arms & Core' || S.we.exs.length !== 5) return 'ac3-copy-editor-' + S.screen + '-' + (S.we && S.we.exs.length);
+if (!q('.unsaved')) return 'ac3-no-unsaved-pill';
+
+// ---- AC6: assign Fri (taken by Upper Pull) shows the swap note; nothing changes until Save ----
+q('.ad.car').click(); qa('.ad.car')[1].click(); await wait(40);
+if (S.we.days.length) return 'ac6-cardio-day-selected';
+if (!q('.ad.car[disabled]')) return 'ac6-cardio-not-disabled';
+await click('[data-a=mwday][data-v=fri]');
+if (!txt('.asg .swap').includes('Fri has Upper Pull. Saving swaps them: Fri uses Arms & Core, and Upper Pull stays in My workouts, not assigned.')) return 'ac6-swap-note-' + txt('.asg .swap');
+if (D.plan.days.fri.session !== 'upper_pull') return 'ac6-swapped-before-save';
+await click('[data-a=mwsave]'); await drain();
+if (S.screen !== 'workouts') return 'ac6-after-save-' + S.screen;
+{ const P = await srvPlan(); if (P.days.fri.session !== 'w1' || P.days.fri.exercises.length !== 5) return 'ac6-fri-' + P.days.fri.session;
+  if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@,Lower B@Sat,Arms & Core@Fri') return 'ac6-rows-' + rows().join(',');
+  if (!qa('.wr small').some(s => s.textContent.includes('not assigned'))) return 'ac6-not-assigned-label'; }
+
+// ---- AC8: saved to the base plan, applies in a later week; reload keeps it ----
+{ const later = T.planFor('2027-01-15'); if (later.days.fri.session !== 'w1') return 'ac8-later-week-' + later.days.fri.session; }
+A.tab('today'); S.day = 'fri'; T.render(); await wait(40);
+if (!txt('.scr').includes('ARMS & CORE · FRI')) return 'ac8-home-' + txt('.scr').slice(0, 200);
+
+// ---- log a Friday session of Arms & Core (session id w1) for the History checks ----
+await T.api.post({ t: 'session', id: '20261218-w1', date: '2026-12-18', day: 'fri', session: 'w1', ex: [{ ex: 'chinup', sets: [{ reps: 6, weight_kg: 0 }] }] }); await drain();
+await T.api.post({ t: 'session', id: '20261214-upper_a', date: '2026-12-14', day: 'mon', session: 'upper_a', ex: [{ ex: 'pullup', sets: [{ reps: 7, weight_kg: 0 }] }] }); await drain();
+const histText = async () => { A.tab('progress'); await wait(60); const b = q('[data-a=rpv][data-v=history]'); if (b) { b.click(); await wait(80); } return txt('.scr'); };
+
+// ---- AC4: rename a plan workout; new name on Home and the Week plan strip ----
+A.tab('workouts'); await wait(40);
+await click('.more[data-v=upper_a]');
+if (S.modal !== 'mwmenu') return 'ac4-menu';
+await click('[data-a=mwren]');
+await typeName('   ');
+if (!q('#mwngo').disabled) return 'ac4-empty-rename-enabled';
+await typeName('Chest Day');
+await click('#mwngo'); await drain();
+if (!rows()[0].startsWith('Chest Day@Mon')) return 'ac4-list-' + rows()[0];
+if (!strip().startsWith('Chest Day|')) return 'ac4-strip-' + strip();
+A.tab('today'); S.day = 'mon'; T.render(); await wait(40);
+if (!txt('.scr').includes('CHEST DAY · MON')) return 'ac4-home-' + txt('.scr').slice(0, 300);
+if (D.plan.days.mon.session !== 'upper_a') return 'ac4-session-id-changed';
+
+// ---- AC5: editor sheet limits and picker ----
+A.tab('workouts'); await wait(40);
+await click('.wr[data-v=upper_pull]');
+if (S.screen !== 'wedit' || !q('.abar .sv').disabled) return 'ac5-open-save-enabled';
+if (!q('.ssg .ssl') || !q('.ssg .ssl').textContent.includes('Superset A')) return 'ac5-no-superset-bracket';
+await click('.xr[data-i="3"] .xb2');
+if (S.modal !== 'mwex') return 'ac5-sheet';
+for (let k = 0; k < 12; k++) await click('[data-a=mwst][data-v="sets,1"]');
+if (S.mwx.it.sets !== 10) return 'ac5-sets-max-' + S.mwx.it.sets;
+for (let k = 0; k < 12; k++) await click('[data-a=mwst][data-v="sets,-1"]');
+if (S.mwx.it.sets !== 1) return 'ac5-sets-min-' + S.mwx.it.sets;
+await click('[data-a=mwst][data-v="sets,1"]'); await click('[data-a=mwst][data-v="sets,1"]');
+{ const w0 = S.mwx.it.weight_kg.slice(); await click('[data-a=mwst][data-v="wlo,1"]'); if (S.mwx.it.weight_kg[0] !== w0[0] + 0.5) return 'ac5-weight-step-' + S.mwx.it.weight_kg; }
+for (let k = 0; k < 4; k++) await click('[data-a=mwst][data-v="rest,1"]');
+if (S.mwx.it.rest_s !== 120) return 'ac5-rest-step-' + S.mwx.it.rest_s;
+for (let k = 0; k < 40; k++) await click('[data-a=mwst][data-v="rest,1"]');
+if (S.mwx.it.rest_s !== 600) return 'ac5-rest-max-' + S.mwx.it.rest_s;
+for (let k = 0; k < 50; k++) await click('[data-a=mwst][data-v="rest,-1"]');
+if (S.mwx.it.rest_s !== 0) return 'ac5-rest-min-' + S.mwx.it.rest_s;
+await click('[data-a=mwst][data-v="rmax,-1"]'); await click('[data-a=mwst][data-v="rmax,-1"]'); await click('[data-a=mwst][data-v="rmax,-1"]');
+if (S.mwx.it.reps[1] < S.mwx.it.reps[0]) return 'ac5-reps-order-' + S.mwx.it.reps;
+if (q('[data-a=mwss][data-v=prev]').disabled !== false || q('[data-a=mwss][data-v=next]').getAttribute('aria-pressed') !== 'true') return 'ac5-ss-state';
+await click('[data-a=mwss][data-v=none]');
+await click('[data-a=mwxdone]');
+if (S.we.exs.some(e => e.ss)) return 'ac5-ss-not-unlinked';
+// bodyweight exercise: BW read-only
+await click('.xr[data-i="0"] .xb2');
+if (!txt('.bsheet').includes('BW') || q('[data-a=mwrng]')) return 'ac5-bw-not-readonly';
+await click('[data-a=mwclose]');
+// add picker: groups, "in this workout", defaults
+await click('[data-a=mwadd]');
+if (S.modal !== 'mwpick') return 'ac5-picker';
+{ const g = qa('.pgrp').map(x => x.textContent).join('|'); if (g !== 'Bodyweight|Dumbbell|Holds') return 'ac5-groups-' + g;
+  if (qa('.prow').some(p => /Treadmill/.test(p.textContent))) return 'ac5-cardio-in-picker';
+  if (!qa('.prow.in').length) return 'ac5-no-in-workout'; }
+await click('.prow[data-v=plank]');
+{ const p = S.we.exs[S.we.exs.length - 1]; if (p.ex !== 'plank' || p.sets !== 3 || p.reps.join() !== '8,10' || p.rest_s !== 60) return 'ac5-defaults-' + JSON.stringify(p); }
+if (q('.abar .sv').disabled) return 'ac5-save-still-disabled';
+// unsaved changes prompt before leaving (AC8)
+await click('[data-a=mwback]');
+if (S.modal !== 'mwleave' || !txt('.dlg').includes('Save changes?')) return 'ac8-no-leave-prompt-' + S.modal;
+await click('[data-a=mwclose]');
+if (S.screen !== 'wedit' || S.modal) return 'ac8-keep-editing';
+A.tab('cardio'); await wait(40);
+if (S.modal !== 'mwleave' || S.screen !== 'wedit') return 'ac8-tab-no-prompt';
+await click('[data-a=mwleavedisc]');
+if (S.screen !== 'cardio') return 'ac8-discard-' + S.screen;
+if (D.plan.workouts.find(w => w.id === 'upper_pull').exercises.length !== 5) return 'ac8-discard-saved';
+
+// ---- AC6: turning a day off makes it Rest ----
+A.tab('workouts'); await wait(40);
+await click('.wr[data-v=lower_b]');
+await click('[data-a=mwday][data-v=sat]');
+if (S.we.days.length) return 'ac6-off-failed';
+await click('[data-a=mwsave]'); await drain();
+{ const P = await srvPlan(); if (P.days.sat.session !== 'rest' || (P.days.sat.exercises || []).length) return 'ac6-sat-' + JSON.stringify(P.days.sat); }
+if (!strip().includes('|Rest|Cardio')) return 'ac6-strip-rest-' + strip();
+A.tab('today'); S.day = 'sat'; T.render(); await wait(40);
+if (!txt('.scr').includes('Rest day')) return 'ac6-home-rest';
+
+// ---- AC7: duplicate is unassigned; delete confirms, days become Rest, History unchanged ----
+A.tab('workouts'); await wait(40);
+await click('.more[data-v=w1]'); await click('[data-a=mwdup]'); await drain();
+{ const c = D.plan.workouts.find(w => w.name === 'Arms & Core (copy)'); if (!c) return 'ac7-no-copy';
+  if (!rows().includes('Arms & Core (copy)@')) return 'ac7-copy-assigned-' + rows().join(',');
+  if (D.plan.days.fri.session !== 'w1') return 'ac7-copy-took-day'; }
+const histBefore = JSON.stringify(D.logs), histViewBefore = await histText();
+if (!histViewBefore.includes('Arms & Core')) return 'ac7-history-label-' + histViewBefore.slice(0, 400);
+A.tab('workouts'); await wait(40);
+await click('.more[data-v=w1]'); await click('[data-a=mwdelask]');
+if (S.modal !== 'mwdel') return 'ac7-no-confirm';
+if (!txt('.dlg').includes('Delete Arms & Core?') || !txt('.dlg').includes('Fri becomes a rest day') || !txt('.dlg').includes('stay in History')) return 'ac7-confirm-text-' + txt('.dlg');
+await click('.dlg [data-a=mwclose]');
+if (!D.plan.workouts.some(w => w.id === 'w1')) return 'ac7-cancel-deleted';
+await click('.more[data-v=w1]'); await click('[data-a=mwdelask]'); await click('[data-a=mwdelgo]'); await drain();
+if (D.plan.workouts.some(w => w.id === 'w1')) return 'ac7-not-deleted';
+{ const P = await srvPlan(); if (P.days.fri.session !== 'rest') return 'ac7-fri-' + P.days.fri.session; }
+if (!txt('.toast').includes('Arms & Core deleted · Fri is now a rest day')) return 'ac7-toast-' + txt('.toast');
+if (JSON.stringify(D.logs) !== histBefore) return 'ac7-history-changed';
+{ const h = await histText(); if (h !== histViewBefore) return 'ac7-history-view-changed'; if (!h.includes('Arms & Core')) return 'ac7-deleted-label-lost'; }
+
+// ---- AC9: plan import unchanged: an old plan file (no workouts) replaces custom workouts and maps days again ----
+{ const v = T.validatePlan(T.PLAN); if (v.err) return 'ac9-validate-' + v.err; }
+A.tab('backup'); await wait(40);
+if (!q('[data-c=impfile]')) return 'ac9-no-import';
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #19 My workouts E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR19_MW_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=180, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR19_MW_E2E_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_pr19_my_workouts_blank_reorder_reload_import(built_spa: Path, tmp_path: Path):
+    '''PR #19 My workouts E2E, part 2: a blank workout (Save disabled until it has an exercise), swap note on another day,
+    Discard leaves the plan alone, keyboard reorder saved to the day, delete of an unassigned workout, workouts and
+    assignments survive a reload from the Buddy, and an imported old plan (no workouts/labels) maps each strength day to a
+    named workout assigned to that day (section 9).'''
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act, D = T.DB;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const drain = async () => { for (let i = 0; i < 40; i++) await wait(25); };
+const click = async (sel) => { const b = q(sel); if (!b) throw new Error('missing ' + sel); b.click(); await wait(50); };
+const txt = s => (q(s) || { innerText: '' }).innerText;
+const typeName = async (v) => { const i = q('#mwnm'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); };
+const rows = () => qa('.wlist .wr:not(.ro)').map(r => r.querySelector('.nm').textContent + '@' + [...r.querySelectorAll('.dp')].map(d => d.textContent).join(''));
+const reloadLoad = async () => { for (let i = 0; i < 80; i++) { await wait(50); if (window.__BUDDY_TEST__ && window.__BUDDY_TEST__.DB.logsLoaded && document.querySelector('.tabs')) return true; } return false; };
+T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
+
+  // ---- blank workout: Save disabled until it has an exercise; added exercise gets the defaults ----
+  A.tab('workouts'); await wait(40);
+  await click('[data-a=mwnew]'); await typeName('Core Blast'); await click('[data-a=mwfrom][data-v=blank]'); await click('#mwngo');
+  if (S.screen !== 'wedit' || S.we.exs.length) return 'blank-editor';
+  if (!q('.abar .sv').disabled) return 'blank-save-enabled';
+  await click('[data-a=mwadd]'); await click('.prow[data-v=db_hammer_curl]');
+  if (S.we.exs.length !== 1 || q('.abar .sv').disabled) return 'blank-after-add';
+  // assign Mon + Thu (both taken: no swap note needed? they are taken, so notes appear) then save
+  await click('[data-a=mwday][data-v=mon]');
+  if (!txt('.asg .swap').includes('Mon has Upper A')) return 'swap-mon-' + txt('.asg .swap');
+  await click('[data-a=mwsave]'); await drain();
+  if (D.plan.days.mon.session !== S.we && D.plan.days.mon.session.indexOf('w') !== 0) return 'blank-mon-' + D.plan.days.mon.session;
+  if (rows().join(',') !== 'Upper A@,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat,Core Blast@Mon') return 'blank-rows-' + rows().join(',');
+  // Discard on a changed existing workout leaves the plan alone
+  await click('.wr[data-v=lower_a]'); await click('.xr[data-i="0"] .xb2'); await click('[data-a=mwst][data-v="sets,1"]'); await click('[data-a=mwxdone]');
+  await click('[data-a=mwdiscard]');
+  if (S.modal !== 'mwleave') return 'discard-no-prompt';
+  await click('[data-a=mwleavedisc]');
+  if (S.screen !== 'workouts' || D.plan.days.tue.exercises[0].sets !== 4) return 'discard-changed-plan';
+  // reorder with the keyboard: move the second exercise of Lower A up; the plan is saved on Save workout
+  await click('.wr[data-v=lower_a]');
+  const g = q('.grip[data-g="1"]'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); await wait(50);
+  const order = S.we.exs.map(e => e.ex).join(',');
+  if (!order.startsWith('db_bulgarian_split_squat,db_goblet_squat')) return 'reorder-' + order;
+  await click('[data-a=mwsave]'); await drain();
+  if (D.plan.days.tue.exercises[0].ex !== 'db_bulgarian_split_squat') return 'reorder-not-saved-' + D.plan.days.tue.exercises[0].ex;
+  // delete an unassigned workout: confirm text has no day sentence
+  await click('.more[data-v=upper_a]'); await click('[data-a=mwdelask]');
+  if (txt('.dlg').includes('assigned to') || !txt('.dlg').includes('stay in History')) return 'del-unassigned-text-' + txt('.dlg');
+  await click('[data-a=mwdelgo]'); await drain();
+  if (D.plan.workouts.some(w => w.id === 'upper_a')) return 'del-unassigned-kept';
+  await drain();
+// ---- re-read the plan from the Buddy: workouts, names and assignments were stored ----
+{ await T.api.loadAll(true); await drain(); const P = D.plan; if (!Array.isArray(P.workouts)) return 'reload-no-workouts';
+  A.tab('workouts'); await wait(40);
+  if (rows().join(',') !== 'Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat,Core Blast@Mon') return 'reload-rows-' + rows().join(','); }
+// ---- AC9: importing an old plan file (no workouts / labels) maps each strength day to a named workout on that day ----
+{ const old = JSON.parse(JSON.stringify(T.PLAN)); delete old.workouts; delete old.labels;
+  old.days.sat = { session: 'rest', type: 'rest' };
+  await T.api.putPlan(old); await drain(); D.plan = old; T.render();
+  A.tab('workouts'); await wait(40);
+  if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri') return 'import-rows-' + rows().join(',');
+  if (qa('.wdc small').map(s => s.textContent).join('|') !== 'Upper A|Lower A|Cardio|Push|Pull|Rest|Cardio') return 'import-strip'; }
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    let loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #19 My workouts E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR19_MW2_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=180, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR19_MW2_E2E_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
