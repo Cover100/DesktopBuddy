@@ -537,10 +537,11 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .frow .unit{font-size:12px;color:var(--mut);font-weight:700}
 .pmb{width:48px;height:48px;border-radius:50%;background:var(--glass2);border:1px solid var(--rim);display:inline-flex;align-items:center;justify-content:center;color:#fff}
 .rngtog{display:inline-flex;align-items:center;gap:8px;min-height:48px;font-size:13px;font-weight:700;color:#DCE3F5}
-.sw{width:46px;height:28px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));position:relative;box-shadow:0 0 12px var(--accsoft);display:inline-block}
-.sw::after{content:'';position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}
-.sw.off{background:rgba(255,255,255,.14);box-shadow:none}
-.sw.off::after{right:auto;left:3px}
+/* Weight range toggle (My workouts). Named .mwtog, not .sw: .sw is the Switch / Get READY screen body (.nx.sw) */
+.mwtog{width:46px;height:28px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));position:relative;box-shadow:0 0 12px var(--accsoft);display:inline-block}
+.mwtog::after{content:'';position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.mwtog.off{background:rgba(255,255,255,.14);box-shadow:none}
+.mwtog.off::after{right:auto;left:3px}
 .lbl2{display:flex;align-items:center;justify-content:space-between;margin:6px 4px 2px;min-height:48px}
 .lbl2 b{font-size:15px;font-weight:700;color:#E6ECFA}
 .lbl2 small{font-size:12px;color:var(--mut);font-weight:600}

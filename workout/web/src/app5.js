@@ -150,7 +150,7 @@ function exSheet(){const e=S.we,x=S.mwx;if(!e||!x)return'';const it=x.it,xs=e.ex
  else h+=stp('w','Weight',wUnit(it.ex),wv!=null?fk(wv):'—','kg');
  const second=cur==='prev';
  h+=stp('rest','Rest',second?'after the pair':'',+it.rest_s||0,'s')+'</div>';
- if(!bw)h+='<div class="lbl2"><b>Weight range</b><button class="rngtog" data-a="mwrng" role="switch" aria-checked="'+rng+'">'+(rng?'On':'Off')+' <span class="sw'+(rng?'':' off')+'"></span></button></div>';
+ if(!bw)h+='<div class="lbl2"><b>Weight range</b><button class="rngtog" data-a="mwrng" role="switch" aria-checked="'+rng+'">'+(rng?'On':'Off')+' <span class="mwtog'+(rng?'':' off')+'"></span></button></div>';
  h+='<div class="lbl2" style="margin-top:2px"><b>Superset</b><small>Back-to-back, rest after the pair</small></div><div class="sseg" role="group" aria-label="Superset">'+
   [['none','None',1],['prev','With previous',prevOk],['next','With next',nextOk]].map(([v,t,ok])=>'<button data-a="mwss" data-v="'+v+'" aria-pressed="'+(cur===v)+'"'+(ok?'':' disabled')+'>'+t+'</button>').join('')+'</div>';
  if(cur!=='none')h+='<p class="hint">Paired with <b style="color:#E6ECFA">'+esc(exN(xs[cur==='prev'?i-1:i+1].ex))+'</b>. A superset is two exercises in a row.</p>';
