@@ -118,7 +118,7 @@ const api={
   }
 };
 // Nudge session names for the Buddy LCD, Mon..Sun, <=16 chars each (Wren decision 1)
-const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudCut(hudAscii(String(d&&d.session?(SN[d.session]||d.session):'')),16)});
+const dayNames=()=>[1,2,3,4,5,6,0].map(i=>{const d=(DB.plan.days||{})[DOW[i]];return hudCut(hudAscii(String(d&&d.session?snm(d.session):'')),16)});
 const trainMask=()=>DOW.reduce((m,k,i)=>{const d=(DB.plan.days||{})[k];return d&&d.session&&d.session!=='rest'&&d.type!=='rest'?m|1<<i:m},0);
 function pump(){
   if(api.busy||!api.q.length||!api.key())return;
@@ -177,7 +177,7 @@ const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
 const sheet=h=>'<div class="ov" data-a="noop"><div class="md xf" role="dialog" aria-modal="true">'+h+'</div></div>';
-const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Home','i-home'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
+const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Home','i-home'],['workouts','Workouts','i-dumbbell'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
 const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 // ---------- workout engine ----------
 function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLAN.days[S.day],exs=clone(day.exercises),steps=[];

@@ -2,10 +2,11 @@
 // ---------- render ----------
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
- const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
+ const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,workouts:vWorkouts,wedit:vWEdit,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
  if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
+ const mdH=mwModal();
  const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
- APP.innerHTML=m()+modal()+(S.toast?'<div class="toast '+S.toast.c+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ APP.innerHTML=m()+(mdH!=null?mdH:modal())+(S.toast?'<div class="toast '+S.toast.c+(S.screen==='workouts'&&!S.modal?' mwb':'')+'" role="status">'+esc(S.toast.m)+'</div>':'');
  const af=APP.querySelector('[data-af]');if(af&&S.afFor!==S.modal)af.focus({preventScroll:true});S.afFor=af?S.modal:null;   // default focus (Cancel) only when the dialog opens
  if(fA&&document.activeElement===document.body){const f2=[...APP.querySelectorAll('[data-a]')].find(e=>e.dataset.a===fA&&e.dataset.k===fK);if(f2)f2.focus({preventScroll:true})}   // re-render replaced it: put focus back
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
@@ -18,7 +19,8 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
 function cardioId(base){const used=new Set(DB.logs.filter(l=>l&&l.t==='cardio').map(l=>l.id));
  if(!used.has(base))return base;let n=2;while(used.has(base+'-c'+n))n++;return base+'-c'+n}
 const act={noop(){},
-tab(v){if(v==='today'&&S.screen!=='today'){S.day=DOW[nowDate().getDay()];S.phOpen={wu:false,main:true,cd:false}}S.screen=v;S.modal=null;render()},
+tab(v){if(S.screen==='wedit'&&v!=='wedit'){S.modal=null;weLeave(()=>{S.screen=v;S.modal=null;render()});return}   // PR #19: leaving the workout editor with unsaved changes asks first
+ if(v==='today'&&S.screen!=='today'){S.day=DOW[nowDate().getDay()];S.phOpen={wu:false,main:true,cd:false}}S.screen=v;S.modal=null;render()},
  selday(v){if(S.day===v)return;S.day=v;S.phOpen={wu:false,main:true,cd:false};S._daySwap=1;render()},
  startcardio(){const c=((planFor(iso(nowDate())).days[S.day]||{}).cardio);if(c)S.cd={mode:CM[c.mode]?c.mode:'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''};S.screen='cardio';S.modal=null;render()},
  phtg(v){S.phOpen=S.phOpen||{wu:false,main:true,cd:false};S.phOpen[v]=!S.phOpen[v];render()},
@@ -77,7 +79,7 @@ mend(){sidePartial();hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({
 mdiscard(){hudRestEnd();if(gLcdBusy()||S.screen==='switch')api.buddy({event:'rest_end'});S.modal=null;S.wo=null;S.screen='today';save();render()},
 rate(v,el){const w=S.wo,k=el.dataset.k;w[k]=w[k]===+v?null:+v;render()},
 finalgo(){finalGo()},
-finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
+finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+snm(ln.session));api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
 cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0,nx=+Math.max(0,x+ +v).toFixed(1);if(nx===x){rbEl('#cf-'+f);return}S.cd[f]=nx;render()},
 csave(){pulseEl('[data-a="csave"]');const c=S.cd,nd=nowDate(),dk=DOW[nd.getDay()],day=planFor(iso(nd)).days[dk]||PLAN.days[dk],ln={t:'cardio',id:cardioId(iso(nd).replace(/-/g,'')+'-'+day.session),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
@@ -178,8 +180,10 @@ APP.addEventListener('keydown',e=>{const tr=e.target.closest('[data-swipe]');if(
 APP.addEventListener('click',e=>{if(lpFired||swSwallow){lpFired=false;swSwallow=false;e.stopImmediatePropagation();return}},true);
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;if(el.dataset.swipe)return act.sliderGo(el.dataset.a);   // a tap on the slider counts as activating it
  const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
-APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
-APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd'){S.cd[el.dataset.f]=el.value;if(el.dataset.f==='distance_km')el.classList.toggle('est',!el.value)}});
+APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0]);else if(c==='mwcopy'){S.mwn.copy=el.value;render()}});
+APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='mwname'){S.mwn.name=el.value;const n=wclean(el.value),ok=!!n;const b=$('#mwngo');if(b)b.disabled=!ok;const c=$('#mwnc');if(c)c.textContent=el.value.length+'/24';const d=$('#mwdup');if(d)d.textContent=ok&&nameTaken(n,S.mwn.skip)?'You already have a workout called this':''}
+ else if(el.dataset.i==='mwq'){S.mwp.q=el.value;const p=$('#mwpl');if(p)p.innerHTML=pickRows()}
+ else if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd'){S.cd[el.dataset.f]=el.value;if(el.dataset.f==='distance_km')el.classList.toggle('est',!el.value)}});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------
 function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdowns are paused (see mkeep)
  const w=S.wo,n=clk();const el=$('#el');if(el&&w)el.textContent=mmss(elapsed());
@@ -199,10 +203,5 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
 setInterval(tick,250);
 // ---------- init ----------
 window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer});
-(function init(){
- loadQ();
- try{const d=JSON.parse(localStorage.getItem('bd_draft')||'null');if(d&&d.wo)S.draft=d}catch(e){}
- if(!S.paired){S.screen='pair';render();return}
- render();api.loadAll();pump();
-})();
 //@TEST@
+

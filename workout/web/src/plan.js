@@ -57,7 +57,7 @@ function deloadDays(days,C){const dl=(C&&C.deload)||{},f=Number(dl.set_factor)||
   if(Array.isArray(d.exercises))d.exercises.forEach(e=>{e.sets=Math.max(mn,Math.ceil(e.sets*f));e.rir=dl.rir||'2-3'});
   if(d.cardio)d.cardio=Object.assign({},d.cardio,{mode:ce.mode||'easy_walk',speed_kmh:ce.speed_kmh||[5,6],incline_pct:ce.incline_pct||[6,10]})})}
 function dayDiff(b,r){const o=[];if(!b&&!r)return o;if(!b||!r)return[{ex:'',t:'Day changed'}];
- if(b.session!==r.session)o.push({ex:'',t:(SN[b.session]||b.session||'Rest')+' → '+(SN[r.session]||r.session||'Rest')});
+ if(b.session!==r.session)o.push({ex:'',t:(b.session?snm(b.session):'Rest')+' → '+(r.session?snm(r.session):'Rest')});
  if(b.cardio||r.cardio){const x=b.cardio||{},y=r.cardio||{};if(x.mode!==y.mode)o.push({ex:'',t:(CM[x.mode]||x.mode||'—')+' → '+(CM[y.mode]||y.mode||'—')});
   [['duration_min',' min'],['speed_kmh',' km/h'],['incline_pct',' %']].forEach(([k,u])=>{if(JSON.stringify(x[k])!==JSON.stringify(y[k]))o.push({ex:'',t:rng(x[k])+' → '+rng(y[k])+u})})}
  const A=(b.exercises||[]),B=(r.exercises||[]),used={},extra=[];

@@ -51,7 +51,9 @@ cd_calf:{ty:'timed',s:30,side:1,cue:'Heel down · lean into wall'}};
 const ALTX={cd_deadhang:{s:40,side:1,cue:'Lean in gently · no pain'}};
 const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
-const snm=s=>Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s);
+// My workouts (PR #19): a name given in My workouts (plan.labels, kept after a delete) wins, so a renamed workout shows
+// its new name on Home and old or deleted ones keep their History label.
+const snm=s=>{const L=typeof DB!=='undefined'&&DB.plan&&DB.plan.labels;if(L&&typeof L==='object'&&typeof L[s]==='string'&&L[s])return L[s];return Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s)};
 const E=(ex,sets,reps,rest_s,o)=>Object.assign({ex,sets,reps,rest_s},o||{});
 const PLAN={schema:2,version:'2026-12-14-w1',effective_from:'2026-12-14',rest_defaults:{'60':60,'90':90},days:{
 mon:{session:'upper_a',type:'upper',exercises:[E('pullup',3,[6,8],90,{load:'bw'}),E('dip_parallel',3,[8,10],90,{load:'bw'}),E('db_incline_press',3,[8,10],60,{weight_kg:15}),E('db_row_1arm',3,[10,10],60,{weight_kg:20,per_side:true})]},
