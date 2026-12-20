@@ -73,10 +73,10 @@ function chart(o){
     let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+ph)+'" y2="'+(T+ph)+'" stroke="rgba(255,255,255,.10)"/>';
     if(o.hl&&o.hl.length){
       const h0=o.hl[0];
-      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(cy+26)+'" y2="'+(cy+26)+'" stroke="#6B7280" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(cy+22)+'">'+esc(h0.t)+'</text>';
+      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(cy+26)+'" y2="'+(cy+26)+'" stroke="rgba(154,166,196,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(cy+22)+'">'+esc(h0.t)+'</text>';
     }
     g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="#36F2E4" stroke="#FFFFFF" stroke-width="2"/>';
-    g+='<text x="'+cx.toFixed(1)+'" y="'+(cy-12).toFixed(1)+'" text-anchor="middle" style="fill:#111827;font-weight:700;font-size:12px">'+esc(p.vf)+'</text>';
+    g+='<text x="'+cx.toFixed(1)+'" y="'+(cy-12).toFixed(1)+'" text-anchor="middle" style="fill:#FFFFFF;font-weight:700;font-size:12px">'+esc(p.vf)+'</text>';
     g+='<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.lb)+'</text>';
     return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg><div class="mut sm" style="text-align:center;margin-top:2px">1 entry · log another to see a trend</div>';
   }
@@ -99,7 +99,7 @@ function chart(o){
         const y=yi(p.v),bh=Math.max(3,T+ph-y);
         g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="#36F2E4"'+(p.cur?' opacity="0.55"':'')+(sel?' stroke="#FFFFFF" stroke-width="1.5"':'')+'/>';
       }else{
-        g+='<rect x="'+x.toFixed(1)+'" y="'+(T+ph-2).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="2" rx="1" fill="#E5E7EB"/>';
+        g+='<rect x="'+x.toFixed(1)+'" y="'+(T+ph-2).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="2" rx="1" fill="rgba(255,255,255,.28)"/>';
       }
       g+='<rect x="'+(cx-hitW/2).toFixed(1)+'" y="'+T+'" width="'+hitW.toFixed(1)+'" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
     });
@@ -138,12 +138,12 @@ function chart(o){
   });
   (o.hl||[]).forEach(h=>{
     const y=yi(h.y);
-    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#6B7280" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(y-4).toFixed(1)+'">'+esc(h.t)+'</text>';
+    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(154,166,196,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(y-4).toFixed(1)+'">'+esc(h.t)+'</text>';
   });
   g+='<polyline fill="none" stroke="#36F2E4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(p=>xi(p.x).toFixed(1)+','+yi(p.v).toFixed(1)).join(' ')+'"/>';
   pts.forEach((p,i)=>{
     const cx=xi(p.x),cy=yi(p.v),sel=i===si;
-    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#111827':'#36F2E4')+'" stroke-width="2"/>';
+    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#FFFFFF':'#36F2E4')+'" stroke-width="2"/>';
     g+='<rect x="'+(cx-14).toFixed(1)+'" y="'+T+'" width="28" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
   });
   if(o.pr){
@@ -485,6 +485,10 @@ function modal(){const m=S.modal,w=S.wo;if(!m)return'';
  if(m==='week'){const wk=planFor(dstr(monN(dnum(iso(nowDate())))+7*S.wkn)),ks=['mon','tue','wed','thu','fri','sat','sun'],same=ks.every(k=>!wk.diff[k].length);   // Wren §3.3 read-only preview
   return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
   (same?'<p class="mut">Same as base plan</p>':'')+'<div class="wkl">'+ks.map(k=>{const d=wk.days[k]||{},df=wk.diff[k];return '<div class="wkd"><b>'+DN[DOW.indexOf(k)]+'</b><div class="sp"><div>'+esc(SN[d.session]||d.session||'Rest')+'</div>'+(df.length?df.map(x=>'<div class="sm">'+esc(x.t)+' <span class="tag">Changed</span></div>').join(''):'<div class="sm mut">Same as base</div>')+'</div></div>'}).join('')+'</div><p class="mut sm" style="margin-top:12px">Plan changes come from an imported plan file (Backup).</p>')}
+ // Browsed-day start (PR #18): names the selected day's session and says it is logged under today's date. Cancel focused.
+ if(m==='askday'){const day=planFor(iso(nowDate())).days[S.day]||PLAN.days[S.day]||{},card=S.ask==='startcardio',dn=DNF[DOW.indexOf(S.day)];
+  return sheet('<h2>Are you sure?</h2><p>'+(card?'Log ':'Start ')+esc(dn)+'\u2019s <b>'+esc(snm(day.session))+'</b>? It will be logged under today\u2019s date ('+esc(fd(iso(nowDate())))+').</p>'+
+   '<button class="btn" data-a="askgo">'+(card?'Log cardio':'Start workout')+'</button><button class="btn sec" data-a="mkeep" data-af="1">Cancel</button>')}
  if(m==='quit')return sheet('<h2>Leave workout?</h2><p>Your sets so far are kept on this phone until you save or discard.</p>'+'<button class="btn" data-a="mkeep">Keep going</button>'+(S.screen!=='result'?'<button class="btn sec" data-a="mend">End now &amp; see result</button>':'<button class="btn sec" data-a="mkeep">Back to result</button>')+'<button class="btn red" data-a="mdiscard">Discard workout</button>');
  if(m==='hmenu'||m==='hdel'){const it=histItem(S.hk);if(!it)return'';   // history long-press menu, then the confirm (Cancel focused)
   const nm=esc(it.t==='session'?snm(it.session)||'Workout':CM[it.mode]||it.mode||'Cardio')+' · '+esc(fd(it.date));

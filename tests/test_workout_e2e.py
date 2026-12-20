@@ -213,6 +213,8 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
     const modalOk = await evalJs(`(() => {
       window.__BUDDY_TEST__.S.day = "mon"; window.__BUDDY_TEST__.render();
       document.querySelector('[data-a="start"]').click();
+      // PR #18: Monday is a browsed day on Wed 16 Dec, so the slider asks first; confirm to start
+      const askGo = document.querySelector('[data-a="askgo"]'); if (askGo) askGo.click();
       document.querySelector('[data-a="quit"]').click();
       if (!document.querySelector('[data-a="mkeep"]')) return 'no-mkeep';
       document.querySelector('[data-a="mkeep"]').click();
@@ -2461,6 +2463,231 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
                              capture_output=True, text=True, timeout=120, env=dict(os.environ))
         assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
         assert "PR17_E2E_OK" in res.stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_pr18_browsed_day_cardio_ids_charts_final_back(built_spa: Path, tmp_path: Path):
+    """PR #18 E2E at 360x800:
+    - Browsed-day start: the Home slider on another day asks "Are you sure?" (names that day's session, says it is
+      logged under today's date); Cancel starts nothing, confirm starts it; today's own day starts with no prompt.
+      The Log Cardio slider on a browsed cardio day asks the same way.
+    - Two (three) cardio saves on one day get unique ids and survive a reload from the device; deleting one keeps the
+      others; deleting a strength session still removes its linked base-id cardio only; legacy 'x' ids stay readable.
+    - Reports charts no longer use the light-theme colours (#111827, #6B7280, #E5E7EB).
+    - Back on the final "Log your reps" screen returns to the last set; completing it again keeps the chosen reps
+      editable (single exercise and superset)."""
+    import os
+    import threading
+    store = BuddyStore(tmp_path / "data")
+    srv = MockBuddyServer(("127.0.0.1", 0), store, index_html=built_spa, pin="482913", api_key="k" * 32)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    FLOW_JS = r'''
+const T = window.__BUDDY_TEST__, S = T.S, A = T.act;
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const drain = async () => { for (let i = 0; i < 40; i++) await wait(25); };
+const runTo = async (stop) => { for (let i = 0; i < 90 && !stop(); i++) { const s = S.screen; if (s === 'rest') A.next(); else if (s === 'switch') A.swgo(); else if (s === 'active') A.done(); else if (s === 'flex') A.fnext(); else break; await wait(15); } };
+const tap = (pk, v) => { const b = [...pk.querySelectorAll('button[data-a=pick]')].find(x => x.dataset.v === String(v)); if (!b) throw new Error('no pick ' + v); b.click(); };
+const slider = () => q('.swtrack');
+const home = async () => { S.wo = null; S.draft = null; S.modal = null; localStorage.removeItem('bd_draft'); S.screen = 'cardio'; A.tab('today'); await wait(60); };   // tab() resets S.day to today
+const key = async (k) => { slider().focus(); slider().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); await wait(60); };
+const dlg = () => q('.md[role=dialog]');
+
+// ======================= 1. Browsed-day "Are you sure?" =======================
+T.now = () => Date.UTC(2026, 11, 18, 7, 0, 0);   // Fri 18 Dec 2026
+await home();
+if (S.day !== 'fri') return '1-home-not-fri ' + S.day;
+// today's own session: one activation, no prompt
+slider().click(); await wait(250);
+if (S.modal || dlg()) return '1-today-prompted';
+if (!S.wo || S.wo.session !== 'upper_pull' || S.screen === 'today') return '1-today-not-started ' + S.screen;
+await home();
+// browsed strength day (Mon): prompt names Monday's session and today's date
+q('.wd[data-v="mon"]').click(); await wait(60);
+if (!slider() || slider().dataset.a !== 'start') return '1-mon-slider-missing';
+slider().click(); await wait(60);
+if (S.modal !== 'askday' || !dlg()) return '1-mon-no-prompt ' + S.modal;
+{ const t = dlg().textContent; if (!/Are you sure\?/.test(t) || !/Monday\u2019s Upper A/.test(t) || !/logged under today\u2019s date \(Fri 18 Dec\)/.test(t)) return '1-mon-text ' + t; }
+if (S.wo) return '1-mon-started-before-confirm';
+if (document.activeElement !== q('.md [data-a=mkeep]')) return '1-cancel-not-focused';
+{ const bs = [...dlg().querySelectorAll('.btn')]; if (bs.some(b => b.getBoundingClientRect().height < 48)) return '1-btn-small'; }
+// cancel: nothing starts, still on Home with Monday selected, slider usable again
+q('.md [data-a=mkeep]').click(); await wait(60);
+if (S.modal || dlg() || S.wo || S.screen !== 'today' || S.day !== 'mon') return '1-cancel ' + S.modal + '/' + S.screen + '/' + S.day;
+if (!slider()) return '1-slider-gone-after-cancel';
+// keyboard activation asks too; confirm starts Monday's session logged under Friday's date
+await key('Enter');
+if (S.modal !== 'askday') return '1-key-no-prompt ' + S.modal;
+q('.md [data-a=askgo]').click(); await wait(60);
+if (S.modal || !S.wo || S.wo.session !== 'upper_a' || S.wo.id !== '20261218-upper_a') return '1-confirm ' + S.modal + '/' + (S.wo && S.wo.id);
+await home();
+// browsed cardio day (Wed): the Log Cardio slider asks too
+q('.wd[data-v="wed"]').click(); await wait(60);
+if (!slider() || slider().dataset.a !== 'startcardio') return '1-wed-slider-missing';
+slider().click(); await wait(60);
+if (S.modal !== 'askday' || S.screen !== 'today') return '1-wed-no-prompt ' + S.modal + '/' + S.screen;
+{ const t = dlg().textContent; if (!/Log Wednesday\u2019s Cardio A\?/.test(t) || !/logged under today\u2019s date/.test(t) || q('.md [data-a=askgo]').textContent !== 'Log cardio') return '1-wed-text ' + t; }
+q('.md [data-a=mkeep]').click(); await wait(60);
+if (S.screen !== 'today' || S.modal) return '1-wed-cancel';
+slider().click(); await wait(60);
+q('.md [data-a=askgo]').click(); await wait(60);
+if (S.screen !== 'cardio' || S.modal) return '1-wed-confirm ' + S.screen;
+A.tab('today'); await wait(60);
+
+// ======================= 2. Two cardio sessions on the same day =======================
+S.cd = null; A.tab('cardio'); await wait(60);
+A.csave(); await drain();
+S.cd.duration_min = 45; T.render();
+A.csave(); await drain();
+S.cd.duration_min = 20; T.render();
+A.csave(); await drain();
+let cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
+if (cl.length !== 3) return '2-three-saves-' + cl.length + ' ' + JSON.stringify(cl.map(l => l.id));
+if (cl[0].id !== '20261218-upper_pull' || cl[1].id !== '20261218-upper_pull-c2' || cl[2].id !== '20261218-upper_pull-c3') return '2-ids ' + JSON.stringify(cl.map(l => l.id));
+if (qa('.rlist .rrow').length < 3) return '2-recent-rows-' + qa('.rlist .rrow').length;
+// reload from the device (what a page reload / compaction does: last line per t:id wins)
+await T.api.loadAll(true); await drain();
+cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
+if (cl.length !== 3) return '2-after-reload-' + cl.length;
+if (cl.map(l => l.duration_min).join() !== '30,45,20') return '2-after-reload-mins ' + cl.map(l => l.duration_min);
+A.tab('cardio'); await wait(40);
+if (qa('.rlist .rrow').length < 3) return '2-recent-after-reload-' + qa('.rlist .rrow').length;
+// older ids stay readable: a legacy browsed-day 'x' id is listed next to the new ones
+T.DB.logs.push({ t: 'cardio', id: '20261217-upper_pushx', date: '2026-12-17', session: 'upper_push', mode: 'easy_walk', duration_min: 25, speed_kmh: 5, incline_pct: 3 });
+if (!T.kind('cardio').some(l => l.id === '20261217-upper_pushx')) return '2-legacy-x-id-lost';
+T.DB.logs.pop();
+// delete the second entry from History: only that one goes
+S.rp.v = 'history'; A.tab('progress'); await wait(60);
+S.hk = 'cardio:20261218-upper_pull-c2'; S.modal = 'hdel'; T.render(); await wait(40);
+if (!q('[data-a=hdelgo]')) return '2-no-delete-dialog';
+q('[data-a=hdelgo]').click(); await drain();
+await T.api.loadAll(true); await drain();
+cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
+if (cl.map(l => l.id).join() !== '20261218-upper_pull,20261218-upper_pull-c3') return '2-delete-one ' + JSON.stringify(cl.map(l => l.id));
+// linked cardio: a Friday strength session takes its attached (base-id) cardio with it, the '-c3' entry stays
+await T.api.post({ t: 'session', id: '20261218-upper_pull', date: '2026-12-18', day: 'fri', session: 'upper_pull', ex: [{ ex: 'chinup', sets: [{ reps: 6, completed: true }] }] }); await drain();
+S.rp.v = 'history'; T.render(); await wait(40);
+S.hk = 'session:20261218-upper_pull'; S.modal = 'hdel'; T.render(); await wait(40);
+if (!/cardio entry is deleted too/.test(dlg().textContent)) return '2-linked-note-missing';
+q('[data-a=hdelgo]').click(); await drain();
+await T.api.loadAll(true); await drain();
+cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
+if (cl.map(l => l.id).join() !== '20261218-upper_pull-c3') return '2-linked-delete ' + JSON.stringify(cl.map(l => l.id));
+if (T.DB.logs.some(s => s.t === 'session' && s.id === '20261218-upper_pull')) return '2-session-not-deleted';
+// the freed base id is reused by the next save (linked again), never a duplicate
+S.cd = null; A.tab('cardio'); await wait(40);
+A.csave(); await drain();
+cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
+if (cl.map(l => l.id).sort().join() !== '20261218-upper_pull,20261218-upper_pull-c3') return '2-reuse ' + JSON.stringify(cl.map(l => l.id));
+
+// ======================= 3. Reports chart colours (Theme A) =======================
+await T.api.post({ t: 'session', id: '20261217-upper_push', date: '2026-12-17', day: 'thu', session: 'upper_push', ex: [{ ex: 'db_lateral_raise', sets: [{ reps: 12, weight_kg: 7.5, completed: true }, { reps: 12, weight_kg: 7.5, completed: true }] }] });
+await T.api.post({ t: 'session', id: '20261215-lower_a', date: '2026-12-15', day: 'tue', session: 'lower_a', ex: [{ ex: 'db_rdl', sets: [{ reps: 10, weight_kg: 20, completed: true }] }] });
+await drain(); await T.api.loadAll(true); await drain();
+S.rp.v = 'charts'; A.tab('progress'); await wait(80);
+{ const html = document.documentElement.outerHTML; for (const c of ['#111827', '#6B7280', '#E5E7EB']) if (qa('svg.ch *').some(e => (e.getAttribute('stroke') || '') === c || (e.getAttribute('fill') || '') === c || (e.getAttribute('style') || '').includes(c))) return '3-light-colour-' + c; }
+const charts = qa('svg.ch');
+if (!charts.length) return '3-no-charts';
+const zero = qa('svg.ch rect').filter(r => r.getAttribute('height') === '2');
+if (!zero.length) return '3-no-zero-bars';
+if (zero.some(r => r.getAttribute('fill') !== 'rgba(255,255,255,.28)')) return '3-zero-bar-fill ' + zero[0].getAttribute('fill');
+const selPts = qa('svg.ch circle').filter(c => c.getAttribute('r') === '6' && c.getAttribute('stroke') !== '#FFFFFF');
+if (selPts.length) return '3-selected-stroke ' + selPts[0].getAttribute('stroke');
+
+// ======================= 4. Back on the final "Log your reps" screen =======================
+// single exercise (Thu)
+T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
+await home(); S.day = 'thu'; T.render();
+A.start(); A.fnext(); await wait(40);
+await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
+if (S.screen !== 'final') return '4-no-final ' + S.screen;
+{ const b = q('.top [data-a=finalback]'); if (!b) return '4-no-back'; const r = b.getBoundingClientRect(); if (r.width < 44 || r.height < 44 || r.left > 40) return '4-back-size ' + r.width + 'x' + r.height + '@' + r.left; }
+if (!q('.top [data-a=quit]')) return '4-x-missing';
+tap(q('.rb.fin .picker'), 13); await wait(150);
+q('[data-a=finalback]').click(); await wait(40);
+if (S.screen !== 'active' || S.modal) return '4-back-' + S.screen + '/' + S.modal;
+if (S.wo.si !== S.wo.steps.length - 1) return '4-back-not-last-set';
+if (!q('[data-a=done]')) return '4-back-no-active-screen';
+if (S.wo.pend.length !== 1) return '4-back-pend-' + S.wo.pend.length;
+{ const d = JSON.parse(localStorage.getItem('bd_draft')); if (!d || d.screen !== 'active' || !d.wo.finBack) return '4-back-draft'; }
+q('[data-a=done]').click(); await wait(60);
+if (S.screen !== 'final') return '4-redo-not-final ' + S.screen;
+if (S.wo.pend.length !== 1) return '4-redo-pend-dup ' + JSON.stringify(S.wo.pend);
+{ const li = S.wo.steps.length - 1, ls = S.wo.steps[li]; if (S.wo.log[ls.e][ls.s].reps !== 13) return '4-redo-reps-reset ' + S.wo.log[ls.e][ls.s].reps; }
+{ const sel = q('.rb.fin .picker [aria-pressed=true]'); if (!sel || sel.dataset.v !== '13') return '4-picker-not-13 ' + (sel && sel.dataset.v); }
+tap(q('.rb.fin .picker'), 15); await wait(150);   // still editable
+q('[data-a=finalgo]').click(); await wait(40);
+if (S.screen !== 'flex' || S.wo.blk !== 'cooldown') return '4-confirm-' + S.screen;
+A.fnext(); await wait(40);
+if (S.screen !== 'result') return '4-no-result ' + S.screen;
+A.finish(); await drain();
+{ const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261217-upper_push'); const lr = tl[tl.length - 1].ex.find(e => e.ex === 'db_lateral_raise'); if (lr.sets.length !== 3 || lr.sets[2].reps !== 15) return '4-saved ' + JSON.stringify(lr.sets); }
+// superset (Fri): both pending sets survive Back and re-completing
+T.now = () => Date.UTC(2026, 11, 18, 7, 0, 0);
+await home(); S.day = 'fri'; T.render();
+A.start(); A.fnext(); await wait(40);
+await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
+if (S.screen !== 'final' || S.wo.pend.length !== 2) return '4ss-no-final ' + S.screen;
+tap(qa('.rb.fin .picker')[0], 11); await wait(150);
+tap(qa('.rb.fin .picker')[1], 8); await wait(150);
+q('[data-a=finalback]').click(); await wait(40);
+if (S.screen !== 'active') return '4ss-back-' + S.screen;
+A.done(); await wait(60);
+if (S.screen !== 'final' || S.wo.pend.length !== 2) return '4ss-redo ' + S.screen + '/' + JSON.stringify(S.wo.pend);
+if (S.wo.log[3][2].reps !== 11 || S.wo.log[4][2].reps !== 8) return '4ss-reps ' + S.wo.log[3][2].reps + '/' + S.wo.log[4][2].reps;
+// Back, then X still opens Leave workout? as before
+q('[data-a=finalback]').click(); await wait(40);
+q('[data-a=done]').click(); await wait(60);
+q('.top [data-a=quit]').click(); await wait(40);
+if (S.modal !== 'quit') return '4ss-x-' + S.modal;
+A.mkeep(); await wait(40);
+if (S.screen !== 'final') return '4ss-keep-' + S.screen;
+return 'ok';
+'''
+    node_script = r"""
+const baseUrl = process.argv[1];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const chrome = require(process.env.BUDDY_CHROME_HELPER).launchChrome();
+  let wsUrl = '';
+  const deadline = Date.now() + 15000;
+  chrome.stderr.on('data', d => { const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(d.toString()); if (m) wsUrl = m[1]; });
+  while (!wsUrl && Date.now() < deadline) await sleep(50);
+  if (!wsUrl) throw new Error('Chrome DevTools failed to start');
+  const httpBase = wsUrl.replace(/^ws:\/\//, 'http://').replace(/\/devtools\/.*$/, '');
+  const page = (await (await fetch(httpBase + '/json')).json()).find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let nextId = 1; const pending = new Map(), pageErrors = [];
+  ws.onmessage = ev => { const msg = JSON.parse(ev.data);
+    if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.text);
+    if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); if (msg.error) rej(new Error(msg.error.message)); else res(msg.result); } };
+  const send = (method, params = {}) => new Promise((res, rej) => { const id = nextId++; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('JS exception: ' + JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  try {
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
+    const loaded = await evalJs('(async () => {' +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
+    if (!loaded) throw new Error('Failed to load logs');
+    const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
+    if (flow !== 'ok') throw new Error('PR #18 E2E failed: ' + flow);
+    if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
+    console.log('PR18_E2E_OK');
+  } finally { ws.close(); chrome.cleanup(); }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    try:
+        res = subprocess.run(["node", "-e", node_script, base_url, FLOW_JS],
+                             capture_output=True, text=True, timeout=180, env=dict(os.environ))
+        assert res.returncode == 0, f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        assert "PR18_E2E_OK" in res.stdout
     finally:
         srv.shutdown()
         srv.server_close()

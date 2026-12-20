@@ -11,12 +11,24 @@ function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
  APP.querySelectorAll('.picker').forEach((p)=>{const b=p.querySelector('[aria-pressed=true]');p._sy=1;if(b)p.scrollLeft=b.offsetLeft-p.clientWidth/2+b.offsetWidth/2;setTimeout(()=>{p._sy=0},120);let st2;p.addEventListener('scroll',()=>{if(p._sy)return;clearTimeout(st2);st2=setTimeout(()=>{const mid=p.scrollLeft+p.clientWidth/2;let bestB=null,bestD=1e9;p.querySelectorAll('button[data-a=pick]').forEach(btn=>{const d=Math.abs(btn.offsetLeft+btn.offsetWidth/2-mid);if(d<bestD){bestD=d;bestB=btn}});if(bestB&&bestB.getAttribute('aria-pressed')!=='true')act.pick(bestB.dataset.v,bestB)},90)},{passive:true})});lastKey=key}
 // ---------- actions ----------
+// Unique cardio ids (Hale PR #17 N3): the first cardio entry carrying a base id keeps it (YYYYMMDD-<session>, so a cardio
+// logged on a strength day stays linked to that workout for delete). A later save that would reuse a base id gets
+// base + '-c' + n (n = 2, 3, ...), the lowest free one. Records are matched by exact id everywhere (client, compaction,
+// history delete), so older ids, including the old '...x' browsed-day ids, keep working unchanged.
+function cardioId(base){const used=new Set(DB.logs.filter(l=>l&&l.t==='cardio').map(l=>l.id));
+ if(!used.has(base))return base;let n=2;while(used.has(base+'-c'+n))n++;return base+'-c'+n}
 const act={noop(){},
 tab(v){if(v==='today'&&S.screen!=='today'){S.day=DOW[nowDate().getDay()];S.phOpen={wu:false,main:true,cd:false}}S.screen=v;S.modal=null;render()},
  selday(v){if(S.day===v)return;S.day=v;S.phOpen={wu:false,main:true,cd:false};S._daySwap=1;render()},
  startcardio(){const c=((planFor(iso(nowDate())).days[S.day]||{}).cardio);if(c)S.cd={mode:CM[c.mode]?c.mode:'zone2_walk',duration_min:c.duration_min,speed_kmh:mid(c.speed_kmh),incline_pct:mid(c.incline_pct),distance_km:''};S.screen='cardio';S.modal=null;render()},
  phtg(v){S.phOpen=S.phOpen||{wu:false,main:true,cd:false};S.phOpen[v]=!S.phOpen[v];render()},
 start(){startWorkout();render()},
+// Slider gate (Cody, PR #18): swiping / activating the Home slider on a browsed day asks first; today's own day starts straight away.
+// act.start / act.startcardio stay the direct "do it" actions (confirm button, tests).
+sliderGo(a){if((a==='start'||a==='startcardio')&&S.screen==='today'&&S.day!==DOW[nowDate().getDay()]){S.ask=a;S.modal='askday';render();return}
+ const f=act[a];if(f)f()},
+askgo(){const a=S.ask;S.modal=null;S.ask=null;const f=act[a];if(f)f();else render()},
+finalback(){finalBack()},
 resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='flex'&&S.wo.gi==null){S.wo.gi=0;S.wo.gph='ready'}   // draft from the old checklist
  if(S.screen==='rest'&&S.wo.si>=S.wo.steps.length-1)afterFinalSet();   // draft left on the old final-set rest screen
  const l=Math.ceil((S.wo.restEnd-clk())/1000);if(S.screen==='rest'&&l>0&&S.wo.si<S.wo.steps.length-1)api.buddy({event:'rest_start',s:Math.min(900,l),next:restNext()});if(gLcdBusy()){const g=Math.ceil((S.wo.gEnd-clk())/1000);if(g>0)api.buddy({event:'rest_start',s:Math.min(900,g),next:gResting()?lcdStep(S.wo,gStep()):gRunNext()})}
@@ -68,7 +80,7 @@ finalgo(){finalGo()},
 finish(){const ln=sessionLine();S.wo=null;S.screen='today';save();api.post(ln).then(()=>{toast('Saved to Buddy · '+SN[ln.session]);api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Save failed ('+err.message+') — not saved to Buddy','t503',5000);render()});toast('Saving…');render()},
 cmode(v){S.cd.mode=v;render()},
 cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0,nx=+Math.max(0,x+ +v).toFixed(1);if(nx===x){rbEl('#cf-'+f);return}S.cd[f]=nx;render()},
-csave(){pulseEl('[data-a="csave"]');const c=S.cd,nd=nowDate(),dk=DOW[nd.getDay()],day=planFor(iso(nd)).days[dk]||PLAN.days[dk],ln={t:'cardio',id:iso(nd).replace(/-/g,'')+'-'+day.session,date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
+csave(){pulseEl('[data-a="csave"]');const c=S.cd,nd=nowDate(),dk=DOW[nd.getDay()],day=planFor(iso(nd)).days[dk]||PLAN.days[dk],ln={t:'cardio',id:cardioId(iso(nd).replace(/-/g,'')+'-'+day.session),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
 pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
 rpv(v){S.rp.v=v;render()},
 rpr(v){S.rp.r=v;S.rp.sel={};render()},
@@ -159,12 +171,13 @@ APP.addEventListener('pointerdown',e=>{const tr=e.target.closest('[data-swipe]')
 APP.addEventListener('pointermove',e=>{if(!swD||e.pointerId!==swD.id)return;const dx=clamp(e.clientX-swD.x0,0,swD.mx);if(dx>6)swD.drag=true;if(!swD.drag)return;swD.dx=dx;swD.th.style.transform='translateX('+dx+'px)';swD.fl.style.width=(dx+50)+'px';if(swD.lb)swD.lb.style.opacity=String(Math.max(0.25,1-dx/swD.mx))});
 const swEnd=e=>{if(!swD||e.pointerId!==swD.id)return;const d=swD;swD=null;try{d.tr.releasePointerCapture(e.pointerId)}catch(err){}
  if(!d.drag)return;swSwallow=true;setTimeout(()=>{swSwallow=false},60);
- if(d.dx>=d.mx*0.75){d.th.style.transition='transform .12s ease-out';d.th.style.transform='translateX('+d.mx+'px)';d.fl.style.width='100%';d.tr.classList.add('pulse-go');const f=act[d.tr.dataset.a];if(f)setTimeout(()=>f(d.tr.dataset.v,d.tr),140)}
+ if(d.dx>=d.mx*0.75){d.th.style.transition='transform .12s ease-out';d.th.style.transform='translateX('+d.mx+'px)';d.fl.style.width='100%';d.tr.classList.add('pulse-go');setTimeout(()=>act.sliderGo(d.tr.dataset.a),140)}
  else{d.th.style.transition='transform .22s ease-out';d.fl.style.transition='width .22s ease-out';d.th.style.transform='translateX(0)';d.fl.style.width='54px';if(d.lb)d.lb.style.opacity='1'}};
 APP.addEventListener('pointerup',swEnd);APP.addEventListener('pointercancel',swEnd);
-APP.addEventListener('keydown',e=>{const tr=e.target.closest('[data-swipe]');if(!tr||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();tr.classList.add('pulse-go');const f=act[tr.dataset.a];if(f)f(tr.dataset.v,tr)});
+APP.addEventListener('keydown',e=>{const tr=e.target.closest('[data-swipe]');if(!tr||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();tr.classList.add('pulse-go');act.sliderGo(tr.dataset.a)});
 APP.addEventListener('click',e=>{if(lpFired||swSwallow){lpFired=false;swSwallow=false;e.stopImmediatePropagation();return}},true);
-APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
+APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;if(el.dataset.swipe)return act.sliderGo(el.dataset.a);   // a tap on the slider counts as activating it
+ const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
 APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0])});
 APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd'){S.cd[el.dataset.f]=el.value;if(el.dataset.f==='distance_km')el.classList.toggle('est',!el.value)}});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------

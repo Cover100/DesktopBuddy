@@ -235,6 +235,9 @@ function afterFinalSet(){enterBlock('cooldown')}
 // Pending sets whose reps were not entered on the active screen (everything except per-side sets)
 const needsFinalEntry=w=>w.pend.some(i=>!sideMode(w,w.exs[w.steps[i].e]));
 // Confirm on the final-set rep-entry screen: reps are already written to w.log by the picker, same as leaving the rest screen
+// Back on the final-set rep-entry screen: return to the last set (the active screen) without the X / "Leave workout?" dialog.
+// w.pend and the logged reps stay as they are, so completing the set again reopens the rep screen with those reps still editable.
+function finalBack(){const w=S.wo;if(!w||S.screen!=='final')return;w.finBack=1;w.rEdit=0;S.screen='active';save();render()}
 function finalGo(){const w=S.wo;if(!w||S.screen!=='final')return;w.pend=[];w.rEdit=0;afterFinalSet();save();render()}
 const gRunNext=()=>{const w=S.wo,st=gStep(),sp=st&&gSpec(w,st.id);return sp&&sp.ty==='rephold'?holdLcd(w,st,sp):gNextName()};
 const gNextName=()=>{const w=S.wo,nx=gSteps(w,w.blk)[w.gi+1];return nx?lcdStep(w,nx):w.blk==='warmup'?'First set':'Finish'};
@@ -315,6 +318,7 @@ function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
  finishSet(r)}
 // Common tail of a completed set (single-page or second side): record it, then rest / next step / cool-down
 function finishSet(r){const{w,st,pe}=cur();
+ if(w.finBack){w.finBack=0;S.screen='final';save();render();return}   // back from the final rep screen, set logged again: keep the reps already chosen
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
  if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});
   // Final set: no rest countdown, but reps are only entered on the rest screen's picker, so show the final-set rep-entry screen first when a pending set still needs rep entry (per-side sets already logged their reps on the active screen)
