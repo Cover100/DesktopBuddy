@@ -318,7 +318,11 @@ function sideDone(){const{w,st,pe}=cur();if(!sideActive()||w.sph==='sw')return;
  finishSet(r)}
 // Common tail of a completed set (single-page or second side): record it, then rest / next step / cool-down
 function finishSet(r){const{w,st,pe}=cur();
- if(w.finBack){w.finBack=0;S.screen='final';save();render();return}   // back from the final rep screen, set logged again: keep the reps already chosen
+ if(w.finBack){w.finBack=0;
+  // keep the reps already chosen, but take the weight as it is now: it may have been changed on the last-set screen (B1).
+  // Only this step's exercise, so a superset partner keeps its own weight; bodyweight sets carry no weight_kg.
+  const lg=w.log[st.e][st.s];if(lg&&r.weight_kg!=null)lg.weight_kg=w.wt[st.e];
+  S.screen='final';save();render();return}
  w.log[st.e][st.s]=r;w.pend.push(w.si);S.hold=null;const pr=isPR(pe.ex,r);
  if(w.si>=w.steps.length-1){api.buddy({event:pr?'pr':'set_done'});
   // Final set: no rest countdown, but reps are only entered on the rest screen's picker, so show the final-set rep-entry screen first when a pending set still needs rep entry (per-side sets already logged their reps on the active screen)

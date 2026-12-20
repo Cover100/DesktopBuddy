@@ -44,15 +44,19 @@ function vActive(){if(sideActive())return vSide();const{w,st,pe,ex}=cur(),c=CAT[
  '<div class="tgt">'+big+'</div><div class="meta"><span>Range '+rg+(t==='hold'?' s':'')+'</span>'+(pb?'<span class="pb">'+ic('i-star',18)+' '+pbTxt(ex)+'</span>':'')+'<span>'+ic('i-redo',16)+' '+lastTxt(ex)+'</span>'+(c[2]==='hand'?'<span>per hand</span>':'')+'</div>'+
  (t==='rw'?wpills(wk,st.e):'')+(t==='hold'?'<button class="btn sec2" style="background:var(--d2);margin-bottom:12px;height:48px" data-a="hold">'+(S.hold?'Stop timer':'▶ Start '+tg+' s timer')+'</button>':'')+
  '<button class="btn" data-a="done" aria-label="Complete set">'+ic('i-check',34)+'</button></div></div>'}
+// Rep choices (Cody, PR #18): 1..30 instead of target-3..target+3, so e.g. 5 reps can be logged on a set whose old range began at 7.
+// If the old top (target max + 3) is above 30, the range extends to it so planned high-rep sets are not capped.
+// A logged or chosen value outside the range (including 0) stays selectable. Hold pickers keep their seconds range.
+const repVals=(lo,hi,v)=>{const vals=[];for(let x=1;x<=Math.max(30,hi+3);x++)vals.push(x);if(v!=null&&vals.indexOf(v)<0){vals.push(v);vals.sort((a,b)=>a-b)}return vals};
 const picker=(i)=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],t=CAT[pe.ex][1],r=w.log[st.e][st.s],v=t==='hold'?r.duration_sec:r.reps,[lo,hi]=pe.reps;let vals=[];
- if(t==='hold'){for(let x=Math.max(5,lo-20);x<=hi+20;x+=5)vals.push(x)}else for(let x=Math.max(0,lo-3);x<=hi+3;x++)vals.push(x);
+ if(t==='hold'){for(let x=Math.max(5,lo-20);x<=hi+20;x+=5)vals.push(x)}else vals=repVals(lo,hi,v);
  if(vals.indexOf(v)<0){vals.push(v);vals.sort((a,b)=>a-b)}
  return '<div class="pkwrap"><i class="pkmid" aria-hidden="true"></i><div class="picker" role="group" aria-label="'+(t==='hold'?'Seconds held':'Reps done')+'">'+vals.map(x=>'<button data-a="pick" data-v="'+x+'" data-i="'+i+'" aria-pressed="'+(x===v)+'">'+x+'</button>').join('')+'</div></div>'};
 // Slice 5 L/R logging (Sage §B, Wren §2): Left/Right pickers, Right follows Left until touched.
 const lrRows=i=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],r=w.log[st.e][st.s],[lo,hi]=pe.reps,on=(w.lr||{})[pe.ex]!==false,fol=!(w.rt||{})[i];
  const chip='<div class="lrh"><button class="chip" data-a="lrtg" data-i="'+i+'" aria-pressed="'+on+'" aria-label="Log left and right separately, '+(on?'on':'off')+'">L/R</button></div>';
  if(!on)return chip+picker(i);
- const row=(sd,l,v)=>{const vals=[];for(let x=Math.max(0,lo-3);x<=hi+3;x++)vals.push(x);if(vals.indexOf(v)<0){vals.push(v);vals.sort((a,b)=>a-b)}
+ const row=(sd,l,v)=>{const vals=repVals(lo,hi,v);if(vals.indexOf(v)<0){vals.push(v);vals.sort((a,b)=>a-b)}
   return '<div class="lrr"><span>'+l+'</span><div class="pkwrap"><i class="pkmid" aria-hidden="true"></i><div class="picker lp" role="group" aria-label="'+l+' reps'+(sd==='r'&&fol?', Right follows Left':'')+'">'+vals.map(x=>'<button data-a="pick" data-sd="'+sd+'" data-v="'+x+'" data-i="'+i+'" aria-pressed="'+(x===v)+'">'+x+'</button>').join('')+'</div></div></div>'};
  return chip+row('l','Left',r.reps_l)+row('r','Right',r.reps_r)};
 const setTxt=(t,s)=>(t==='hold'?s.duration_sec+'s':lrTxt(s)||s.reps+'x')+(s.clean===false?' <i class="mut">form broke</i>':'');
