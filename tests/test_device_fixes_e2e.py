@@ -245,7 +245,8 @@ def test_item5_charts_label_names_range(buddy, browser):
             pg.click(f'[data-a=rpr][data-v="{rng}"]')
             pg.wait_for_timeout(300)
             labels = pg.locator(".card.sec .big small").all_inner_texts()
-            assert f"sessions/wk · {want}" in labels, (rng, labels)
+            assert f"sessions/wk\n{want}" in labels, (rng, labels)  # range on its own second line, no separator dot
+            assert not any("·" in l for l in labels if "sessions/wk" in l), (rng, labels)
     finally:
         ctx.close()
 

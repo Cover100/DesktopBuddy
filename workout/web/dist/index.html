@@ -1784,7 +1784,7 @@ function vCharts(){
   h+='<div class="card sec"><h2>Training</h2><div class="seg" style="margin:10px 0 6px"><button data-a="rptr" data-v="vol" aria-pressed="'+(R.tr==='vol')+'">Volume (kg)</button><button data-a="rptr" data-v="sess" aria-pressed="'+(R.tr==='sess')+'">Sessions</button></div>'+
     (R.tr==='vol'?'<div class="mut sm">Weighted volume · bodyweight reps count in Sessions</div>':'')+
     chart({cid:'tr',kind:'bar',zero:true,pts:trPts,empty:'No sessions in this range yet',a:'Training '+(R.tr==='vol'?'volume':'sessions')+', '+rg.rk})+
-    '<div class="big" style="margin-top:10px"><div><b>'+streak()+'</b><small>streak</small></div><div><b>'+spw+'</b><small>sessions/wk · '+esc(R.r==='all'?'All':R.r.toUpperCase())+'</small></div><div><b>'+flPct+'</b><small>flexibility</small></div></div></div>';
+    '<div class="big" style="margin-top:10px"><div><b>'+streak()+'</b><small>streak</small></div><div><b>'+spw+'</b><small>sessions/wk<br>'+esc(R.r==='all'?'All':R.r.toUpperCase())+'</small></div><div><b>'+flPct+'</b><small>flexibility</small></div></div></div>';
 
   // 4.2 Per-Exercise Progression
   const loggedEx=[];
