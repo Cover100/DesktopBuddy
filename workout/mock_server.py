@@ -31,6 +31,8 @@ MAX_META_BYTES = 8 * 1024
 MAX_LOG_LINE_BYTES = 8 * 1024
 MAX_LOG_PUT_BYTES = 256 * 1024
 MAX_BODY_BYTES = 256 * 1024
+PROF_ID_RE = re.compile(r"^p[1-9][0-9]{0,5}$")
+PROF_MAX = 8
 MONTH_RE = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])$")
 
 DEFAULT_PLAN: dict[str, Any] = {
@@ -139,23 +141,172 @@ class BuddyStore:
 
     def __init__(self, root: Path, seed_defaults: bool = True) -> None:
         self.root = Path(root)
-        self.log_dir = self.root / "log"
         self.root.mkdir(parents=True, exist_ok=True)
-        self.log_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._tls = threading.local()          # profiles: the profile selected for the current request thread
+        self.profiles: list[dict[str, Any]] = []
+        self.next_id = 1
         self.cmp_done: dict[str, int] = {}     # Slice 6: NVS cmp_YYYYMM mirror
         self.cmp_skipped: dict[str, int] = {}  # Slice 6: NVS skp_YYYYMM mirror (escaped t/id skip)
+        legacy_log = self.root / "log"
+        self._recover_dirs([self.root, legacy_log])
+        self.migrate_profiles()                  # boot: as profBoot()
         self.recover_at_boot()
+        with self._lock:   # as profBoot(): recover every profile dir first, then give each listed profile a plan
+            for p in self.profiles:
+                pp = self.root / "p" / p["id"] / "plan.json"
+                if not pp.exists():
+                    pp.write_bytes(b"{}")
         self.seed_cleanup = self.drop_seed_lines()   # boot: as storeInit() -> storeDropSeedLines()
         if seed_defaults:
-            if not self.plan_path.exists():
-                self.write_whole(self.plan_path, json.dumps(DEFAULT_PLAN, separators=(",", ":")).encode("utf-8"))
+            # The mock seeds a default plan for p1 (tests rely on it); the firmware writes "{}" instead.
+            p1plan = self.root / "p" / "p1" / "plan.json"
+            if "p1" in self.profile_ids() and (not p1plan.exists() or p1plan.read_bytes().strip() == b"{}"):
+                self.write_whole(p1plan, json.dumps(DEFAULT_PLAN, separators=(",", ":")).encode("utf-8"))
             if not self.meta_path.exists():
                 self.write_whole(self.meta_path, json.dumps(DEFAULT_META, separators=(",", ":")).encode("utf-8"))
 
+    # ---- profiles ----
+    @property
+    def cur(self) -> str:
+        return getattr(self._tls, "pid", None) or "p1"
+
+    @cur.setter
+    def cur(self, pid: str) -> None:
+        self._tls.pid = pid
+
+    @property
+    def pdir(self) -> Path:
+        return self.root / "p" / self.cur
+
+    @property
+    def log_dir(self) -> Path:
+        return self.pdir / "log"
+
+    def profile_ids(self) -> list[str]:
+        return [p["id"] for p in self.profiles]
+
+    def _profiles_path(self) -> Path:
+        return self.root / "profiles.json"
+
+    def _save_profiles(self) -> None:
+        doc = {"v": 1, "next": self.next_id, "profiles": self.profiles}
+        self.write_whole(self._profiles_path(), json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+
+    def _load_profiles(self) -> bool:
+        try:
+            doc = json.loads(self._profiles_path().read_text(encoding="utf-8"))
+            ps = [p for p in doc["profiles"] if PROF_ID_RE.match(str(p.get("id", "")))]
+        except Exception:
+            return False
+        if not isinstance(doc["profiles"], list):
+            return False
+        self.profiles = ps
+        self.next_id = max([int(doc.get("next", 1))] + [int(p["id"][1:]) + 1 for p in ps])
+        # An empty list is valid (every profile was deleted, B1): stay migrated, recreate nothing.
+        # A list with entries but none readable is treated as corrupt, as before.
+        if not ps and doc["profiles"]:
+            return False
+        if not ps and "next" not in doc:
+            pd = self.root / "p"
+            for d in pd.iterdir() if pd.is_dir() else []:
+                if PROF_ID_RE.match(d.name):
+                    self.next_id = max(self.next_id, int(d.name[1:]) + 1)
+        return True
+
+    def migrate_profiles(self) -> None:
+        """One-time move of the pre-profiles layout into p1 "Cody" (mirror of profMigrate): idempotent,
+        profiles.json written last."""
+        with self._lock:
+            if self._profiles_path().exists() and self._load_profiles():
+                pass
+            else:
+                p1 = self.root / "p" / "p1"
+                (p1 / "log").mkdir(parents=True, exist_ok=True)
+                legacy_plan = self.root / "plan.json"
+                if legacy_plan.exists():
+                    if (p1 / "plan.json").exists():
+                        legacy_plan.unlink()
+                    else:
+                        os.replace(legacy_plan, p1 / "plan.json")
+                legacy_log = self.root / "log"
+                if legacy_log.is_dir():
+                    for f in sorted(legacy_log.iterdir()):
+                        dst = p1 / "log" / f.name
+                        if dst.exists():
+                            f.unlink()
+                        else:
+                            os.replace(f, dst)
+                    legacy_log.rmdir()
+                # (no "{}" plan here: it is created after boot recovery, see __init__)
+                nxt = 2
+                pd = self.root / "p"
+                for d in pd.iterdir():
+                    if PROF_ID_RE.match(d.name):
+                        nxt = max(nxt, int(d.name[1:]) + 1)
+                self.profiles = [{"id": "p1", "name": "Cody", "color": 0, "origin": True}]
+                self.next_id = nxt
+                self._save_profiles()
+            for p in self.profiles:
+                d = self.root / "p" / p["id"]
+                (d / "log").mkdir(parents=True, exist_ok=True)
+                # Plan is created after boot recovery (below), so a missing plan can still be restored from .bak.
+
+    def profile_stats(self, pid: str) -> tuple[int, str | None]:
+        last_by_id: dict[str, bool] = {}
+        last = None
+        d = self.root / "p" / pid / "log"
+        for f in sorted(d.glob("*.ndjson")) if d.is_dir() else []:
+            for raw in f.read_bytes().split(b"\n"):
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    o = json.loads(raw)
+                except Exception:
+                    continue
+                if not isinstance(o, dict) or o.get("t") != "session":
+                    continue
+                dele = o.get("deleted") is True
+                last_by_id[str(o.get("id"))] = dele
+                if not dele and isinstance(o.get("date"), str) and (last is None or o["date"] > last):
+                    last = o["date"]
+        return sum(1 for v in last_by_id.values() if not v), last
+
+    def profiles_json(self) -> dict[str, Any]:
+        out = []
+        with self._lock:
+            for p in self.profiles:
+                n, last = self.profile_stats(p["id"])
+                e = {"id": p["id"], "name": p["name"], "color": p.get("color", 0), "origin": bool(p.get("origin")), "workouts": n}
+                if last:
+                    e["last"] = last
+                out.append(e)
+        return {"v": 1, "max": PROF_MAX, "profiles": out}
+
+    def profile_create(self, name: str, color: int | None) -> str | None:
+        with self._lock:
+            if len(self.profiles) >= PROF_MAX:
+                return None
+            pid = f"p{self.next_id}"
+            d = self.root / "p" / pid
+            (d / "log").mkdir(parents=True, exist_ok=True)
+            (d / "plan.json").write_bytes(b"{}")
+            c = color if color is not None else len(self.profiles) % 5
+            self.profiles.append({"id": pid, "name": name, "color": c})
+            self.next_id += 1
+            self._save_profiles()
+            return pid
+
+    def profile_delete(self, pid: str) -> None:
+        with self._lock:
+            self.profiles = [p for p in self.profiles if p["id"] != pid]
+            self._save_profiles()
+            shutil.rmtree(self.root / "p" / pid, ignore_errors=True)
+
     @property
     def plan_path(self) -> Path:
-        return self.root / "plan.json"
+        return self.pdir / "plan.json"
 
     @property
     def meta_path(self) -> Path:
@@ -167,9 +318,15 @@ class BuddyStore:
         return self.log_dir / f"{month}.ndjson"
 
     def recover_at_boot(self) -> None:
+        dirs = [self.root]
+        for p in self.profiles:
+            dirs += [self.root / "p" / p["id"], self.root / "p" / p["id"] / "log"]
+        self._recover_dirs(dirs)
+
+    def _recover_dirs(self, dirs: list[Path]) -> None:
         """Delete stray *.tmp files; restore .bak if its target is missing, else drop the .bak (as recoverDir)."""
         with self._lock:
-            for directory in (self.root, self.log_dir):
+            for directory in dirs:
                 if not directory.exists():
                     continue
                 for p in list(directory.iterdir()):
@@ -971,6 +1128,81 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
     def _path(self) -> str:
         return self.path.split("?", 1)[0]
 
+    def _select_profile(self) -> bool:
+        """Mirror of profSelect(): X-Buddy-Profile header or ?p=; missing -> p1; unknown/deleted -> 404."""
+        from urllib.parse import parse_qs, urlsplit
+        store = self.server.store
+        pid = self.headers.get("X-Buddy-Profile")
+        if not pid:
+            pid = (parse_qs(urlsplit(self.path).query).get("p") or [""])[0]
+        ids = store.profile_ids()
+        if not pid:
+            if "p1" not in ids:
+                self._send_err(404, "profile_not_found")
+                return False
+            store.cur = "p1"
+            return True
+        if pid not in ids:
+            self._send_err(404, "profile_not_found")
+            return False
+        store.cur = pid
+        return True
+
+    def _profiles_post(self) -> None:
+        store = self.server.store
+        if not self._check_write_gate():
+            return
+        body = self._read_body(512)
+        if body is None:
+            return
+        try:
+            j = json.loads(body.decode("utf-8"))
+            assert isinstance(j, dict)
+        except Exception:
+            self._send_err(400, "bad_body")
+            return
+        op = j.get("op")
+        name = j.get("name")
+        if isinstance(name, str):
+            name = name.strip()
+        color = j.get("color")
+        if color is not None and (not isinstance(color, int) or isinstance(color, bool) or not 0 <= color <= 4):
+            self._send_err(400, "bad_color")
+            return
+        name_ok = isinstance(name, str) and 1 <= len(name) <= 16 and not any(c in name for c in '"\\') \
+            and not any(ord(c) < 0x20 or ord(c) == 0x7F for c in name)
+        if op == "create":
+            if not name_ok:
+                self._send_err(400, "bad_name")
+                return
+            if store.profile_create(name, color) is None:
+                self._send_err(409, "profile_limit")
+                return
+            self._send_json(201, store.profiles_json())
+            return
+        pid = j.get("id")
+        if pid not in store.profile_ids():
+            self._send_err(404, "profile_not_found")
+            return
+        if op == "update":
+            if "name" in j and not name_ok:
+                self._send_err(400, "bad_name")
+                return
+            with store._lock:
+                for p in store.profiles:
+                    if p["id"] == pid:
+                        if name_ok:
+                            p["name"] = name
+                        if color is not None:
+                            p["color"] = color
+                store._save_profiles()
+        elif op == "delete":
+            store.profile_delete(pid)
+        else:
+            self._send_err(400, "bad_op")
+            return
+        self._send_json(200, store.profiles_json())
+
     def do_GET(self) -> None:
         path = self._path()
         if path in ("/", "/index.html"):
@@ -1005,8 +1237,17 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             self._send_err(404, "not found")
             return
 
+        if path == "/api/profiles":
+            if not self._check_auth():
+                return
+            self._send_json(200, self.server.store.profiles_json())
+            return
+
         if not self._check_auth():
             return
+        if path in ("/api/plan", "/api/log") or path.startswith("/api/log/"):
+            if not self._select_profile():
+                return
 
         if path == "/api/status":
             used = self.server.store.usage_bytes()
@@ -1123,8 +1364,17 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
                         self._send_err(401, "invalid pin")
             return
 
+        if path == "/api/profiles":
+            if not self._check_auth():
+                return
+            self._profiles_post()
+            return
+
         if not self._check_auth():
             return
+        if path.startswith("/api/log/"):
+            if not self._select_profile():
+                return
 
         if path == "/api/ota/arm":
             body = self._read_body(256)
@@ -1239,6 +1489,9 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
         if not self._check_auth():
             return
+        if path in ("/api/plan",) or path.startswith("/api/log/"):
+            if not self._select_profile():
+                return
         # N1: PUT /api/buddy writes NVS only (no LittleFS) -> exempt from compaction busy; FS writers are not
         if not self._check_write_gate(fs_writer=(path != "/api/buddy")):
             return
@@ -1294,6 +1547,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             self._send_err(405, "delete not allowed; append tombstone instead")
             return
         if not self._check_auth() or not self._check_write_gate():
+            return
+        if not self._select_profile():
             return
         from urllib.parse import parse_qs, urlsplit
         q = parse_qs(urlsplit(self.path).query)

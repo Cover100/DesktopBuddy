@@ -356,7 +356,7 @@ def test_firmware_delete_route_auth_gate_lock_and_commit():
     routes = _body(web, "static void startHttpServer()")
     assert re.search(r'\{"/api/log",\s*HTTP_DELETE,\s*hLogDelete,', routes)
     n = len(re.findall(r'^\s*\{"/[^"]*",\s*HTTP_[A-Z]+,', routes, re.M))
-    assert n == 22 and n <= int(re.search(r"cfg\.max_uri_handlers = (\d+);", web).group(1))
+    assert n == 24 and n <= int(re.search(r"cfg\.max_uri_handlers = (\d+);", web).group(1))
     # atomic: .tmp written + verified, then the shared storeCommitTmp (orig -> .bak, .tmp -> orig)
     rw = _body(store, "static bool storeFilterRewrite(")
     assert '".tmp"' in rw and "storeCommitTmp(path)" in rw and "LittleFS.remove(tmp)" in rw and "crc == ec.crc" in rw
@@ -445,7 +445,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
-    const ok = await evalJs('(async () => { const pin = document.querySelector("#pin"); pin.value = "482913"; pin.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#pairgo").click();' +
+    const ok = await evalJs('(async () => { const pin = document.querySelector("#pin"); pin.value = "482913"; pin.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#pairgo").click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector("[data-a=pfpick][data-v=p1]");if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}' +
       'for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!ok) throw new Error('logs not loaded');
 
@@ -646,7 +646,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => ' + PIN_MS + ' });' });
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
-    const ok = await evalJs('(async () => { const pin = document.querySelector("#pin"); pin.value = "482913"; pin.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#pairgo").click();' +
+    const ok = await evalJs('(async () => { const pin = document.querySelector("#pin"); pin.value = "482913"; pin.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#pairgo").click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector("[data-a=pfpick][data-v=p1]");if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}' +
       'for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!ok) throw new Error('logs not loaded');
 

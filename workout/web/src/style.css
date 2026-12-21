@@ -590,3 +590,95 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .bsheet .hint{display:block;text-align:left}
 /* keep "rest 60 s" together; the description wraps before it instead */
 .xr small .nw{white-space:nowrap}
+
+/* ---------- Profiles instead of pairing (KD-20): every class is prefixed pf to avoid collisions ---------- */
+.pfpick{padding-top:22px;-webkit-mask-image:none;mask-image:none}
+.pfpick h1{font-size:31px;line-height:1.1;margin:4px 0 6px}
+.pflead{color:var(--mut);font-size:15px;line-height:1.4;margin-bottom:18px}
+.pflogo{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accsoft);border:1px solid rgba(54,242,228,.35);color:var(--acc);margin-bottom:14px;box-shadow:0 0 22px rgba(54,242,228,.18)}
+.pflist{display:flex;flex-direction:column;gap:10px}
+.pfrow{display:grid;grid-template-columns:52px minmax(0,1fr) auto;column-gap:14px;align-items:center;min-height:84px;padding:12px 14px;border-radius:22px;width:100%;text-align:left;color:#fff}
+.pfrow.pfsug{border-color:rgba(54,242,228,.55);box-shadow:0 0 20px rgba(54,242,228,.14),inset 0 1px 0 rgba(255,255,255,.08)}
+.pfmain{min-width:0}
+.pfav{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none;color:#04122A}
+.pfc0{background:linear-gradient(135deg,#36F2E4,#1DD6CF);box-shadow:0 0 14px rgba(54,242,228,.35)}
+.pfc1{background:linear-gradient(135deg,#B9A6FF,#8E78F0);color:#120A2E}
+.pfc2{background:linear-gradient(135deg,#FFC861,#F0A12E);color:#2A1A04}
+.pfc3{background:linear-gradient(135deg,#FF9BC8,#F06AA6);color:#2E0A1C}
+.pfc4{background:linear-gradient(135deg,#8FE38A,#4FC46A);color:#06240E}
+.pfname{display:block;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfrow small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.35}
+.pfgo{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--acc);background:var(--accsoft)}
+.pfchev{transform:rotate(-90deg)}
+.pftag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:var(--accsoft);color:var(--acc);font-size:11px;font-weight:800;letter-spacing:.04em;margin-left:8px;vertical-align:2px}
+.pfadd{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:14px;align-items:center;min-height:76px;padding:12px 14px;border-radius:22px;border:1.5px dashed rgba(255,255,255,.22);background:rgba(255,255,255,.02);width:100%;text-align:left;color:#fff}
+.pfplus{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--acc);background:var(--accsoft)}
+.pfadd b{display:block;font-size:17px;font-weight:800}
+.pfadd small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+.pfnote{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.045);border:1px solid var(--rim);font-size:13px;line-height:1.45;color:#C9D2EA}
+.pfnote svg{flex:none;margin-top:1px;color:var(--acc)}
+.pfnote.amber{background:var(--leftsoft);border-color:rgba(245,180,60,.35);color:#F8D79A}
+.pfnote.amber svg{color:var(--left)}
+.pfnote b{color:#fff}
+.pfpick .pfnote.amber{justify-content:center;text-align:center}
+.pfrem{display:flex;align-items:center;gap:10px;margin-top:16px;min-height:48px;font-size:14px;font-weight:700;color:#E6ECFA}
+.pfbox{width:26px;height:26px;border-radius:8px;background:rgba(255,255,255,.12);border:1px solid var(--rim);display:flex;align-items:center;justify-content:center;color:var(--accink)}
+.pfbox.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent}
+.pffoot{margin-top:14px;text-align:center;font-size:12.5px;color:var(--mut);line-height:1.45}
+.pfchip{display:inline-flex;align-items:center;gap:5px;height:48px;padding:0 12px 0 15px;border-radius:24px;background:var(--accsoft);border:1px solid rgba(54,242,228,.32);color:var(--acc);font-size:14px;font-weight:800;white-space:nowrap;flex:none}
+.pfchip .pfnmx{max-width:84px;overflow:hidden;text-overflow:ellipsis}
+.pfchip svg{color:var(--acc)}
+.pfhr{display:flex;align-items:center;gap:8px}
+.today .hd.pfhd{align-items:flex-end;margin-bottom:10px;gap:10px}
+.pfhl{flex:1;min-width:0}
+.pfh2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pfh2 .chip.wk{height:32px;margin:0;font-size:12px;padding:0 8px 0 10px;gap:3px}
+.pfhd h1{margin-top:3px}
+.pfprev{display:flex;flex-direction:column;align-items:center;margin:6px 0 2px}
+.pfsws{display:flex;justify-content:center;gap:12px;margin-top:12px}
+.pfsw{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
+.pfsw i{width:34px;height:34px;border-radius:50%;display:block}
+.pfsw.on{box-shadow:0 0 0 2px #0B1030,0 0 0 4px var(--acc)}
+.pfcurl{display:flex;align-items:center;gap:6px;color:var(--acc);font-size:13px;font-weight:800}
+.pfsheet{margin-top:12px}
+.pfsheet .pfrow{background:rgba(255,255,255,.04);border:1px solid var(--rim);min-height:72px}
+.pfsheet .pfrow.pfcur{border-color:rgba(54,242,228,.55);background:rgba(54,242,228,.08)}
+.pfsheet .pfadd{min-height:68px}
+.pfcard{margin-bottom:12px}
+.pfid{display:flex;align-items:center;gap:12px;margin-top:10px}
+.pfid .pfav{width:48px;height:48px;font-size:20px}
+.pfid b{display:block;font-size:18px;font-weight:800}
+.pfid small{display:block;font-size:12.5px;color:var(--mut);margin-top:1px}
+.pfbrow{display:flex;gap:10px;margin-top:12px}
+.pfbrow button{flex:1;height:48px;border-radius:24px;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px}
+.pfbp{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 16px var(--accglow)}
+.pfbs{background:var(--glass2);border:1px solid var(--rim);color:#fff}
+.pflnk{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;border-top:1px solid rgba(255,255,255,.06);font-size:15px;font-weight:700;color:#fff;text-align:left}
+.pflnk small{font-weight:600;color:var(--mut);font-size:12.5px;margin-left:auto;margin-right:6px}
+.pflnk.red{color:#FCA5A5}
+.pflnk svg{color:var(--mut)}
+/* Long profile names (Wren design check on PR #21): keep >= 8 px gaps in the headers. */
+/* Home (all widths, Wren re-check): the chip sits on the date row at the top right; "Home" and
+   the week pill get the row below. The chip keeps the usual 84 px name cap and ellipsizes after. */
+.today .hd.pfhd{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:8px;align-items:center}
+.today .hd.pfhd>.pfhl{display:contents}
+.today .pfhd .cap{grid-column:1;grid-row:1;white-space:nowrap}
+.today .pfhd>.pfchip{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-width:100%}
+.today .pfhd .pfh2{grid-column:1/-1;grid-row:2;min-width:0}
+.pfchip .pfnmx{min-width:0}
+.pfchip svg{flex:none}
+/* Workouts: the chip + New sit on the date row (top right), the title gets the row below.
+   The chip keeps as much of the name as fits (up to the usual 84 px) and ellipsizes after that. */
+.mw .hd{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:2px;align-items:center}
+.mw .hd>div:first-child{display:contents}
+.mw .hd .cap{grid-column:1;grid-row:1;white-space:nowrap}
+.mw .hd>.pfhr{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-width:100%}
+.mw .hd h1{grid-column:1/-1;grid-row:2}
+.mw .pfhr .pfchip{flex:0 1 auto;min-width:0}
+.mw .pfhr .newb{flex:none}
+/* The two-row Home header is ~40 px taller; tighten Home's vertical spacing so the stats row
+   still sits above the bottom nav at 360x800 (PR #16 check). */
+.today .hd.pfhd{row-gap:2px;margin-bottom:2px}
+.scr.today{padding-top:calc(12px + var(--st))}
+.today .scard{margin-top:6px}
+.today .k3{margin-top:6px}

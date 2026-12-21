@@ -121,12 +121,12 @@ def test_slice6_firmware_invariants():
     assert "LittleFS.format" not in cmp + store + web + ino
     task = _func_body(cmp, "static void compactTaskFn(")
     assert task.index("g_compacting = true") < task.index("xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(2000))")
-    assert 'snprintf(key, sizeof(key), "cmp_%04d%02d"' in task and "nvs.end()" in task
+    assert 'snprintf(key, sizeof(key), "c%s_%04d%02d", pid + 1' in task and "nvs.end()" in task
     # Sage: an escaped t/id skip is recorded as "skipped" (skp_YYYYMM = size), never as the done marker
     month = _func_body(cmp, "static int cmpMonth(")
     esc = month[month.index("s.skip == CMP_SKIP_ESCAPED"):month.index("if (s.skip) {")]
-    assert 'nvs.putUInt(skey, size)' in esc and "nvs.putUInt(mkey" not in esc and '"skp_%.4s%.2s"' in esc
-    assert 'snprintf(skey, sizeof(skey), "skp_%04d%02d", y, mo)' in task and "nvs.getUInt(skey, 0)" in task
+    assert 'nvs.putUInt(skey, size)' in esc and "nvs.putUInt(mkey" not in esc and '"s%.6s_%.4s%.2s"' in esc
+    assert 'snprintf(skey, sizeof(skey), "s%s_%04d%02d", pid + 1, y, mo)' in task and "nvs.getUInt(skey, 0)" in task
     tick = _func_body(cmp, "static void compactTick(")
     assert "voice" not in tick and "Wake" not in tick   # voice/wake trigger removed
     assert "heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL" in tick

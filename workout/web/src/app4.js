@@ -2,11 +2,11 @@
 // ---------- render ----------
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
- const m={pair:vPair,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,workouts:vWorkouts,wedit:vWEdit,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
+ const m={pair:vPair,profiles:vProfiles,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,workouts:vWorkouts,wedit:vWEdit,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
  if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
  const mdH=mwModal();
  const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
- APP.innerHTML=m()+(mdH!=null?mdH:modal())+(S.toast?'<div class="toast '+S.toast.c+(S.screen==='workouts'&&!S.modal?' mwb':'')+'" role="status">'+esc(S.toast.m)+'</div>':'');
+ APP.innerHTML=m()+(mdH!=null?mdH:(pfModal()||modal()))+(S.toast?'<div class="toast '+S.toast.c+(S.screen==='workouts'&&!S.modal?' mwb':'')+'" role="status">'+esc(S.toast.m)+'</div>':'');
  const af=APP.querySelector('[data-af]');if(af&&S.afFor!==S.modal)af.focus({preventScroll:true});S.afFor=af?S.modal:null;   // default focus (Cancel) only when the dialog opens
  if(fA&&document.activeElement===document.body){const f2=[...APP.querySelectorAll('[data-a]')].find(e=>e.dataset.a===fA&&e.dataset.k===fK);if(f2)f2.focus({preventScroll:true})}   // re-render replaced it: put focus back
  const sc2=APP.querySelector('.scr,.rb');if(sc2&&st&&key===lastKey)sc2.scrollTop=st;
@@ -38,7 +38,7 @@ resume(){S.wo=S.draft.wo;S.screen=S.draft.screen;S.draft=null;if(S.screen==='fle
  render()},
 // Test seam only (no button calls it): jump past the guided warm-up / cool-down, as the old checklist Start did
 fnext(){leaveBlock();save();render()},
-discard(){S.draft=null;try{localStorage.removeItem('bd_draft')}catch(e){}render()},
+discard(){S.draft=null;try{localStorage.removeItem(dkey())}catch(e){}render()},
 alt(v){S.wo.alt[v]=!S.wo.alt[v];render()},
 // Ready / check carry the step index they were rendered for; a repeat or stale tap is ignored
 // A timed item gets the 5 s lead-in first. (A per-side item's second side never comes through Ready: advanceSwitch starts it, so it has no lead-in.)
@@ -109,18 +109,18 @@ impmode(v){S.imp.mode=v;render()},
 impgo(){if(S.imp.mode==='replace'){S.modal='replace';render()}else applyImp()},
 impreplace(){dl('buddy-backup-before-replace-'+iso(nowDate()).replace(/-/g,'')+'.json',backup(false));S.modal=null;applyImp()},
 mute(){S.mute=!S.mute;lsSet('bd_mute',S.mute?'1':'0');if(!S.mute)beep();render()},
-repair(){S.pair={pin:'',err:'',tries:5,lock:0};S.screen='pair';render()},
 async pairgo(){
   const P=S.pair;if(P.pin.length<6||P.lock>clk())return;
   try{
     const r=await api.pair(P.pin);
-    if(r.ok){S.screen='today';P.err='';toast('Paired · key saved on this phone');api.loadAll();pump();render();return}
+    if(r.ok){lsSet('bd_profiles_seen','1');P.err='';toast('PIN accepted · this device is remembered');await pfBoot();return}
     P.pin='';
     if(r.locked){P.lock=clk()+r.locked*1000;P.err='';setTimeout(render,r.locked*1000)}
     else{P.tries=Math.max(1,P.tries-1);P.err='Wrong PIN · '+P.tries+' tries left'}
   }catch(e){P.err='Cannot reach Buddy — check Wi-Fi'}
   render();
-}};
+},
+};
 function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('Not a valid backup file')}
  if(!j||typeof j!=='object'||j.schema!==1||!j.plan||typeof j.plan!=='object'||!j.plan.days||typeof j.plan.days!=='object')return toast('Backup schema not recognised');
  if(JSON.stringify(j.plan).length>65536)return toast('Plan exceeds 64 KB device limit');
@@ -181,7 +181,7 @@ APP.addEventListener('click',e=>{if(lpFired||swSwallow){lpFired=false;swSwallow=
 APP.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;if(el.dataset.swipe)return act.sliderGo(el.dataset.a);   // a tap on the slider counts as activating it
  const f=act[el.dataset.a];if(f)f(el.dataset.v,el)});
 APP.addEventListener('change',e=>{const el=e.target,c=el.dataset.c;if(c==='pgex'){S.pg.ex=el.value;render()}else if(c==='rpex'){S.rp.ex=el.value;delete S.rp.sel.ex;render()}else if(c==='rpfex'){S.rp.fl.ex=el.value;S.rp.n=20;render()}else if(c==='impfile'&&el.files[0]){const f=el.files[0];f.text().then(t=>parseImp(t,f.name))}else if(c==='otafile'&&el.files[0])otaPick(el.files[0]);else if(c==='mwcopy'){S.mwn.copy=el.value;render()}});
-APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='mwname'){S.mwn.name=el.value;const n=wclean(el.value),ok=!!n;const b=$('#mwngo');if(b)b.disabled=!ok;const c=$('#mwnc');if(c)c.textContent=el.value.length+'/24';const d=$('#mwdup');if(d)d.textContent=ok&&nameTaken(n,S.mwn.skip)?'You already have a workout called this':''}
+APP.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==='pfname'){PF.f.name=[...el.value].slice(0,16).join('');el.value=PF.f.name;const pv=document.querySelector('.pfprev .pfav');if(pv)pv.textContent=pfInit(PF.f.name.trim()||'?');const b=$('#pfgo');if(b)b.disabled=!PF.f.name.trim();const c=$('#pfnc');if(c)c.textContent=[...PF.f.name].length+'/16';const nm=PF.f.name.trim().toLowerCase(),d=$('#pfdup');if(d)d.textContent=nm&&PF.list.some(p=>p.name.toLowerCase()===nm&&p.id!==PF.f.id)?'Another profile already has this name':''}else if(el.dataset.i==='mwname'){S.mwn.name=el.value;const n=wclean(el.value),ok=!!n;const b=$('#mwngo');if(b)b.disabled=!ok;const c=$('#mwnc');if(c)c.textContent=el.value.length+'/24';const d=$('#mwdup');if(d)d.textContent=ok&&nameTaken(n,S.mwn.skip)?'You already have a workout called this':''}
  else if(el.dataset.i==='mwq'){S.mwp.q=el.value;const p=$('#mwpl');if(p)p.innerHTML=pickRows()}
  else if(el.dataset.i==='notes'){S.wo.notes=el.value;const c=$('#ntc');if(c)c.textContent=el.value.length+'/500';save()}else if(el.dataset.i==='pin'){S.pair.pin=el.value.replace(/\D/g,'').slice(0,6);el.value=S.pair.pin;const b=$('#pairgo');if(b)b.disabled=S.pair.pin.length<6}else if(el.dataset.i==='cd'){S.cd[el.dataset.f]=el.value;if(el.dataset.f==='distance_km')el.classList.toggle('est',!el.value)}});
 // ---------- deterministic timer tick (Hale seam: window.__BUDDY_TEST__.tick()) ----------

@@ -68,6 +68,7 @@ export const ICO={ // 24x24 UI icons, drawn with the .i class
 'i-minus':'<path d="M5 12h14"/>',
 'i-up':'<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/>',
 'i-wifi':'<path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
+'i-users':'<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.7-3.6 3.3-5.4 6.2-5.4s5.5 1.8 6.2 5.4"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2"/><path d="M17.6 15c2 .7 3.3 2.4 3.7 5"/>','i-info':'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/>',
 'i-play':'<path fill="currentColor" d="M8 5.5v13l11-6.5z"/>',
 'i-alert':'<path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/>',
 'i-clock':'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',

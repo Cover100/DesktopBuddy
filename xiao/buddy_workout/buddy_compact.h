@@ -66,12 +66,12 @@ static int cmpWriteTmp(const char *path, const char *tmp, const CmpEntry *e, uin
 }
 
 // Compacts one month. Caller set g_compacting and holds g_fs_mutex.
-static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char *mkey, uint32_t http0) {
+static int cmpMonth(const char *pid, const char *mo, uint32_t size, Preferences &nvs, const char *mkey, uint32_t http0) {
   uint32_t t0 = millis();
   char path[40], tmp[48], rejp[40];
-  snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
+  snprintf(path, sizeof(path), "/data/p/%.7s/log/%s.ndjson", pid, mo);
   snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-  snprintf(rejp, sizeof(rejp), "/data/log/%s.rej", mo);
+  snprintf(rejp, sizeof(rejp), "/data/p/%.7s/log/%s.rej", pid, mo);
   CmpEntry *idx = (CmpEntry *)heap_caps_malloc(CMP_MAX_LINES * sizeof(CmpEntry), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   char *line = (char *)heap_caps_malloc(CMP_MAX_LINE + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   char *rej = (char *)heap_caps_malloc(CMP_REJ_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -92,7 +92,7 @@ static int cmpMonth(const char *mo, uint32_t size, Preferences &nvs, const char 
     f.close();
     cmpFeedEnd(&s);
     if (s.skip == CMP_SKIP_ESCAPED) {   // escaped t/id or key: untouched, recorded as SKIPPED at this size
-      char skey[12]; snprintf(skey, sizeof(skey), "skp_%.4s%.2s", mo, mo + 5);   // skp_YYYYMM (10 chars)
+      char skey[16]; snprintf(skey, sizeof(skey), "s%.6s_%.4s%.2s", pid + 1, mo, mo + 5);   // s<profile no>_YYYYMM
       Serial.printf("[compact] %s: skipped (escaped key) at %lu B, retried if the size changes\n", mo, (unsigned long)size);
       nvs.putUInt(skey, size); res = CMPR_DONE; goto out;
     }
@@ -144,8 +144,13 @@ static void compactTaskFn(void *) {
     int32_t today = hudTodayYmd();
     uint32_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
     uint32_t freeB = total > used ? total - used : 0;
-    char pick[8] = ""; uint32_t pickSize = 0; char mkey[12] = "";
-    File dir = LittleFS.open("/data/log");
+    // Profiles: scan every profile's log dir; markers carry the profile number (cmp_<n>_YYYYMM, NVS keys
+    // <= 15 chars), so one profile's marker never skips another profile's month.
+    char pick[8] = ""; uint32_t pickSize = 0; char mkey[16] = ""; char pickProf[8] = "";
+    for (int pi = 0; pi < g_prof_n && !pick[0]; pi++) {
+    const char *pid = g_profs[pi].id;
+    char ldir[40]; profLogDir(pid, ldir, sizeof(ldir));
+    File dir = LittleFS.open(ldir);
     if (dir && dir.isDirectory()) {
       File f = dir.openNextFile();
       while (f && !pick[0]) {            // first eligible month; the next tick handles the next one
@@ -156,18 +161,19 @@ static void compactTaskFn(void *) {
         String base = slash >= 0 ? name.substring(slash + 1) : name;
         if (base.endsWith(".ndjson") && base.length() == 14 && isValidMonthStr(base.substring(0, 7).c_str())) {
           int y = base.substring(0, 4).toInt(), mo = base.substring(5, 7).toInt();
-          char key[12]; snprintf(key, sizeof(key), "cmp_%04d%02d", y, mo);
-          char skey[12]; snprintf(skey, sizeof(skey), "skp_%04d%02d", y, mo);
+          char key[16]; snprintf(key, sizeof(key), "c%s_%04d%02d", pid + 1, y, mo);
+          char skey[16]; snprintf(skey, sizeof(skey), "s%s_%04d%02d", pid + 1, y, mo);
           if (cmpEligible(cmpMonthClosed(y, mo, today), g_time_ok, sz, nvs.getUInt(key, 0), nvs.getUInt(skey, 0), freeB)) {
-            memcpy(pick, base.c_str(), 7); pick[7] = '\0'; pickSize = sz; strcpy(mkey, key);
+            memcpy(pick, base.c_str(), 7); pick[7] = '\0'; pickSize = sz; strcpy(mkey, key); strcpy(pickProf, pid);
           }
         }
         if (!pick[0]) f = dir.openNextFile();
       }
       dir.close();
+    } else if (dir) dir.close();
     }
     if (pick[0] && !cmpAbortNow(http0)) {
-      int r = cmpMonth(pick, pickSize, nvs, mkey, http0);
+      int r = cmpMonth(pickProf, pick, pickSize, nvs, mkey, http0);
       if (r == CMPR_FAIL) { g_cmp_failures = g_cmp_failures + 1; Serial.printf("[compact] %s: failed, original kept\n", pick); }
       else if (r == CMPR_ABORT) Serial.printf("[compact] %s: aborted (activity), retry later\n", pick);
     }

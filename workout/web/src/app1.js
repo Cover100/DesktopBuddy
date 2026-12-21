@@ -9,27 +9,32 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const pulseEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('pulse-go');void e.offsetWidth;e.classList.add('pulse-go')};
 const rbEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('rb');void e.offsetWidth;e.classList.add('rb')};
-const S={screen:'today',phOpen:{wu:false,main:true,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
+const S={screen:'today',phOpen:{wu:false,main:true,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
-function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h}))):null)}
-function loadQ(){try{const raw=JSON.parse(lsGet('bd_q')||'[]');if(Array.isArray(raw))raw.forEach(x=>api.q.push({m:x.m,u:x.u,b:x.b,h:x.h||{},res:()=>{},rej:()=>{}}))}catch(e){}S.q=api.q.length}
+function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h,p:x.p}))):null)}
+// untagged queue items were queued before profiles: they belong to p1 (Cody)
+function loadQ(){try{const raw=JSON.parse(lsGet('bd_q')||'[]');if(Array.isArray(raw))raw.forEach(x=>api.q.push({m:x.m,u:x.u,b:x.b,h:x.h||{},p:x.p||'p1',res:()=>{},rej:()=>{}}))}catch(e){}S.q=api.q.length}
 const api={
   q:[],busy:false,retryTimer:null,
   key(){return lsGet('bd_key')||''},
   setKey(k){lsSet('bd_key',k);S.paired=!!k},
+  // Profiles: every data request names its profile (X-Buddy-Profile).
+  prof:null,
   async raw(method,url,body,extraHeaders){
     const headers=Object.assign({},extraHeaders||{});
     const k=api.key();
     if(k&&url!=='/api/pair'&&url!=='/api/ping'&&url!=='/api/health')headers['X-Buddy-Key']=k;
+    const pp=extraHeaders&&extraHeaders['X-Buddy-Profile']||api.prof;
+    if(pp&&!headers['X-Buddy-Profile'])headers['X-Buddy-Profile']=pp;
     const opts={method,headers,cache:'no-store'};
     if(body!=null)opts.body=body;
     const r=await fetch(url,opts);
-    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.screen='pair';S.pair.err='Session expired — please enter PIN again';render()}
+    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.modal=null;S.screen='pair';S.pair.err='This device is no longer trusted — please enter the PIN again';render()}
     return r;
   },
   enqueue(method,url,body,headers){
-    return new Promise((res,rej)=>{api.q.push({m:method,u:url,b:body,h:headers||{},res,rej});S.q=api.q.length;saveQ();pump()});
+    return new Promise((res,rej)=>{api.q.push({m:method,u:url,b:body,h:headers||{},p:api.prof||'p1',res,rej});S.q=api.q.length;saveQ();pump()});
   },
   rebuildLogs(){
     const merged=new Map();
@@ -85,12 +90,15 @@ const api={
     return{ok:false,status:r.status};
   },
   async loadAll(force){
-    if(!api.key())return;
+    if(!api.prof||!api.key())return;
+    const gen=api.prof;   // a switch while loading: drop the stale result
     try{
       const stR=await api.raw('GET','/api/status');
       if(stR.ok){S.status=await stR.json();S.online=true;if(!S.status.time_ok){api.raw('POST','/api/time',JSON.stringify({epoch_ms:clk()}),{'Content-Type':'application/json'}).catch(()=>{})}}
       DB.planLoaded=false;   // N-R3: a stale plan must never be synced while a reload runs or after it fails
       const pR=await api.raw('GET','/api/plan');
+      if(gen!==api.prof)return;   // switched profile meanwhile
+      if(pR.status===404){const j=await pR.clone().json().catch(()=>({}));if(j&&j.err==='profile_not_found'){pfGone(gen);return}}
       if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
       const mR=await api.raw('GET','/api/meta');
       if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
@@ -124,7 +132,7 @@ function pump(){
   if(api.busy||!api.q.length||!api.key())return;
   api.busy=true;
   const it=api.q[0];
-  api.raw(it.m,it.u,it.b,it.h).then(r=>{
+  api.raw(it.m,it.u,it.b,Object.assign({},it.h,{'X-Buddy-Profile':it.p||'p1'})).then(r=>{
     if(r.status===503){
       const sec=parseInt(r.headers.get('Retry-After')||'6',10)||6;
       toast('Buddy is busy – saving again in '+sec+' s…','t503',sec*1000);
@@ -134,6 +142,9 @@ function pump(){
       return;
     }
     if(r.status===401){api.busy=false;return}
+    if(r.status===404&&it.m!=='DELETE'){   // its profile was deleted: the write has nowhere to go, never another profile
+      return r.clone().json().catch(()=>({})).then(j=>{if(j&&j.err==='profile_not_found'){api.q.shift();S.q=api.q.length;saveQ();api.busy=false;pump()}
+        else{api.q.shift();S.q=api.q.length;saveQ();api.busy=false;toast('Save failed (HTTP 404) — not saved to Buddy','t503',5000);it.rej(new Error('HTTP 404'));pump()}})}
     const et=r.headers.get('ETag');
     if(et&&it.u==='/api/plan')DB.etags.plan=et;
     if(et&&it.u==='/api/meta')DB.etags.meta=et;
@@ -287,7 +298,8 @@ function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].
 const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
 const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>a+(e&&Array.isArray(e.sets)?e.sets.reduce((b,s)=>b+setVol(e.ex,s),0):0),0):0;
 // draft in localStorage on every state change (architecture §11)
-function save(){try{if(S.wo)localStorage.setItem('bd_draft',JSON.stringify({wo:S.wo,screen:S.screen,at:clk()}));else localStorage.removeItem('bd_draft')}catch(e){}}
+function dkey(p){p=p||api.prof||'p1';return p==='p1'?'bd_draft':'bd_draft_'+p}   // drafts are per profile; p1 keeps the old key
+function save(){try{if(S.wo)localStorage.setItem(dkey(),JSON.stringify({wo:S.wo,screen:S.screen,at:clk(),p:api.prof||'p1'}));else localStorage.removeItem(dkey())}catch(e){}}
 let audio;function unlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume()}catch(e){}}
 function beep(){try{navigator.vibrate&&navigator.vibrate([200,80,200]);if(S.mute)return;unlockAudio();if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
 // Soft per-hold beep: shorter, quieter and lower than the big completion alert; vibrates with a single number (the big alert uses a pattern array)

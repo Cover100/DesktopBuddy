@@ -269,7 +269,7 @@ def test_slice7_firmware_invariants():
     # routes: both registered, total within max_uri_handlers
     routes = re.findall(r'\{"(/[^"]*)",\s*HTTP_(\w+),', _func_body(web, "static void startHttpServer()"))
     assert ("/api/ota/arm", "POST") in routes and ("/api/ota", "POST") in routes
-    assert len(routes) == 22 and "cfg.max_uri_handlers = 24;" in web   # 22 with history delete
+    assert len(routes) == 24 and "cfg.max_uri_handlers = 24;" in web   # 22 with history delete
     # auth first in both handlers; upload closes the socket on early rejects
     arm = _func_body(ota, "static esp_err_t hOtaArm(")
     up = _func_body(ota, "static esp_err_t hOtaUpload(")
@@ -372,7 +372,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => 1797386400000 });' });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
-    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click(); for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
+    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}} for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
     await step('backup', "T.act.tab('backup'); for (let i = 0; i < 40 && !(S.status && S.status.ota); i++) await wait(50); T.render(); return $('#ota') && /Firmware update/.test($('#ota').textContent) && $('#ota .pill.ok').textContent === 'app0' ? 'ok' : 'no-card';");
     await shot('spa-ota-card-idle-360x800');
     // wrong image: caught in the browser before arming
