@@ -83,7 +83,14 @@ function chart(o){
 
   let g='';
   if(o.kind==='bar'){
-    const vals=pts.map(p=>p.v||0);
+    // Bucketed charts (Training, Cardio) drawn as a line with a point per bucket (Cody, 21 Dec 2026: line graphs instead of bars).
+    // Same buckets, y axis from 0, grid, x labels, tap targets and readout as the old bars.
+    // o.zero: a bucket with nothing logged is a real 0 (volume, sessions, minutes, distance), so the line dips to the baseline.
+    // Without o.zero (pace) an empty bucket is a gap: the line breaks there instead of dropping to 0 /km.
+    const n=pts.length,slot=pw/Math.max(1,n),hitW=Math.max(24,slot);
+    const cx=i=>n===1?L+pw/2:L+(i+.5)*slot;   // one bucket: centred
+    const on=p=>!!(p.has&&p.v>0);
+    const vals=pts.map(p=>on(p)?p.v:0);
     let hi=Math.max(...vals,1);hi=hi*1.15;
     const yi=v=>T+ph-(v/hi)*ph;
     const seen=new Set();
@@ -92,21 +99,32 @@ function chart(o){
       g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.10)"/>';
       if(!seen.has(lbl)){seen.add(lbl);g+='<text x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+esc(lbl)+'</text>'}
     }
-    const n=pts.length,slot=pw/Math.max(1,n),bw=Math.min(22,Math.max(4,slot-4)),hitW=Math.max(24,slot);
+    // Split into runs of neighbouring buckets that are drawn; each run of 2+ gets its own polyline
+    const runs=[];let run=[];
     pts.forEach((p,i)=>{
-      const cx=L+(i+.5)*slot,x=cx-bw/2,sel=i===si;
-      if(p.has&&p.v>0){
-        const y=yi(p.v),bh=Math.max(3,T+ph-y);
-        g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="#36F2E4"'+(p.cur?' opacity="0.55"':'')+(sel?' stroke="#FFFFFF" stroke-width="1.5"':'')+'/>';
-      }else{
-        g+='<rect x="'+x.toFixed(1)+'" y="'+(T+ph-2).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="2" rx="1" fill="rgba(255,255,255,.28)"/>';
+      if(o.zero||on(p))run.push(i);
+      else if(run.length){runs.push(run);run=[]}
+    });
+    if(run.length)runs.push(run);
+    runs.forEach(rn=>{
+      if(rn.length<2)return;
+      g+='<polyline fill="none" stroke="#36F2E4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+rn.map(i=>cx(i).toFixed(1)+','+yi(vals[i]).toFixed(1)).join(' ')+'"/>';
+    });
+    pts.forEach((p,i)=>{
+      const x=cx(i),sel=i===si;
+      if(on(p)){
+        // point on every bucket with data, so a lone session stays visible
+        g+='<circle cx="'+x.toFixed(1)+'" cy="'+yi(p.v).toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#FFFFFF':'#36F2E4')+'" stroke-width="2"'+(p.cur?' opacity="0.55"':'')+'/>';
+      }else if(o.zero){
+        // empty bucket on the baseline: small muted dot (was the grey stub of the bar chart)
+        g+='<circle cx="'+x.toFixed(1)+'" cy="'+(T+ph).toFixed(1)+'" r="2.5" fill="rgba(255,255,255,.28)"'+(sel?' stroke="#FFFFFF" stroke-width="1.5"':'')+'/>';
       }
-      g+='<rect x="'+(cx-hitW/2).toFixed(1)+'" y="'+T+'" width="'+hitW.toFixed(1)+'" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
+      g+='<rect x="'+(x-hitW/2).toFixed(1)+'" y="'+T+'" width="'+hitW.toFixed(1)+'" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
     });
     const xis=pickXIdxs(n);
     xis.forEach(i=>{
-      const cx=L+(i+.5)*slot,anc=i===0?'start':i===n-1?'end':'middle';
-      const tx=i===0?L:i===n-1?(W-R):cx;
+      const anc=n===1?'middle':i===0?'start':i===n-1?'end':'middle';
+      const tx=n===1?cx(i):i===0?L:i===n-1?(W-R):cx(i);
       g+='<text x="'+tx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="'+anc+'">'+esc(pts[i].lb)+'</text>';
     });
     return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg>'+(nonEmpty.length===1?'<div class="mut sm" style="text-align:center;margin-top:2px">1 entry · log another to see a trend</div>':'');
@@ -242,7 +260,7 @@ function vCharts(){
   const flPct=flTot?Math.round(flSum/flTot*100)+'%':'–';
   h+='<div class="card sec"><h2>Training</h2><div class="seg" style="margin:10px 0 6px"><button data-a="rptr" data-v="vol" aria-pressed="'+(R.tr==='vol')+'">Volume (kg)</button><button data-a="rptr" data-v="sess" aria-pressed="'+(R.tr==='sess')+'">Sessions</button></div>'+
     (R.tr==='vol'?'<div class="mut sm">Weighted volume · bodyweight reps count in Sessions</div>':'')+
-    chart({cid:'tr',kind:'bar',pts:trPts,empty:'No sessions in this range yet',a:'Training '+(R.tr==='vol'?'volume':'sessions')+', '+rg.rk})+
+    chart({cid:'tr',kind:'bar',zero:true,pts:trPts,empty:'No sessions in this range yet',a:'Training '+(R.tr==='vol'?'volume':'sessions')+', '+rg.rk})+
     '<div class="big" style="margin-top:10px"><div><b>'+streak()+'</b><small>streak</small></div><div><b>'+spw+'</b><small>sessions/wk</small></div><div><b>'+flPct+'</b><small>flexibility</small></div></div></div>';
 
   // 4.2 Per-Exercise Progression
@@ -305,7 +323,7 @@ function vCharts(){
     return{lb:b.lb,rl:b.rl,v:pv,has:pv>0,cur:b.cur,vf:fmtPace(pv)+' /km'};
   });
   h+='<div class="card sec"><h2>Cardio</h2><div class="chips" style="margin:10px 0 6px">'+[['min','Minutes'],['dist','Distance'],['pace','Pace']].map(([k,l])=>'<button class="chip" data-a="rpcm" data-v="'+k+'" aria-pressed="'+(R.cm===k)+'">'+l+'</button>').join('')+'</div>'+
-    chart({cid:'cd',kind:'bar',pts:cdPts,fmtY:R.cm==='pace'?fmtPace:R.cm==='dist'?v=>v.toFixed(1):null,empty:'No cardio sessions in this range yet',cta:{a:'tab',v:'cardio',l:'Log cardio'},a:'Cardio '+R.cm+', '+rg.rk})+
+    chart({cid:'cd',kind:'bar',zero:R.cm!=='pace',pts:cdPts,fmtY:R.cm==='pace'?fmtPace:R.cm==='dist'?v=>v.toFixed(1):null,empty:'No cardio sessions in this range yet',cta:{a:'tab',v:'cardio',l:'Log cardio'},a:'Cardio '+R.cm+', '+rg.rk})+
     (R.cm==='dist'&&anyEst?'<div class="mut sm" style="margin-top:4px">Distance estimated from speed where not logged</div>':'')+
     (R.cm==='pace'&&inC.length?'<div class="mut sm" style="margin-top:4px">Lower pace (m:ss /km) is faster</div>':'')+
     '<div class="big" style="margin-top:10px"><div><b>'+Math.round(totMin)+'</b><small>total min</small></div><div><b>'+(spDen>0?(spNum/spDen).toFixed(1):'–')+'</b><small>avg km/h</small></div><div><b>'+inC.length+'</b><small>sessions</small></div></div></div>';
