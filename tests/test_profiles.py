@@ -292,7 +292,9 @@ def test_firmware_lockout_and_pin_display_unchanged():
     assert fn(web, "static bool requireAuth(") == fn(base_web, "static bool requireAuth(")
     # auto pairing PIN adds one line to hPair (signal loop() to clear the LCD overlay); everything else is unchanged
     strip = lambda f: f.replace("    g_pair_show_done = g_pair_show_done + 1;   // auto pairing PIN: loop() clears the overlay\n", "")
-    assert strip(fn(web, "static esp_err_t hPair(")) == fn(base_web, "static esp_err_t hPair(")
+    # PR #22 is merged, so origin/main has the line too: strip it from both sides. Any other hPair change still fails.
+    assert "g_pair_show_done = g_pair_show_done + 1;" in fn(web, "static esp_err_t hPair(")   # the line itself stays
+    assert strip(fn(web, "static esp_err_t hPair(")) == strip(fn(base_web, "static esp_err_t hPair("))
     base_ino = subprocess.run(["git", "show", "origin/main:xiao/buddy_workout/buddy_workout.ino"], cwd=REPO_ROOT,
                               capture_output=True, text=True, check=True).stdout
     # the button handling (3 s hold shows the PIN) is untouched

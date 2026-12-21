@@ -190,9 +190,14 @@ int main() {
   CHECK(pairShowTick(s, 81000)); CHECK(s.state == 2);                 // timeout -> rest
   CHECK(!pairShowRequest(s, 100000));                                  // rest ignores
   CHECK(pairShowRequest(s, 141000)); CHECK(s.start == 141000);        // after rest
-  for (uint32_t t = 141000; t <= 141000 + 200000; t += 20000) pairShowRequest(s, t);
-  CHECK(s.until == 141000 + 180000);                                   // cap
-  CHECK(pairShowTick(s, 141000 + 180000));
+  // keep-alives every 20 s; stop before the cap. A request exactly at the cap (start + 180 s) already finds the
+  // burst ran out (now >= until) and moves to rest, so ticking at the cap afterwards would return false.
+  for (uint32_t t = 141000; t < 141000 + 180000; t += 20000) pairShowRequest(s, t);
+  CHECK(s.until == 141000 + 180000);                                   // cap holds
+  CHECK(s.state == 1);                                                // still showing just before the cap
+  CHECK(!pairShowTick(s, 141000 + 180000 - 1)); CHECK(s.state == 1);
+  CHECK(pairShowTick(s, 141000 + 180000)); CHECK(s.state == 2);        // ends at the cap
+  CHECK(!pairShowRequest(s, 141000 + 180000)); CHECK(s.state == 2);   // a request at the cap is refused (rest)
   PairShow p = {0, 0, 0, 0};
   pairShowRequest(p, 5000); CHECK(pairShowPaired(p)); CHECK(p.state == 0);
   CHECK(pairShowRequest(p, 6000));                                    // no rest after pairing
