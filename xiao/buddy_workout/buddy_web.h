@@ -12,6 +12,7 @@
 #include <esp_random.h>
 #include <sys/time.h>
 #include "buddy_store.h"
+#include "buddy_pair_show.h"   // auto pairing PIN timing logic
 #include "web_bundle.h"
 #include "buddy_hud.h"
 #include "buddy_ota_core.h"
@@ -416,8 +417,18 @@ static esp_err_t hSetupPost(httpd_req_t *req) {
   return ESP_OK;
 }
 
+// Auto pairing PIN: GET /api/ping?pair=1 from an unpaired browser on the pairing screen asks loop() to show
+// the PIN on the LCD (buddy_pair_show.h). The response is unchanged and never contains the PIN.
+static volatile uint32_t g_pair_show_req = 0;   // bumped by hPing, handled by loop()
+static volatile uint32_t g_pair_show_done = 0;  // bumped by hPair after a successful pairing
+
 static esp_err_t hPing(httpd_req_t *req) {
   httpStamp();
+  char q[64] = "", v[4] = "";
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
+      httpd_query_key_value(q, "pair", v, sizeof(v)) == ESP_OK && strcmp(v, "1") == 0 && !g_softap_active) {
+    g_pair_show_req = g_pair_show_req + 1;
+  }
   return sendJson(req, "200 OK", "{\"ok\":true}");
 }
 
@@ -456,6 +467,7 @@ static esp_err_t hPair(httpd_req_t *req) {
   if (constTimeEq(gotPin, g_pair_pin)) {
     g_pair_failures = 0;
     g_pair_lockout_until = 0;
+    g_pair_show_done = g_pair_show_done + 1;   // auto pairing PIN: loop() clears the overlay
     char resp[96];
     snprintf(resp, sizeof(resp), "{\"key\":\"%s\"}", g_api_key);
     return sendJson(req, "200 OK", resp);

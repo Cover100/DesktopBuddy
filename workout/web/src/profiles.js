@@ -41,7 +41,7 @@ function pfGone(id){const p=pfById(id),sv=pfSaved();PF.gone=(p&&p.name)||(sv&&sv
 async function pfBoot(){
  loadQ();
  // New device (Cody, 12:30): the 6-digit PIN on the Buddy's LCD first, same screen and /api/pair as before.
- if(!api.key()){S.screen='pair';render();return}
+ if(!api.key()){S.screen='pair';render();pairPinShow();return}
  try{await pfFetch()}catch(e){if(!api.key())return;S.online=false;S.screen='profiles';PF.err=1;render();setTimeout(pfBoot,5000);return}
  PF.err=0;
  const sv=pfSaved();
@@ -136,3 +136,14 @@ Object.assign(act,{
 });
 APP.addEventListener('click',e=>{const b=e.target.closest('[data-a="pfpick"],[data-a^="pfsw"]');if(!b)return;
  if(b.dataset.a==='pfpick'&&S.modal==='pfswitch'){e.stopImmediatePropagation();pfAskSwitch(b.dataset.v)}},true);
+
+// Auto pairing PIN: while the pairing screen is open, ask the Buddy to show the PIN on its LCD
+// (GET /api/ping?pair=1, open route, response never contains the PIN). Repeated every 20 s as a keep-alive;
+// the Buddy keeps it up for 60 s after the last request, at most 180 s per burst.
+let pairPinTimer=null;
+function pairPinShow(){
+ if(pairPinTimer){clearInterval(pairPinTimer);pairPinTimer=null}
+ const ping=()=>{if(S.screen!=='pair'||api.key()){clearInterval(pairPinTimer);pairPinTimer=null;return}
+  fetch('/api/ping?pair=1',{cache:'no-store'}).catch(()=>{})};
+ ping();pairPinTimer=setInterval(ping,20000);
+}

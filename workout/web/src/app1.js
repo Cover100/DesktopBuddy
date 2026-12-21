@@ -30,7 +30,7 @@ const api={
     const opts={method,headers,cache:'no-store'};
     if(body!=null)opts.body=body;
     const r=await fetch(url,opts);
-    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.modal=null;S.screen='pair';S.pair.err='This device is no longer trusted — please enter the PIN again';render()}
+    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.modal=null;S.screen='pair';S.pair.err='This device is no longer trusted — please enter the PIN again';render();pairPinShow()}
     return r;
   },
   enqueue(method,url,body,headers){

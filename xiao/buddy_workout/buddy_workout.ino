@@ -782,6 +782,41 @@ void loop() {
     showOverlay(600000u);
   }
 
+  // Auto pairing PIN: a pairing screen asked for the PIN (GET /api/ping?pair=1), or a device just paired.
+  {
+    static uint32_t seenReq = 0, seenDone = 0;
+    static PairShow pairShow = {0, 0, 0, 0};
+    static bool autoOverlay = false;   // the overlay on screen was started by a pairing request
+    uint32_t reqN = g_pair_show_req, doneN = g_pair_show_done;
+    if (doneN != seenDone) {
+      seenDone = doneN;
+      if (pairShowPaired(pairShow) && autoOverlay && overlayUntil && !g_softap_active) {
+        overlayUntil = 0;
+        tft.fillScreen(C_BG);
+        prevBox[0] = prevBox[1] = boxEmpty();
+      }
+      autoOverlay = false;
+    }
+    if (reqN != seenReq) {
+      seenReq = reqN;
+      if (!g_softap_active && pairShowRequest(pairShow, now)) {
+        if (!overlayUntil || autoOverlay || (int32_t)(pairShow.until - overlayUntil) > 0) {
+          overlayUntil = pairShow.until;
+          autoOverlay = true;
+          overlayDrawn = false;
+        }
+      }
+    }
+    if (autoOverlay && overlayUntil && (int32_t)(pairShow.until - overlayUntil) > 0) overlayUntil = pairShow.until;
+    if (pairShowTick(pairShow, now) && autoOverlay && overlayUntil && !g_softap_active) {
+      overlayUntil = 0;
+      autoOverlay = false;
+      tft.fillScreen(C_BG);
+      prevBox[0] = prevBox[1] = boxEmpty();
+    }
+    if (!overlayUntil) autoOverlay = false;
+  }
+
   // PIN/IP info overlay mode
   if (overlayUntil) {
     if (!g_softap_active && (int32_t)(now - overlayUntil) >= 0) {
