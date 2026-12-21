@@ -2592,9 +2592,11 @@ S.rp.v = 'charts'; A.tab('progress'); await wait(80);
 { const html = document.documentElement.outerHTML; for (const c of ['#111827', '#6B7280', '#E5E7EB']) if (qa('svg.ch *').some(e => (e.getAttribute('stroke') || '') === c || (e.getAttribute('fill') || '') === c || (e.getAttribute('style') || '').includes(c))) return '3-light-colour-' + c; }
 const charts = qa('svg.ch');
 if (!charts.length) return '3-no-charts';
-const zero = qa('svg.ch rect').filter(r => r.getAttribute('height') === '2');
-if (!zero.length) return '3-no-zero-bars';
-if (zero.some(r => r.getAttribute('fill') !== 'rgba(255,255,255,.28)')) return '3-zero-bar-fill ' + zero[0].getAttribute('fill');
+// Line graphs (21 Dec 2026): empty buckets are small muted dots on the baseline instead of grey 2 px stubs
+const zero = qa('svg.ch circle').filter(c => c.getAttribute('fill') === 'rgba(255,255,255,.28)');
+if (!zero.length) return '3-no-zero-dots';
+if (zero.some(c => c.getAttribute('r') !== '2.5')) return '3-zero-dot-size ' + zero[0].getAttribute('r');
+if (qa('svg.ch rect').some(r => r.getAttribute('fill') !== 'transparent')) return '3-bars-left';
 const selPts = qa('svg.ch circle').filter(c => c.getAttribute('r') === '6' && c.getAttribute('stroke') !== '#FFFFFF');
 if (selPts.length) return '3-selected-stroke ' + selPts[0].getAttribute('stroke');
 
