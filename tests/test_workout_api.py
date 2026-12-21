@@ -124,10 +124,10 @@ def test_plan_and_meta_atomic_put_etag_and_boot_recovery(tmp_path: Path, buddy):
     )
     assert code == 200
     assert hdrs2["ETag"] != etag1
-    assert (srv.store.root / "plan.json.bak").exists()
+    assert (srv.store.root / "p" / "p1" / "plan.json.bak").exists()   # profiles: plan lives in the profile dir
 
     # Boot recovery: delete stray .tmp, restore missing file from .bak
-    stray = srv.store.root / "plan.json.tmp"
+    stray = srv.store.root / "p" / "p1" / "plan.json.tmp"
     stray.write_text("partial-write")
     srv.store.plan_path.unlink()
     srv.store.recover_at_boot()

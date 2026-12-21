@@ -249,6 +249,8 @@ static esp_err_t sendJson(httpd_req_t *req, const char *status, const char *json
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }
 
+// Device key (pairing): every data and admin route needs the key a device got from POST /api/pair with the
+// 6-digit PIN shown on the LCD. Profiles (Cody, 21 Dec 12:30): a new device enters the PIN once, then picks a profile.
 static bool requireAuth(httpd_req_t *req) {
   httpStamp();   // any request aborts a running compaction within one chunk (Slice 6)
   char hdr[48] = "";
@@ -262,6 +264,29 @@ static bool requireAuth(httpd_req_t *req) {
   }
   return true;
 }
+
+// ---- profile selection ----
+// The SPA names the profile with the X-Buddy-Profile header (or ?p= for links). Without either, a
+// request comes from a cached pre-profiles page or an old queued write and maps to p1, the profile that
+// holds all pre-profiles data. An unknown or deleted id is 404 profile_not_found, never another profile.
+static bool profSelect(httpd_req_t *req) {
+  char id[12] = "";
+  bool given = httpd_req_get_hdr_value_str(req, "X-Buddy-Profile", id, sizeof(id)) == ESP_OK && id[0];
+  if (!given) {
+    char q[96] = "";
+    given = httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "p", id, sizeof(id)) == ESP_OK && id[0];
+  }
+  if (!g_prof_ready) { sendJson(req, "500 Internal Server Error", "{\"err\":\"fs_unavailable\"}"); return false; }
+  if (!given) {
+    if (profFind("p1") < 0) { sendJson(req, "404 Not Found", "{\"err\":\"profile_not_found\"}"); return false; }
+    strlcpy(g_prof_cur, "p1", sizeof(g_prof_cur));
+    return true;
+  }
+  if (profFind(id) < 0) { sendJson(req, "404 Not Found", "{\"err\":\"profile_not_found\"}"); return false; }
+  strlcpy(g_prof_cur, id, sizeof(g_prof_cur));
+  return true;
+}
+
 
 static bool checkWriteGate(httpd_req_t *req, bool fsWriter = true) {
   if (otaActive()) {                 // Slice 7: no log/plan/HUD writes while an update is armed or running
@@ -578,9 +603,16 @@ static esp_err_t putFileWithIfMatch(httpd_req_t *req, const char *path, size_t m
 
 static esp_err_t hPlanGet(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
-  return serveFileWithEtag(req, "/data/plan.json", "application/json");
+  if (!profSelect(req)) return ESP_OK;
+  char path[40]; storePlanPath(path, sizeof(path));
+  return serveFileWithEtag(req, path, "application/json");
 }
-static esp_err_t hPlanPut(httpd_req_t *req) { return putFileWithIfMatch(req, "/data/plan.json", MAX_PLAN_BYTES); }
+static esp_err_t hPlanPut(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!profSelect(req)) return ESP_OK;
+  char path[40]; storePlanPath(path, sizeof(path));
+  return putFileWithIfMatch(req, path, MAX_PLAN_BYTES);
+}
 
 static esp_err_t hMetaGet(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
@@ -590,6 +622,7 @@ static esp_err_t hMetaPut(httpd_req_t *req) { return putFileWithIfMatch(req, "/d
 
 static esp_err_t hLogList(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
+  if (!profSelect(req)) return ESP_OK;
   xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
   String json = storeListMonthsJson();
   xSemaphoreGive(g_fs_mutex);
@@ -614,8 +647,8 @@ static esp_err_t hLogMonthGet(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   char mo[8];
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
-  char path[40];
-  snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
+  if (!profSelect(req)) return ESP_OK;
+  char path[48]; storeLogPath(path, sizeof(path), mo);
   // Slice 6 race fix: the existence check is never done unlocked here; it runs under g_fs_mutex inside.
   return serveFileWithEtag(req, path, "application/x-ndjson", true);
 }
@@ -625,6 +658,7 @@ static esp_err_t hLogMonthPost(httpd_req_t *req) {
   if (!checkWriteGate(req)) return ESP_OK;
   char mo[8];
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
+  if (!profSelect(req)) return ESP_OK;
   if (req->content_len == 0) return sendJson(req, "400 Bad Request", "{\"err\":\"empty_line\"}");
   if (req->content_len > MAX_LOG_LINE_BYTES) return sendJson(req, "413 Payload Too Large", "{\"err\":\"line_too_large\"}");
   size_t len = 0;
@@ -646,8 +680,9 @@ static esp_err_t hLogMonthPost(httpd_req_t *req) {
 static esp_err_t hLogMonthPut(httpd_req_t *req) {
   char mo[8];
   if (!extractMonthFromUri(req->uri, mo)) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_month\"}");
-  char path[40];
-  snprintf(path, sizeof(path), "/data/log/%s.ndjson", mo);
+  if (!requireAuth(req)) return ESP_OK;   // before profSelect: an unpaired device learns nothing about profile ids
+  if (!profSelect(req)) return ESP_OK;
+  char path[48]; storeLogPath(path, sizeof(path), mo);
   return putFileWithIfMatch(req, path, MAX_LOG_MONTH_PUT_BYTES, true);
 }
 
@@ -728,6 +763,7 @@ static esp_err_t hBuddyPut(httpd_req_t *req) {
 static esp_err_t hLogDelete(httpd_req_t *req) {
   if (!requireAuth(req)) return ESP_OK;
   if (!checkWriteGate(req)) return ESP_OK;
+  if (!profSelect(req)) return ESP_OK;
   char q[96] = "", t[12] = "", id[48] = "";
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK ||
       httpd_query_key_value(q, "t", t, sizeof(t)) != ESP_OK ||
@@ -748,6 +784,76 @@ static esp_err_t hLogDelete(httpd_req_t *req) {
   return sendJson(req, "200 OK", buf);
 }
 
+// GET /api/profiles: the profile list with workout counts (device key required).
+static esp_err_t hProfilesGet(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!g_prof_ready) return sendJson(req, "500 Internal Server Error", "{\"err\":\"fs_unavailable\"}");
+  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  String json = profListJson();
+  xSemaphoreGive(g_fs_mutex);
+  return sendJson(req, "200 OK", json.c_str());
+}
+
+// POST /api/profiles: {"op":"create","name":"Alex","color":2} | {"op":"update","id":"p2","name":..,"color":..}
+// | {"op":"delete","id":"p2"}. One route for every profile change keeps the handler count within 24.
+static esp_err_t hProfilesPost(httpd_req_t *req) {
+  if (!requireAuth(req)) return ESP_OK;
+  if (!checkWriteGate(req)) return ESP_OK;
+  if (!g_prof_ready) return sendJson(req, "500 Internal Server Error", "{\"err\":\"fs_unavailable\"}");
+  size_t len = 0;
+  uint8_t *body = readBodyAlloc(req, 512, &len);
+  if (!body) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_body\"}");
+  String j((const char *)body);
+  free(body);
+  char op[12] = "", id[12] = "", name[PROF_NAME_MAX * 4 + 1] = "";
+  profJsonStr(j, 0, "op", op, sizeof(op));
+  bool hasId = profJsonStr(j, 0, "id", id, sizeof(id)) >= 0;
+  bool hasName = profJsonStr(j, 0, "name", name, sizeof(name)) >= 0;
+  int c = j.indexOf("\"color\":");
+  int color = c >= 0 ? atoi(j.c_str() + c + 8) : -1;
+  if (hasName) {   // trim spaces
+    String t(name); t.trim(); strlcpy(name, t.c_str(), sizeof(name));
+  }
+  if (color < -1 || color > 4) return sendJson(req, "400 Bad Request", "{\"err\":\"bad_color\"}");
+  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  if (strcmp(op, "create") == 0) {
+    if (!hasName || !profNameOk(name)) { xSemaphoreGive(g_fs_mutex); return sendJson(req, "400 Bad Request", "{\"err\":\"bad_name\"}"); }
+    int idx = profCreate(name, color < 0 ? g_prof_n % 5 : color);
+    xSemaphoreGive(g_fs_mutex);
+    if (idx == -2) return sendJson(req, "409 Conflict", "{\"err\":\"profile_limit\"}");
+    if (idx < 0) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
+    String out = profListJson();
+    httpd_resp_set_status(req, "201 Created");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, out.c_str(), out.length());
+  }
+  int idx = hasId ? profFind(id) : -1;
+  if (idx < 0) { xSemaphoreGive(g_fs_mutex); return sendJson(req, "404 Not Found", "{\"err\":\"profile_not_found\"}"); }
+  if (strcmp(op, "update") == 0) {
+    if (hasName && !profNameOk(name)) { xSemaphoreGive(g_fs_mutex); return sendJson(req, "400 Bad Request", "{\"err\":\"bad_name\"}"); }
+    Prof old = g_profs[idx];
+    if (hasName) strlcpy(g_profs[idx].name, name, sizeof(g_profs[idx].name));
+    if (color >= 0) g_profs[idx].color = (uint8_t)color;
+    bool ok = profSave();
+    if (!ok) g_profs[idx] = old;
+    xSemaphoreGive(g_fs_mutex);
+    if (!ok) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
+  } else if (strcmp(op, "delete") == 0) {
+    bool ok = profDelete(idx);
+    if (ok) { g_last_workout_ymd = 0; g_hud_rescan = true; }
+    xSemaphoreGive(g_fs_mutex);
+    if (!ok) return sendJson(req, "500 Internal Server Error", "{\"err\":\"write_failed\"}");
+  } else {
+    xSemaphoreGive(g_fs_mutex);
+    return sendJson(req, "400 Bad Request", "{\"err\":\"bad_op\"}");
+  }
+  xSemaphoreTake(g_fs_mutex, portMAX_DELAY);
+  String out = profListJson();
+  xSemaphoreGive(g_fs_mutex);
+  return sendJson(req, "200 OK", out.c_str());
+}
+
 #include "buddy_ota.h"   // Slice 7 handlers + rollback-safe boot (needs the helpers above)
 
 static void startHttpServer() {
@@ -760,7 +866,7 @@ static void startHttpServer() {
   cfg.recv_wait_timeout = 5;
   cfg.send_wait_timeout = 5;
   cfg.stack_size = 8192;
-  cfg.max_uri_handlers = 24;       // 22 routes registered (history delete), 2 spare
+  cfg.max_uri_handlers = 24;       // 24 routes registered (profiles), 0 spare
   cfg.uri_match_fn = httpd_uri_match_wildcard;
 
   if (httpd_start(&g_httpd, &cfg) != ESP_OK) {
@@ -789,8 +895,10 @@ static void startHttpServer() {
     {"/api/buddy",  HTTP_POST, hBuddyPost,    nullptr},
     {"/api/buddy",  HTTP_GET,  hBuddyGet,     nullptr},
     {"/api/buddy",  HTTP_PUT,  hBuddyPut,     nullptr},
-    {"/api/ota/arm", HTTP_POST, hOtaArm,      nullptr},   // Slice 7, paired key
-    {"/api/ota",    HTTP_POST, hOtaUpload,    nullptr},   // Slice 7, paired key + valid arm
+    {"/api/ota/arm", HTTP_POST, hOtaArm,      nullptr},   // Slice 7, valid arm
+    {"/api/ota",    HTTP_POST, hOtaUpload,    nullptr},   // Slice 7, valid arm
+    {"/api/profiles", HTTP_GET,  hProfilesGet,  nullptr},   // profiles list
+    {"/api/profiles", HTTP_POST, hProfilesPost, nullptr},   // profiles create / update / delete
   };
   static_assert(sizeof(routes) / sizeof(routes[0]) <= 24, "raise cfg.max_uri_handlers");
   for (const auto &r : routes) httpd_register_uri_handler(g_httpd, &r);

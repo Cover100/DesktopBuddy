@@ -533,11 +533,12 @@ static void hudDrainEvents(uint32_t now) {
 // Read today's month file once a day so a reboot does not forget an already-logged workout.
 static bool hudScanTodayLog(int32_t ymd) {
   if (!g_fs_ok || ymd <= 0) return true;
-  char path[40];
-  snprintf(path, sizeof(path), "/data/log/%04ld-%02ld.ndjson", (long)(ymd / 10000), (long)((ymd / 100) % 100));
   static char line[1024];
   // N2: never block loop() (LCD) behind a compaction run; on timeout the caller retries next second.
   if (xSemaphoreTake(g_fs_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+  for (int pi = 0; pi < g_prof_n; pi++) {   // profiles: the shared LCD counts a workout logged in any profile
+  char path[48];
+  snprintf(path, sizeof(path), "/data/p/%s/log/%04ld-%02ld.ndjson", g_profs[pi].id, (long)(ymd / 10000), (long)((ymd / 100) % 100));
   if (LittleFS.exists(path)) {
     File f = LittleFS.open(path, "r");
     while (f && f.available()) {
@@ -546,6 +547,7 @@ static bool hudScanTodayLog(int32_t ymd) {
       if (hudWorkoutYmdFromLine(line) == ymd) { g_last_workout_ymd = hudLoggedTodayUpdate(g_last_workout_ymd, ymd, ymd); break; }
     }
     if (f) f.close();
+  }
   }
   xSemaphoreGive(g_fs_mutex);
   return true;

@@ -196,7 +196,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
       const pin = document.querySelector('#pin');
       pin.value = '482913';
       pin.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('#pairgo').click();
+      document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 50));
         if (window.__BUDDY_TEST__.S.screen === 'today') return true;
@@ -439,7 +439,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const pin = document.querySelector('#pin');
       pin.value = '482913';
       pin.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('#pairgo').click();
+      document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 50));
         if (window.__BUDDY_TEST__.DB.logsLoaded && window.__BUDDY_TEST__.DB.months.size === 4) return true;
@@ -638,7 +638,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.enable'); await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
-    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click(); for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
+    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}} for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
     // Tue 15 Dec 2026, 17:00 Brisbane = Week 1 of 4 (Build)
     await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
       "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
@@ -840,7 +840,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.enable'); await send('Runtime.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => 1797386400000 });' });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
-    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click(); for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
+    await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}} for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
     await step('before', "window.__snap = JSON.stringify(DB.logs.filter(l => l.t === 'session' && /^2026-11/.test(l.id)).map(l => [l.id, l.v, !!l.deleted]).sort()); window.__b0 = DB.months.get('2026-11').bytes;" +
       "const live = DB.logs.filter(l => l.t === 'session' && !l.deleted && /^2026-11/.test(l.id)).map(l => l.id).sort().join(','); return live === '2026-11-03-a,2026-11-09-c' ? 'ok' : 'live ' + live;");
     fs.writeFileSync(flag, '1'); for (let i = 0; i < 200 && !fs.existsSync(done); i++) await sleep(50);
@@ -919,7 +919,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -1089,7 +1089,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -1340,7 +1340,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -1637,7 +1637,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -1737,7 +1737,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -1989,7 +1989,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.navigate', { url: baseUrl + '/' });
     await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
 
@@ -2075,7 +2075,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.enable'); await send('Runtime.enable');
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -2269,7 +2269,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -2448,7 +2448,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -2673,7 +2673,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -2812,7 +2812,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -2950,7 +2950,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -3186,7 +3186,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     const loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -3301,7 +3301,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     let loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');
@@ -3422,7 +3422,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     let loaded = await evalJs('(async () => {' +
-      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();" +
+      "const pin = document.querySelector('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}}" +
       'for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (window.__BUDDY_TEST__.DB.logsLoaded) return true; } return false; })()');
     if (!loaded) throw new Error('Failed to load logs');
     const flow = await evalJs('(async () => {' + process.argv[2] + '})()');

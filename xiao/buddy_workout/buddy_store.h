@@ -18,6 +18,7 @@ static const size_t MAX_LOG_MONTH_PUT_BYTES = 256 * 1024;
 static SemaphoreHandle_t g_fs_mutex = nullptr;
 static bool g_fs_ok = false;
 static void storeDropSeedLines();
+static void profBoot();   // buddy_profiles.h (included below storeWriteAtomic)
 
 static inline bool isValidMonthStr(const char *m) {
   if (!m || strlen(m) != 7) return false;
@@ -89,9 +90,9 @@ static bool storeInit(bool allowFirstFormat) {
     return false;
   }
   if (!LittleFS.exists("/data")) LittleFS.mkdir("/data");
-  if (!LittleFS.exists("/data/log")) LittleFS.mkdir("/data/log");
   recoverDir("/data");
-  recoverDir("/data/log");
+  // Legacy (pre-profiles) log dir: recover it before the migration moves it (profiles: profBoot).
+  if (LittleFS.exists("/data/log")) recoverDir("/data/log");
 
   // Ensure default meta.json exists
   if (!LittleFS.exists("/data/meta.json")) {
@@ -101,14 +102,7 @@ static bool storeInit(bool allowFirstFormat) {
       f.close();
     }
   }
-  // Ensure empty plan.json exists (SPA seeds default plan on first load if empty)
-  if (!LittleFS.exists("/data/plan.json")) {
-    File f = LittleFS.open("/data/plan.json", "w");
-    if (f) {
-      f.print("{}");
-      f.close();
-    }
-  }
+  profBoot();             // profiles: migrate legacy data into p1 "Cody" once, recover every profile dir
   storeDropSeedLines();   // Part A: old seeded baseline records go away once, idempotently
   Serial.printf("[fs] LittleFS 'spiffs' ready: used %u / total %u bytes\n",
                 (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
@@ -164,6 +158,7 @@ static bool storeWriteAtomic(const char *path, const uint8_t *data, size_t len, 
   return true;
 }
 
+#include "buddy_profiles.h"   // profiles instead of pairing: layout, migration, profile list
 static bool storeAppendLogLine(const char *month, const uint8_t *line, size_t len) {
   if (!g_fs_ok || !isValidMonthStr(month) || len == 0 || len > MAX_LOG_LINE_BYTES) return false;
   // Reject embedded newlines (NDJSON invariant: one compact JSON object per line)
@@ -175,7 +170,7 @@ static bool storeAppendLogLine(const char *month, const uint8_t *line, size_t le
   size_t used = LittleFS.usedBytes();
   if (total <= used || (total - used) < (len + 4096u)) return false;
   char path[40];
-  snprintf(path, sizeof(path), "/data/log/%s.ndjson", month);
+  storeLogPath(path, sizeof(path), month);
   // Hale PR #6 M1: a month restored from an older backup can end without '\n'; start a new line first,
   // otherwise the appended record is glued onto the last one and both are lost to the SPA.
   bool needNl = false;
@@ -197,7 +192,7 @@ static bool storeAppendLogLine(const char *month, const uint8_t *line, size_t le
 static String storeListMonthsJson() {
   String out = "[";
   if (!g_fs_ok) return "[]";
-  File dir = LittleFS.open("/data/log");
+  File dir = LittleFS.open(storeLogDirCur());
   if (!dir || !dir.isDirectory()) return "[]";
   bool first = true;
   File f = dir.openNextFile();
@@ -225,6 +220,7 @@ static String storeListMonthsJson() {
   out += "]";
   return out;
 }
+
 
 // ---- History delete + seed cleanup: atomic line-filter rewrite of month files ----
 // Same commit path as storeWriteAtomic and compaction: write + verify <path>.tmp, then storeCommitTmp()
@@ -326,7 +322,7 @@ static int storeFilterMonthChecked(const char *path, CmpDropFn drop, void *dctx,
 static char g_store_months[240][8];   // 20 years
 static int storeListMonthFiles() {
   int nm = 0;
-  File dir = LittleFS.open("/data/log");
+  File dir = LittleFS.open(storeLogDirCur());
   if (!dir || !dir.isDirectory()) return 0;
   File f = dir.openNextFile();
   while (f && nm < 240) {       // collect names first: never rename inside a directory walk
@@ -352,7 +348,7 @@ static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, 
   int removed = 0;
   for (int i = 0; i < nm; i++) {
     char path[40];
-    snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[i]);
+    storeLogPath(path, sizeof(path), g_store_months[i]);
     int r = storeFilterMonth(path, drop, dctx);
     if (r < 0) { *err = true; Serial.printf("[fs] filter %s failed, original kept\n", path); }
     else if (r > 0) { removed += r; (*monthsTouched)++; }
@@ -369,7 +365,7 @@ static int storeFilterAllMonths(CmpDropFn drop, void *dctx, int *monthsTouched, 
 static int storeDeleteMonthOp(int idx, int write, CmpWorkoutDel *k, void *ctx) {
   (void)ctx;
   char path[40];
-  snprintf(path, sizeof(path), "/data/log/%.7s.ndjson", g_store_months[idx]);
+  storeLogPath(path, sizeof(path), g_store_months[idx]);
   int r = storeFilterMonthChecked(path, cmpDropWorkout, k, write != 0);
   if (r < 0) Serial.printf("[fs] delete %s failed, original kept\n", path);
   return r;
