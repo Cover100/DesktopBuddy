@@ -101,7 +101,28 @@ static bool profLoad() {
     uint32_t num = (uint32_t)strtoul(p.id + 1, nullptr, 10) + 1;
     if (num > g_prof_next) g_prof_next = num;
   }
-  g_prof_ready = g_prof_n > 0;
+  // A readable file with an empty list is valid: every profile was deleted (B1). It stays migrated,
+  // so no profile is recreated. Only a file that is not a profiles.json (no "profiles" array, or
+  // entries but none readable) counts as unreadable and is rebuilt by profMigrate().
+  int pa = j.indexOf("\"profiles\":");
+  int lb = pa >= 0 ? j.indexOf('[', pa) : -1;
+  int rb = lb >= 0 ? j.indexOf(']', lb) : -1;
+  bool emptyList = rb >= 0 && j.substring(lb + 1, rb).indexOf('{') < 0;
+  g_prof_ready = g_prof_n > 0 || emptyList;
+  if (g_prof_ready && g_prof_n == 0 && nx < 0) {
+    // Older file without "next" and no profiles left: ids of leftover profile dirs are never reused.
+    File pd = LittleFS.open("/data/p");
+    if (pd && pd.isDirectory()) {
+      File f = pd.openNextFile();
+      while (f) {
+        String nm = f.name(); f.close();
+        int sl = nm.lastIndexOf('/'); String b = sl >= 0 ? nm.substring(sl + 1) : nm;
+        if (profIdOk(b.c_str())) { uint32_t n2 = (uint32_t)strtoul(b.c_str() + 1, nullptr, 10) + 1; if (n2 > g_prof_next) g_prof_next = n2; }
+        f = pd.openNextFile();
+      }
+      pd.close();
+    } else if (pd) pd.close();
+  }
   return g_prof_ready;
 }
 

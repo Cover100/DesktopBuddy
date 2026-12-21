@@ -199,10 +199,19 @@ class BuddyStore:
             ps = [p for p in doc["profiles"] if PROF_ID_RE.match(str(p.get("id", "")))]
         except Exception:
             return False
-        if not ps:
+        if not isinstance(doc["profiles"], list):
             return False
         self.profiles = ps
         self.next_id = max([int(doc.get("next", 1))] + [int(p["id"][1:]) + 1 for p in ps])
+        # An empty list is valid (every profile was deleted, B1): stay migrated, recreate nothing.
+        # A list with entries but none readable is treated as corrupt, as before.
+        if not ps and doc["profiles"]:
+            return False
+        if not ps and "next" not in doc:
+            pd = self.root / "p"
+            for d in pd.iterdir() if pd.is_dir() else []:
+                if PROF_ID_RE.match(d.name):
+                    self.next_id = max(self.next_id, int(d.name[1:]) + 1)
         return True
 
     def migrate_profiles(self) -> None:
