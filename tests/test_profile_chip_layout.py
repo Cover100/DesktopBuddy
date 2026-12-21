@@ -1,8 +1,10 @@
-"""Header layout with long profile names (Wren design check on PR #21).
+"""Header layout with long profile names (Wren design checks on PR #21).
 
-Home: at least 8 px between the profile chip and the "Week 2 of 4 · Build" pill.
+Home (all widths): the profile chip sits on the date row at the top right, at least 8 px
+from the date, and the week pill stays on the "Home" row below. "Sam B" and "Alexandra"
+show in full at 360 px; 16-character names keep a readable part of the name.
 Workouts: the New button stays fully on screen and at least 8 px from the chip.
-Checked for a short name, "Alexandra" and a 16-character name at 360x800 (plus 320 px wide),
+Checked for short, "Sam B", medium, 16-character and wide 16-character names at 360 and 320 px,
 and tapping the chip must still open the Switch profile sheet.
 """
 from __future__ import annotations
@@ -27,7 +29,7 @@ except ImportError:          # skipped where Playwright is not installed
 
 KEY = "k" * 32
 SPA = REPO_ROOT / "workout" / "web" / "dist" / "index.html"
-NAMES = {"short": "Sam", "medium": "Alexandra", "long16": "ChristopherXYZ12"}
+NAMES = {"short": "Sam", "samb": "Sam B", "medium": "Alexandra", "long16": "ChristopherXYZ12", "wide16": "WWWWWWWWWWWWWWWW"}
 MIN_GAP = 8
 
 MEASURE = r"""() => {
@@ -51,6 +53,8 @@ MEASURE = r"""() => {
   const nm = chip.querySelector('.pfnmx');
   o.nmShown = nm.getBoundingClientRect().width; o.nmEll = nm.scrollWidth > nm.clientWidth + 0.5;
   if (cap) { const rg = document.createRange(); rg.selectNodeContents(cap); o.capLines = rg.getClientRects().length; }
+  const wk2 = document.querySelector('.pfhd .chip.wk');
+  if (wk2) o.wkEll = wk2.scrollWidth > wk2.clientWidth + 0.5;
   o.scrollW = document.documentElement.scrollWidth;
   return o;
 }"""
@@ -111,21 +115,27 @@ def _sheet_opens(pg):
 
 @pytest.mark.parametrize("width", [360, 320])
 @pytest.mark.parametrize("who", list(NAMES))
-def test_home_chip_keeps_8px_from_week_pill(buddy, browser, who, width):
+def test_home_chip_on_date_row_and_name_readable(buddy, browser, who, width):
     url, ids = buddy
     ctx, pg = _open(browser, url, ids[who], NAMES[who], width, "home")
     try:
         m = pg.evaluate(MEASURE)
         assert "wk" in m, "week pill missing on Home"
-        assert m["gap"] >= MIN_GAP - 0.01, f"{NAMES[who]} at {width}px: chip/week gap {m['gap']:.1f}px {m}"
+        # chip on the date row (top right), week pill on the row below: no vertical overlap
+        assert not m["vOverlap"], f"{NAMES[who]} at {width}px: chip should be on the date row above the week pill {m}"
+        assert m["wk"][1] >= m["chip"][3] - 0.5, f"week pill should be below the chip {m}"
+        assert m["dateGap"] is not None, f"chip should share the date row {m}"
+        assert m["dateGap"] >= MIN_GAP - 0.01, f"{NAMES[who]} at {width}px: chip/date gap {m['dateGap']:.1f}px {m}"
+        assert m["capLines"] == 1, f"date should stay on one line {m}"
         assert m["chipH"] >= 47.5, "chip keeps its 48 px height"
-        if width == 360:   # mocked position: chip stays on the "Home" row beside the week pill
-            assert m["vOverlap"], f"chip should stay beside the week pill at 360px {m}"
-        if who == "short":
-            assert not m["nmEll"], f"short name should not be cut {m}"
-        if m["dateGap"] is not None:
-            assert m["dateGap"] >= MIN_GAP - 0.01, f"chip overlaps the date: {m}"
+        if who in ("short", "samb") or (who == "medium" and width == 360):
+            assert not m["nmEll"], f"{NAMES[who]} at {width}px: name should show in full {m}"
+        if who in ("long16", "wide16"):   # reasonable visibility: most of the 84 px name cap
+            need = 80 if width == 360 else 60
+            assert m["nmShown"] >= need, f"{NAMES[who]} at {width}px: only {m['nmShown']:.1f}px of the name shows {m}"
+        assert not m["wkEll"] if "wkEll" in m else True
         assert m["chip"][2] <= width - 0.5
+        assert m["scrollW"] <= width
         assert _sheet_opens(pg), "tapping the chip should open the Switch profile sheet"
     finally:
         ctx.close()
