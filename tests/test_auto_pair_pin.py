@@ -168,7 +168,10 @@ def test_firmware_source_reuses_ping_route_and_route_count_stays_24():
 def test_pairing_screen_copy_has_no_button_hold():
     html = SPA.read_text(encoding="utf-8")
     assert "Hold the Buddy button" not in html
-    assert "Your Buddy shows the PIN on its screen while this page is open." in html
+    assert "Look at your Buddy\\'s screen for the PIN. If it isn\\'t showing, it will appear again within about a minute." in html
+    ino = (FW / "buddy_workout.ino").read_text()
+    assert '"Clears when your phone is paired"' in ino
+    assert ino.count('"Short press to close | Hold 8s for Wi-Fi setup"') == 1, "SoftAP setup overlay keeps its footer"
     assert "/api/ping?pair=1" in html
 
 

@@ -166,8 +166,15 @@ static void drawInfoOverlay() {
   }
   tft.setTextColor(0x8410); // light grey
   tft.setTextSize(1);
-  tft.setCursor(16, 212);
-  tft.print("Short press to close | Hold 8s for Wi-Fi setup");
+  if (g_softap_active) {
+    tft.setCursor(16, 212);
+    tft.print("Short press to close | Hold 8s for Wi-Fi setup");
+  } else {
+    // PIN overlay (pairing): no button needed; centred footer
+    const char *foot = "Clears when your phone is paired";
+    tft.setCursor((320 - (int)strlen(foot) * 6) / 2, 212);   // default font: 6 px per char at size 1
+    tft.print(foot);
+  }
   overlayDrawn = true;
 }
 
