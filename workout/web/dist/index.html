@@ -916,7 +916,7 @@ const api={
     const opts={method,headers,cache:'no-store'};
     if(body!=null)opts.body=body;
     const r=await fetch(url,opts);
-    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.modal=null;S.screen='pair';S.pair.err='This device is no longer trusted — please enter the PIN again';render()}
+    if(r.status===401&&url!=='/api/pair'){api.setKey(null);S.modal=null;S.screen='pair';S.pair.err='This device is no longer trusted — please enter the PIN again';render();pairPinShow()}
     return r;
   },
   enqueue(method,url,body,headers){
@@ -1988,7 +1988,7 @@ function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row
  return '<div class="scr">'+tile('ex-treadmill',0).slice(0,0)+'<div class="cap">First time on this phone</div><h1 style="margin:4px 0 6px">Pair with your Buddy</h1><div class="mut">One minute, once per phone.</div>'+
  st(1,'Join Wi-Fi “Buddy-Setup”','First setup only. The password is on the Buddy screen.')+st(2,'Open buddy.local','If it will not load, type the IP address shown on the Buddy, e.g. 192.168.1.42.')+st(3,'Enter the 6-digit PIN','Shown on the Buddy screen.')+
  '<input class="in pin" id="pin" data-i="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="6-digit PIN" value="'+esc(P.pin)+'"'+(locked?' disabled':'')+'><div class="pe" role="alert" id="pe">'+esc(locked?'Too many tries. Wait 60 s and try again.':P.err)+'</div>'+
- '<button class="btn" id="pairgo" data-a="pairgo"'+(P.pin.length<6||locked?' disabled':'')+'>Pair</button><p class="mut sm" style="margin-top:14px;text-align:center">Hold the Buddy button for 3 s to show the PIN again.</p></div>'}
+ '<button class="btn" id="pairgo" data-a="pairgo"'+(P.pin.length<6||locked?' disabled':'')+'>Pair</button><p class="mut sm" style="margin-top:14px;text-align:center">Look at your Buddy\'s screen for the PIN. If it isn\'t showing, it will appear again within about a minute.</p></div>'}
 function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN).length,tot=6291456,pc=used/tot*100,im=S.imp;
  return '<div class="scr">'+hdr('Backup','Data & device')+pfCard()+'<div class="card sec"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">'+esc(pfPoss(pfName()))+' workouts, history and plan. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export '+esc(pfPoss(pfName()))+' data (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
@@ -2328,7 +2328,7 @@ function pfGone(id){const p=pfById(id),sv=pfSaved();PF.gone=(p&&p.name)||(sv&&sv
 async function pfBoot(){
  loadQ();
  // New device (Cody, 12:30): the 6-digit PIN on the Buddy's LCD first, same screen and /api/pair as before.
- if(!api.key()){S.screen='pair';render();return}
+ if(!api.key()){S.screen='pair';render();pairPinShow();return}
  try{await pfFetch()}catch(e){if(!api.key())return;S.online=false;S.screen='profiles';PF.err=1;render();setTimeout(pfBoot,5000);return}
  PF.err=0;
  const sv=pfSaved();
@@ -2423,6 +2423,17 @@ Object.assign(act,{
 });
 APP.addEventListener('click',e=>{const b=e.target.closest('[data-a="pfpick"],[data-a^="pfsw"]');if(!b)return;
  if(b.dataset.a==='pfpick'&&S.modal==='pfswitch'){e.stopImmediatePropagation();pfAskSwitch(b.dataset.v)}},true);
+
+// Auto pairing PIN: while the pairing screen is open, ask the Buddy to show the PIN on its LCD
+// (GET /api/ping?pair=1, open route, response never contains the PIN). Repeated every 20 s as a keep-alive;
+// the Buddy keeps it up for 60 s after the last request, at most 180 s per burst.
+let pairPinTimer=null;
+function pairPinShow(){
+ if(pairPinTimer){clearInterval(pairPinTimer);pairPinTimer=null}
+ const ping=()=>{if(S.screen!=='pair'||api.key()){clearInterval(pairPinTimer);pairPinTimer=null;return}
+  fetch('/api/ping?pair=1',{cache:'no-store'}).catch(()=>{})};
+ ping();pairPinTimer=setInterval(ping,20000);
+}
 
 // ---------- PR #19: "My workouts" tab (spec my-workouts/my-workouts.md) ----------
 // Storage (section 9): plan.days stays the source of truth for what each day runs, so Home, the week sheet, the
