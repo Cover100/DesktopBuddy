@@ -682,3 +682,18 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .scr.today{padding-top:calc(12px + var(--st))}
 .today .scard{margin-top:6px}
 .today .k3{margin-top:6px}
+/* Device-test fixes (Hale, 21 Dec 2026), item 1: My workouts at 320 px wide. */
+@media (max-width:350px){
+/* Week plan: labels wider than their day cell wrap ("Upper" / "A") instead of running into the next day. */
+.wdc small{white-space:normal;line-height:1.1;text-align:center;padding:0 1px}
+.wdc small.lng{padding:0 1px}
+}
+/* Workouts header at narrow widths: the date shrinks a little and the chip and New button get slightly less padding, so the chip may use the freed
+   space and "Hale test" is not cut to "Hale ...". Wider screens keep the usual layout. */
+@media (max-width:350px){
+.mw .hd .cap{font-size:11px;letter-spacing:.02em}
+.mw .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
+.mw .pfhr .newb{padding:0 12px 0 10px}
+/* Workout rows: let the summary line ("4 exercises · 12 sets · not assigned") wrap instead of ending in "..." */
+.mw .wr small{white-space:normal}
+}

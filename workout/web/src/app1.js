@@ -180,6 +180,21 @@ const lastFor=ex=>{const a=sess().filter(s=>!s.deload&&s.date<=iso(nowDate())&&s
 const wOf=(ex,x)=>ex==='ab_roller'?Number(x.level)||0:Number(x.weight_kg)||0;
 const best=ex=>{let b=null;sess().forEach(s=>s.ex.filter(e=>e.ex===ex).forEach(e=>e.sets.forEach(x=>{const raw=x.duration_sec!=null?x.duration_sec:x.reps,v=Number(raw),w=wOf(ex,x);if(!Number.isFinite(v))return;if(!b||w>b.w||(w===b.w&&v>b.v))b={w,v}})));return b};
 const pbTxt=ex=>{if(!CAT[ex])return'—';const b=best(ex),t=CAT[ex][1];return!b?'—':esc(t==='hold'?b.v+' s':t==='rw'?fk(b.w)+' kg × '+b.v:ex==='ab_roller'?'L'+b.w+' · '+b.v+'x':b.v+'x')};
+// Previous best (Cody, 21 Dec 2026): the most reps (holds: seconds) logged for an exercise in earlier
+// saved sessions of the current profile. The session being logged now (same id) never counts, so a
+// re-log or edit of today's session is not its own best; drafts are not in DB.logs. Per-side sets use
+// reps_l / reps_r, or the legacy single reps for both sides.
+const prevBest=ex=>{const t=CAT[ex]&&CAT[ex][1],cur=S.wo&&S.wo.id,b={v:0,l:0,r:0};
+ sess().forEach(s=>{if(s.id===cur)return;(s.ex||[]).forEach(e=>{if(!e||e.ex!==ex)return;(e.sets||[]).forEach(x=>{if(!x||x.completed===false)return;
+  if(t==='hold'){const d=Number(x.duration_sec);if(d>b.v)b.v=d;return}
+  const n=Number(x.reps)||0;if(n>b.v)b.v=n;
+  if(isLR(ex)){const l=x.reps_l!=null?Number(x.reps_l):n,r=x.reps_r!=null?Number(x.reps_r):n;if(l>b.l)b.l=l;if(r>b.r)b.r=r}})})});
+ return b};
+// "Best 8x", "Best L10 · R9", "Best 45 s"; '' when the exercise has no earlier logged set (nothing shown)
+const prevBestTxt=ex=>{if(!CAT[ex])return'';const b=prevBest(ex),t=CAT[ex][1];
+ if(t==='hold')return b.v?'Best '+b.v+' s':'';
+ if(isLR(ex))return b.l||b.r?'Best L'+b.l+' · R'+b.r:'';
+ return b.v?'Best '+b.v+'x':''};
 const lastTxt=ex=>{if(!CAT[ex])return'—';const l=lastFor(ex);if(!l)return'—';const t=CAT[ex][1],v=l.sets.map(s=>esc(t==='hold'?s.duration_sec:s.reps)).join('·'),w=Number(l.sets[0].weight_kg);return(t==='rw'&&Number.isFinite(w)&&w?esc(fk(w))+' kg · ':'')+v};
 const bump=pe=>{if(!CAT[pe.ex]||planFor(iso(nowDate())).deload)return'';const l=lastFor(pe.ex);if(!l)return'';const hi=pe.reps[1],t=CAT[pe.ex][1];if(!l.sets.every(s=>(t==='hold'?s.duration_sec:s.reps)>=hi&&s.completed!==false))return'';
  if(t==='rw'){const w=l.sets[0].weight_kg||0;return w+5<=25?'Ready to bump +5 kg':'Ready: +1–2 reps'}return t==='hold'?'Ready: +5–10 s':'Ready: +1–2 reps'};
@@ -293,7 +308,7 @@ const fxItems=(type,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warm
 const blockItems=(w,b)=>fxItems(w.type,b);
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
- return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
+ return{t:'session',id:w.id,date:iso(nowDate()),day:w.day,session:w.session,started_at:w.started,duration_min:Math.max(1,Math.round(elapsed()/60)),duration_sec:Math.max(1,Math.round(elapsed())),effort_rpe:w.rpe||null,energy:w.energy||null,notes:w.notes||'',
  warmup:{status:stat(w.warmup,wl),items:wl.filter(i=>w.warmup[i])},cooldown:{status:stat(w.cooldown,cl),items:cl.filter(i=>w.cooldown[i])},ex,...(w.ws?{week_start:w.ws}:{}),...(w.deload?{deload:true}:{})}}
 const elapsed=()=>S.wo?(clk()-S.wo.t0)/1000:0;
 const volume=l=>Array.isArray(l&&l.ex)?l.ex.reduce((a,e)=>a+(e&&Array.isArray(e.sets)?e.sets.reduce((b,s)=>b+setVol(e.ex,s),0):0),0):0;
