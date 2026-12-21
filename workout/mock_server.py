@@ -941,6 +941,38 @@ class OtaSim:
                 "bytes": self.bytes, "size": self.total, "last_err": self.last_err}
 
 
+PAIR_SHOW_S = 60.0
+PAIR_CAP_S = 180.0
+PAIR_REST_S = 60.0
+
+
+def pair_show_request(s: dict, now: float) -> bool:
+    """Mirror of pairShowRequest() in buddy_pair_show.h."""
+    if s["state"] == 2:
+        if now < s["rest"]:
+            return False
+        s["state"] = 0
+    if s["state"] == 1 and now >= s["until"]:
+        s["state"] = 2
+        s["rest"] = s["until"] + PAIR_REST_S
+        if now < s["rest"]:
+            return False
+        s["state"] = 0
+    if s["state"] == 0:
+        s.update(state=1, start=now, until=now + PAIR_SHOW_S)
+        return True
+    s["until"] = max(s["until"], min(now + PAIR_SHOW_S, s["start"] + PAIR_CAP_S))
+    return True
+
+
+def pair_show_tick(s: dict, now: float) -> None:
+    if s["state"] == 1 and now >= s["until"]:
+        s["state"] = 2
+        s["rest"] = s["until"] + PAIR_REST_S
+    if s["state"] == 2 and now >= s["rest"]:
+        s["state"] = 0
+
+
 class MockBuddyServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
@@ -964,6 +996,10 @@ class MockBuddyServer(ThreadingHTTPServer):
         self.epoch_offset = 0.0
         self.failed_pin_tries = 0
         self.pin_locked_until = 0.0
+        # Auto pairing PIN: mirrors buddy_pair_show.h (show 60 s, cap 180 s per burst, 60 s rest after a burst)
+        self.pair_show = {"state": 0, "start": 0.0, "until": 0.0, "rest": 0.0}
+        self.clock = time.monotonic   # tests may replace this with a fake clock
+
         self.react_events: list[dict[str, Any]] = []
         # Slice 4: /api/buddy mirrors firmware semantics (buddy_hud.h / buddy_web.h)
         self.buddy_events: list[dict[str, Any]] = []
@@ -1013,6 +1049,9 @@ class MockBuddyServer(ThreadingHTTPServer):
             with self._state_lock:
                 self.compacting = False
 
+    def pin_on_lcd(self) -> bool:
+        pair_show_tick(self.pair_show, self.clock())
+        return self.pair_show["state"] == 1
 
 
 class MockBuddyHandler(BaseHTTPRequestHandler):
@@ -1230,6 +1269,10 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             return
 
         if path in ("/api/ping", "/api/health"):
+            if path == "/api/ping":   # ?pair=1: pairing screen asks the LCD to show the PIN (never returned)
+                from urllib.parse import parse_qs, urlsplit
+                if (parse_qs(urlsplit(self.path).query).get("pair") or [""])[0] == "1":
+                    pair_show_request(self.server.pair_show, self.server.clock())
             self._send_json(200, {"ok": True, "fw": self.server.ota.fw, "name": "Desktop Buddy"})
             return
 
@@ -1353,6 +1396,8 @@ class MockBuddyHandler(BaseHTTPRequestHandler):
             with self.server._state_lock:
                 if secrets.compare_digest(pin, self.server.pin):
                     self.server.failed_pin_tries = 0
+                    if self.server.pair_show["state"] == 1:
+                        self.server.pair_show["state"] = 0   # paired: clear the automatic PIN overlay
                     self._send_json(200, {"key": self.server.api_key})
                 else:
                     self.server.failed_pin_tries += 1
