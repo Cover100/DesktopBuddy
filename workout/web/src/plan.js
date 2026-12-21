@@ -18,6 +18,8 @@ const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.
 const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.weight_kg),r=Number(s&&s.reps);if(!s||!(Number.isFinite(w)&&w>0))return 0;
  if(isLR(ex)){const l=s.reps_l!=null?Number(s.reps_l):NaN,rr=s.reps_r!=null?Number(s.reps_r):NaN,n=Number.isFinite(l)&&Number.isFinite(rr)?l+rr:(Number.isFinite(r)&&r>0?2*r:0);return n>0?n*w*mul:0}
  return Number.isFinite(r)&&r>0?r*w*mul:0};
+// reps of one set for totals: per-side sets count left + right (legacy per-side sets without L/R: 2 x reps), like setVol
+const setReps=(ex,s)=>{if(isLR(ex)){if(s&&s.reps_l!=null&&s.reps_r!=null)return (Number(s.reps_l)||0)+(Number(s.reps_r)||0);return 2*(Number(s&&s.reps)||0)}return Number(s&&s.reps)||0};
 const lrTxt=s=>s&&s.reps_l!=null&&s.reps_r!=null?'L '+s.reps_l+' · R '+s.reps_r:'';
 // ---- multi-week: weeks[] patches + repeating cycle (§C) ----
 const OPS={set:1,replace:1,add:1,remove:1,cardio:1};

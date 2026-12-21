@@ -261,7 +261,7 @@ function vCharts(){
   h+='<div class="card sec"><h2>Training</h2><div class="seg" style="margin:10px 0 6px"><button data-a="rptr" data-v="vol" aria-pressed="'+(R.tr==='vol')+'">Volume (kg)</button><button data-a="rptr" data-v="sess" aria-pressed="'+(R.tr==='sess')+'">Sessions</button></div>'+
     (R.tr==='vol'?'<div class="mut sm">Weighted volume · bodyweight reps count in Sessions</div>':'')+
     chart({cid:'tr',kind:'bar',zero:true,pts:trPts,empty:'No sessions in this range yet',a:'Training '+(R.tr==='vol'?'volume':'sessions')+', '+rg.rk})+
-    '<div class="big" style="margin-top:10px"><div><b>'+streak()+'</b><small>streak</small></div><div><b>'+spw+'</b><small>sessions/wk</small></div><div><b>'+flPct+'</b><small>flexibility</small></div></div></div>';
+    '<div class="big" style="margin-top:10px"><div><b>'+streak()+'</b><small>streak</small></div><div><b>'+spw+'</b><small>sessions/wk · '+esc(R.r==='all'?'All':R.r.toUpperCase())+'</small></div><div><b>'+flPct+'</b><small>flexibility</small></div></div></div>';
 
   // 4.2 Per-Exercise Progression
   const loggedEx=[];
@@ -365,6 +365,8 @@ function vCharts(){
   return h;
 }
 
+// session duration: exact m:ss when duration_sec was saved (item 6); older entries only have rounded minutes
+const sessDur=it=>{const s=Number(it.duration_sec);if(fin(s)&&s>0)return mmss(s);const d=Number(it.duration_min);return fin(d)&&d>0?Math.round(d)+' min':''};
 function histHeadline(it){
   if(it.t==='session'){
     const vol=Math.round(volume(it)),dur=Number(it.duration_min);
@@ -375,7 +377,7 @@ function histHeadline(it){
       (it.ex||[]).forEach(e=>(e.sets||[]).forEach(s=>{if(fin(Number(s.reps)))reps+=Number(s.reps)}));
       if(reps>0)left=reps+' reps';
     }
-    const right=fin(dur)&&dur>0?Math.round(dur)+' min':'';
+    const right=sessDur(it);
     return[left,right].filter(Boolean).join(' · ')||'Logged';
   }
   if(it.t==='cardio'){
@@ -395,14 +397,14 @@ function histDetail(it,hiEx){
     let h=(it.ex||[]).map(e=>{
       const c=CAT[e.ex],nm=c?c[0]:e.ex,ico=c?c[4]:'i-bolt',t=c?c[1]:'bw',sets=e.sets||[];
       const v=sets.map(s=>(t==='hold'?(fin(Number(s.duration_sec))?Math.round(Number(s.duration_sec))+'s':'–'):(lrTxt(s)||(fin(Number(s.reps))?Math.round(Number(s.reps))+'x':'–')))+(s&&s.clean===false?' form broke':'')).join(sets.some(lrTxt)?', ':' ');
-      const tot=sets.reduce((a,s)=>a+(t==='hold'?(fin(Number(s.duration_sec))?Number(s.duration_sec):0):(fin(Number(s.reps))?Number(s.reps):0)),0);
+      const tot=sets.reduce((a,s)=>a+(t==='hold'?(fin(Number(s.duration_sec))?Number(s.duration_sec):0):setReps(e.ex,s)),0);  // per-side: both sides
       const w0=sets[0]&&fin(Number(sets[0].weight_kg))&&Number(sets[0].weight_kg)>0?fk(Number(sets[0].weight_kg))+' kg · ':'';
-      return '<div class="ex'+(hiEx&&e.ex===hiEx?' hi':'')+'">'+tile(ico,36)+'<div class="sp"><b>'+esc(nm)+'</b><span class="sets">'+esc(w0)+esc(v)+'</span></div><div class="tot">'+Math.round(tot)+(t==='hold'?'s':'x')+'</div></div>';
+      return '<div class="ex'+(hiEx&&e.ex===hiEx?' hi':'')+'">'+tile(ico,36)+'<div class="sp"><b>'+esc(nm)+'</b><span class="sets">'+esc(w0)+(isLR(e.ex)&&sets.some(lrTxt)?'Per side · ':'')+esc(v)+'</span></div><div class="tot">'+Math.round(tot)+(t==='hold'?'s':'x')+'</div></div>';
     }).join('');
     const pills=[];
-    if(fin(Number(it.duration_min))&&Number(it.duration_min)>0)pills.push(Math.round(Number(it.duration_min))+' min');
-    if(fin(Number(it.effort_rpe)))pills.push('RPE '+Math.round(Number(it.effort_rpe)));
-    if(fin(Number(it.energy)))pills.push('Energy '+Math.round(Number(it.energy)));
+    if(sessDur(it))pills.push(sessDur(it));
+    if(Number(it.effort_rpe)>=1)pills.push('RPE '+Math.round(Number(it.effort_rpe)));
+    if(Number(it.energy)>=1)pills.push('Energy '+Math.round(Number(it.energy)));
     if(it.warmup&&it.warmup.status)pills.push('Warm-up: '+it.warmup.status);
     if(it.cooldown&&it.cooldown.status)pills.push('Cool-down: '+it.cooldown.status);
     if(pills.length)h+='<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">'+pills.map(p=>'<span class="pill">'+esc(p)+'</span>').join('')+'</div>';
@@ -495,8 +497,8 @@ const csvCell=v=>{const s=String(v??'');return /[,"\r\n]/.test(s)?'"'+s.replace(
 const csv=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row" style="align-items:flex-start;margin-top:14px"><span class="tile" style="--s:32px;border-radius:16px;font-weight:800">'+n+'</span><div class="sp"><b>'+t+'</b><div class="mut sm">'+s+'</div></div></div>';
  return '<div class="scr">'+tile('ex-treadmill',0).slice(0,0)+'<div class="cap">First time on this phone</div><h1 style="margin:4px 0 6px">Pair with your Buddy</h1><div class="mut">One minute, once per phone.</div>'+
- st(1,'Join Wi-Fi “Buddy-Setup”','First setup only. The password is on the Buddy screen.')+st(2,'Open buddy.local','If it will not load, type the IP address shown on the Buddy, e.g. 192.168.1.42.')+st(3,'Enter the 6-digit PIN','Shown on the Buddy screen.')+
- '<input class="in pin" id="pin" data-i="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="6-digit PIN" value="'+esc(P.pin)+'"'+(locked?' disabled':'')+'><div class="pe" role="alert" id="pe">'+esc(locked?'Too many tries. Wait 60 s and try again.':P.err)+'</div>'+
+ (location.hostname==='192.168.4.1'?st(1,'Join Wi-Fi “Buddy-Setup”','First setup only. The password is on the Buddy screen.')+st(2,'Open buddy.local','If it will not load, type the IP address shown on the Buddy, e.g. 192.168.1.42.')+st(3,'Enter the 6-digit PIN','Shown on the Buddy screen.'):st(1,'Enter the 6-digit PIN','Shown on the Buddy screen.'))+
+ '<input class="in pin" id="pin" data-i="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="6-digit PIN" value="'+esc(P.pin)+'"'+(locked?' disabled':'')+'><div class="pe" role="alert" id="pe">'+esc(locked?'Too many tries. Wait 60 s and try again.':P.err)+'</div>'+
  '<button class="btn" id="pairgo" data-a="pairgo"'+(P.pin.length<6||locked?' disabled':'')+'>Pair</button><p class="mut sm" style="margin-top:14px;text-align:center">Look at your Buddy\'s screen for the PIN. If it isn\'t showing, it will appear again within about a minute.</p></div>'}
 function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN).length,tot=6291456,pc=used/tot*100,im=S.imp;
  return '<div class="scr">'+hdr('Backup','Data & device')+pfCard()+'<div class="card sec"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
