@@ -542,7 +542,7 @@ def test_eyes_only_mode_and_theme_a_e2e(built_spa: Path, tmp_path: Path):
     """PR #15 Eyes-Only LCD + Theme A E2E at 360x800:
     - Zero /api/buddy (GET/POST/PUT) and zero /api/react calls sent during workouts, cardio, and Settings.
     - Buddy HUD/nudge controls (#bdcard / 'Buddy screen') are hidden/absent in Backup/Settings.
-    - Theme A Midnight Navy / Cyan Glass tokens, floating pill nav, and micro-interaction hooks are active."""
+    - Theme G Dark Emerald tokens (pale mint --bg, dark emerald --acc; was Theme A until 22 Dec 2026), floating pill nav, and micro-interaction hooks are active."""
     import os
     import threading
 
@@ -563,7 +563,7 @@ window.fetch = (u, o) => {
 };
 const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase();
 const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase();
-if (bg !== '#070a18' || acc !== '#36f2e4') return 'theme-a-tokens ' + bg + '/' + acc;
+if (bg !== '#f3f7f3' || acc !== '#04392b') return 'theme-g-tokens ' + bg + '/' + acc;
 T.S.day = 'mon'; T.render();
 if (!document.querySelector('.ph .phr')) return 'missing-today-phases';
 document.querySelector('[data-a="phtg"][data-v="wu"]').click();
@@ -1864,7 +1864,7 @@ if (S.wo.gi !== 1 || S.wo.gph !== 'ready' || !q('.sb.r')) return 'cd-to-hip-flex
 q('[data-a=gready]').click(); if ((e = lead('side-right', 'Cool-down 2 of 5 · Right', 'Kneeling hip flexor stretch', 8))) return e;
 ev = sent[sent.length - 1]; if (ev.s !== 8 || ev.next !== 'GET READY - Hip flexor - R') return 'side-lcd ' + lastEv();   // per-side lead-in footer ends in the first side; long name shortened, suffix kept
 { const ch = q('h1 .sw2.r[role=status]'); if (!ch || ch.textContent.trim() !== 'RIGHT SIDE' || !ch.getClientRects().length) return 'side-chip-missing ' + (ch && ch.textContent);
-  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(54, 242, 228)') return 'side-chip-not-sky-blue ' + rgb; }   // Sky Blue #56BDF0, the Switch screen's Right style
+  const rgb = getComputedStyle(ch).backgroundColor; if (rgb !== 'rgb(4, 57, 43)') return 'side-chip-not-emerald ' + rgb; }   // Theme G dark emerald #04392B (was Theme A cyan #36F2E4)
 A.swgo(); if (S.wo.gph !== 'run' || S.wo.gi !== 1 || !q('.sb.r')) return 'side-right-run ' + g();
 clock = S.wo.gEnd; T.tick(); await idle();                         // Right done -> the 5 s stretch switch (NOT a lead-in)
 if (S.screen !== 'switch' || S.wo.ld || !/Switch to LEFT/.test(txt()) || q('#swn').textContent !== '5') return 'side-switch ' + g();
@@ -2157,7 +2157,7 @@ A.mdiscard(); await wait(40);
 
 // 2. Dumbbell tint in exercise sprites
 const hammer = q('#ex-db-hammer');
-if (!hammer || !hammer.innerHTML.includes('stroke="#7FA6BE"')) return 'db-tint-missing';
+if (!hammer || !hammer.innerHTML.includes('stroke="#7C8A80"')) return 'db-tint-missing';
 
 // 3. Cardio revamp (empty -> intervals -> stepper rbEl -> save -> populated)
 A.tab('cardio'); await wait(50);
@@ -2291,7 +2291,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 def test_pr17_result_cardio_tag_and_final_set_entry(built_spa: Path, tmp_path: Path):
     """PR #17 E2E at 360x800:
-    - Workout Result (vResult) Theme A: dark glass notes textarea, 3-up spaced stat tiles, >=48 px RPE/Energy
+    - Workout Result (vResult) Theme G: light notes textarea, 3-up spaced stat tiles, >=48 px RPE/Energy
       buttons with active state, scrollable .rb body, pinned Save & Close inside the viewport that saves & exits.
     - Hale PR #16 N1: browsing another day on Home must not leak into the standalone Cardio log's id/session.
     - Final-set rep entry: the final set (single exercise on Thu, superset on Fri) opens the rep-entry screen,
@@ -2363,8 +2363,9 @@ if (S.screen !== 'result') return 'ss-no-result ' + S.screen;
   const rb = q('.full > .rb'), nt = q('#nt'), save = q('.cta [data-a=finish]');
   if (!rb || !nt || !save) return 'res-missing-parts';
   const cs = getComputedStyle(nt);
-  if (lum(cs.backgroundColor) > 90) return 'res-textarea-light ' + cs.backgroundColor;
-  if (lum(cs.color) < 180) return 'res-textarea-text-dark ' + cs.color;
+  // Theme G (22 Dec 2026): the notes textarea is a light input (#EEF1F5) with near-black text (was dark glass with light text in Theme A)
+  if (cs.backgroundColor !== 'rgb(238, 241, 245)') return 'res-textarea-not-g-input ' + cs.backgroundColor;
+  if (lum(cs.color) > 90) return 'res-textarea-text-light ' + cs.color;
   const tiles = qa('.rhd .st > div');
   if (tiles.length !== 3) return 'res-stat-tiles-' + tiles.length;
   const tops = tiles.map(t => Math.round(t.getBoundingClientRect().top));
@@ -2593,11 +2594,11 @@ S.rp.v = 'charts'; A.tab('progress'); await wait(80);
 const charts = qa('svg.ch');
 if (!charts.length) return '3-no-charts';
 // Line graphs (21 Dec 2026): empty buckets are small muted dots on the baseline instead of grey 2 px stubs
-const zero = qa('svg.ch circle').filter(c => c.getAttribute('fill') === 'rgba(255,255,255,.28)');
+const zero = qa('svg.ch circle').filter(c => c.getAttribute('fill') === 'rgba(17,24,39,.28)');
 if (!zero.length) return '3-no-zero-dots';
 if (zero.some(c => c.getAttribute('r') !== '2.5')) return '3-zero-dot-size ' + zero[0].getAttribute('r');
 if (qa('svg.ch rect').some(r => r.getAttribute('fill') !== 'transparent')) return '3-bars-left';
-const selPts = qa('svg.ch circle').filter(c => c.getAttribute('r') === '6' && c.getAttribute('stroke') !== '#FFFFFF');
+const selPts = qa('svg.ch circle').filter(c => c.getAttribute('r') === '6' && c.getAttribute('stroke') !== '#14201A');
 if (selPts.length) return '3-selected-stroke ' + selPts[0].getAttribute('stroke');
 
 // ======================= 4. Back on the final "Log your reps" screen =======================

@@ -2,8 +2,8 @@
 const h=(x,y,r=4.5)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="currentColor" stroke="none"/>';
 const p=(d,w)=>'<path'+(w?' stroke-width="'+w+'"':'')+' d="'+d+'"/>';
 const q=d=>'<path stroke-width="3" opacity=".55" d="'+d+'"/>';          // equipment, thin + lighter
-const db=(x,y,l=5)=>'<path stroke="#7FA6BE" stroke-width="6" d="M'+(x-l)+' '+y+'h'+2*l+'"/>'; // dumbbell head (horizontal)
-const dv=(x,y,l=5)=>'<path stroke="#7FA6BE" stroke-width="6" d="M'+x+' '+(y-l)+'v'+2*l+'"/>'; // dumbbell (vertical plates)
+const db=(x,y,l=5)=>'<path stroke="#7C8A80" stroke-width="6" d="M'+(x-l)+' '+y+'h'+2*l+'"/>'; // dumbbell head (horizontal)
+const dv=(x,y,l=5)=>'<path stroke="#7C8A80" stroke-width="6" d="M'+x+' '+(y-l)+'v'+2*l+'"/>'; // dumbbell (vertical plates)
 const T=(d)=>p(d,8);                                                    // torso
 const floor=q('M3 59H61');
 export const SYM={

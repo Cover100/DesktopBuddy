@@ -141,7 +141,7 @@ let e;
 if ((e = want(0, 'Elbow drop | Position 1 of 2 · 3 s', 1, 0))) return e;
 if (q('#hn').textContent !== '3') return 'ring-number-0 ' + q('#hn').textContent;
 if (q('#gcue')) return 'cue-footer-on-hold-page';   // designer review: the cue stays on the item page only
-if (ringCol() !== '#36F2E4') return 'ring-not-sky-on-right ' + ringCol();
+if (ringCol() !== '#04392B') return 'ring-not-sky-on-right ' + ringCol();
 if (q('#hpos').getClientRects()[0].height > 40) return 'position-name-wrapped';
 tick(1000); if (q('#hn').textContent !== '2' || soft() !== 0) return 'ring-number-1 ' + q('#hn').textContent;
 tick(2000); if ((e = want(3, 'Rotation | Position 2 of 2 · 3 s', 1, 1))) return e;
@@ -158,7 +158,7 @@ if (sent[sent.length - 1].event !== 'rest_start' || sent[sent.length - 1].next !
 // Left side starts by itself after the switch; mid-hold early check: the check ends the side at once (3 holds in = 3 beeps), no skip anywhere
 clock = S.wo.swEnd; T.tick(); await idle();
 if (S.screen !== 'flex' || S.wo.gph !== 'run' || !q('.sb.l')) return 'left-auto ' + g();
-if (ringCol() !== '#F5B43C') return 'ring-not-amber-on-left ' + ringCol();
+if (ringCol() !== '#8A5A00') return 'ring-not-amber-on-left ' + ringCol();
 if (sent[sent.length - 1].next !== 'HOLD L - WGS x5 - L') return 'left-hold-lcd ' + JSON.stringify(sent[sent.length - 1]);
 const b0 = soft(); tick(1000); tick(3000); tick(1000);   // t=5: one hold finished, in the 2nd
 if (soft() !== b0 + 1) return 'left-first-beep ' + (soft() - b0);
@@ -284,7 +284,7 @@ if (!txt().includes('5 per' + nb + 'side') || /\d \/ side/.test(txt())) return '
 A.swgo(); await idle();
 if (q('#hpos').textContent !== 'Elbow drop' || q('#hsub').textContent !== 'Position 1 of 2 · 3 s') return 'hold-label ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
 if (q('#gcue') || txt().includes('Hold 3 s each position')) return 'cue-footer-on-hold-page';
-if (q('#hringp').getAttribute('stroke') !== '#36F2E4') return 'ring-right';
+if (q('#hringp').getAttribute('stroke') !== '#04392B') return 'ring-right';
 const b0 = soft(), v0 = buzz.length;
 tick(3000);
 if (soft() !== b0 + 1 || buzz.length !== v0 + 1 || buzz[buzz.length - 1] !== 40) return 'position-change-beep ' + (soft() - b0) + '/' + (buzz.length - v0);
