@@ -70,13 +70,13 @@ function chart(o){
   // Single-entry state (1 point on line chart, or 1 non-empty bar on bar chart)
   if(nonEmpty.length===1&&o.kind==='line'){
     const p=nonEmpty[0],cx=L+pw/2,cy=T+ph/2;
-    let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+ph)+'" y2="'+(T+ph)+'" stroke="rgba(255,255,255,.10)"/>';
+    let g='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+ph)+'" y2="'+(T+ph)+'" stroke="rgba(17,24,39,.12)"/>';
     if(o.hl&&o.hl.length){
       const h0=o.hl[0];
-      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(cy+26)+'" y2="'+(cy+26)+'" stroke="rgba(154,166,196,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(cy+22)+'">'+esc(h0.t)+'</text>';
+      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(cy+26)+'" y2="'+(cy+26)+'" stroke="rgba(91,103,95,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(cy+22)+'">'+esc(h0.t)+'</text>';
     }
-    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="#36F2E4" stroke="#FFFFFF" stroke-width="2"/>';
-    g+='<text x="'+cx.toFixed(1)+'" y="'+(cy-12).toFixed(1)+'" text-anchor="middle" style="fill:#FFFFFF;font-weight:700;font-size:12px">'+esc(p.vf)+'</text>';
+    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="#04392B" stroke="#14201A" stroke-width="2"/>';
+    g+='<text x="'+cx.toFixed(1)+'" y="'+(cy-12).toFixed(1)+'" text-anchor="middle" style="fill:#14201A;font-weight:700;font-size:12px">'+esc(p.vf)+'</text>';
     g+='<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.lb)+'</text>';
     return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg><div class="mut sm" style="text-align:center;margin-top:2px">1 entry · log another to see a trend</div>';
   }
@@ -96,7 +96,7 @@ function chart(o){
     const seen=new Set();
     for(let k=0;k<=3;k++){
       const v=hi*k/3,y=T+ph-k/3*ph,lbl=o.fmtY?o.fmtY(v):String(Math.round(v));
-      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.10)"/>';
+      g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(17,24,39,.12)"/>';
       if(!seen.has(lbl)){seen.add(lbl);g+='<text x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+esc(lbl)+'</text>'}
     }
     // Split into runs of neighbouring buckets that are drawn; each run of 2+ gets its own polyline
@@ -108,16 +108,16 @@ function chart(o){
     if(run.length)runs.push(run);
     runs.forEach(rn=>{
       if(rn.length<2)return;
-      g+='<polyline fill="none" stroke="#36F2E4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+rn.map(i=>cx(i).toFixed(1)+','+yi(vals[i]).toFixed(1)).join(' ')+'"/>';
+      g+='<polyline fill="none" stroke="#04392B" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+rn.map(i=>cx(i).toFixed(1)+','+yi(vals[i]).toFixed(1)).join(' ')+'"/>';
     });
     pts.forEach((p,i)=>{
       const x=cx(i),sel=i===si;
       if(on(p)){
         // point on every bucket with data, so a lone session stays visible
-        g+='<circle cx="'+x.toFixed(1)+'" cy="'+yi(p.v).toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#FFFFFF':'#36F2E4')+'" stroke-width="2"'+(p.cur?' opacity="0.55"':'')+'/>';
+        g+='<circle cx="'+x.toFixed(1)+'" cy="'+yi(p.v).toFixed(1)+'" r="'+(sel?6:4)+'" fill="#04392B" stroke="'+(sel?'#14201A':'#04392B')+'" stroke-width="2"'+(p.cur?' opacity="0.55"':'')+'/>';
       }else if(o.zero){
         // empty bucket on the baseline: small muted dot (was the grey stub of the bar chart)
-        g+='<circle cx="'+x.toFixed(1)+'" cy="'+(T+ph).toFixed(1)+'" r="2.5" fill="rgba(255,255,255,.28)"'+(sel?' stroke="#FFFFFF" stroke-width="1.5"':'')+'/>';
+        g+='<circle cx="'+x.toFixed(1)+'" cy="'+(T+ph).toFixed(1)+'" r="2.5" fill="rgba(17,24,39,.28)"'+(sel?' stroke="#14201A" stroke-width="1.5"':'')+'/>';
       }
       g+='<rect x="'+(x-hitW/2).toFixed(1)+'" y="'+T+'" width="'+hitW.toFixed(1)+'" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
     });
@@ -142,7 +142,7 @@ function chart(o){
   for(let k=0;k<=3;k++){
     const v=lo+(hi-lo)*k/3,y=T+ph-k/3*ph;
     const lbl=o.fmtY?o.fmtY(v):((o.int||(hi-lo)>12)?String(Math.round(v)):String(+v.toFixed(1)));
-    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,.10)"/>';
+    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(17,24,39,.12)"/>';
     if(!seen.has(lbl)){seen.add(lbl);g+='<text x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+esc(lbl)+'</text>'}
   }
   const xis=pickXIdxs(pts.length),lastPx=xi(pts[pts.length-1].x);
@@ -156,17 +156,17 @@ function chart(o){
   });
   (o.hl||[]).forEach(h=>{
     const y=yi(h.y);
-    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(154,166,196,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(y-4).toFixed(1)+'">'+esc(h.t)+'</text>';
+    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="rgba(91,103,95,.7)" stroke-dasharray="4 4"/><text x="'+(L+4)+'" y="'+(y-4).toFixed(1)+'">'+esc(h.t)+'</text>';
   });
-  g+='<polyline fill="none" stroke="#36F2E4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(p=>xi(p.x).toFixed(1)+','+yi(p.v).toFixed(1)).join(' ')+'"/>';
+  g+='<polyline fill="none" stroke="#04392B" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(p=>xi(p.x).toFixed(1)+','+yi(p.v).toFixed(1)).join(' ')+'"/>';
   pts.forEach((p,i)=>{
     const cx=xi(p.x),cy=yi(p.v),sel=i===si;
-    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#36F2E4" stroke="'+(sel?'#FFFFFF':'#36F2E4')+'" stroke-width="2"/>';
+    g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(sel?6:4)+'" fill="#04392B" stroke="'+(sel?'#14201A':'#04392B')+'" stroke-width="2"/>';
     g+='<rect x="'+(cx-14).toFixed(1)+'" y="'+T+'" width="28" height="'+(ph+B)+'" fill="transparent" style="cursor:pointer" data-a="chpick" data-c="'+cid+'" data-v="'+i+'"/>';
   });
   if(o.pr){
     const x=xi(o.pr.x),y=yi(o.pr.v)-12;
-    g+='<path transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') scale(.6)" d="M0-10l3 6.5 7 .9-5.2 4.8 1.4 7L0 5.7-6.2 9.2l1.4-7L-10 -2.6l7-.9z" fill="#FFFFFF"/>';
+    g+='<path transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') scale(.6)" d="M0-10l3 6.5 7 .9-5.2 4.8 1.4 7L0 5.7-6.2 9.2l1.4-7L-10 -2.6l7-.9z" fill="#04392B"/>';
   }
   return readout+'<svg class="ch" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(o.a)+'">'+g+'</svg>';
 }
@@ -503,7 +503,7 @@ function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row
 function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN).length,tot=6291456,pc=used/tot*100,im=S.imp;
  return '<div class="scr">'+hdr('Backup','Data & device')+pfCard()+'<div class="card sec"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">'+esc(pfPoss(pfName()))+' workouts, history and plan. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export '+esc(pfPoss(pfName()))+' data (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
- '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Goes into <b style="color:#fff">'+esc(pfPoss(pfName()))+'</b> profile. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
+ '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Goes into <b style="color:#14201A">'+esc(pfPoss(pfName()))+'</b> profile. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
  (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.cyc?' · '+im.cyc+'-week cycle':'')+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
  '<div class="card sec"><h2>Device</h2><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div>'+otaCard()+'</div>'+tabs()}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';

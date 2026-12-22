@@ -1,7 +1,7 @@
 """Reports > Charts: Training and Cardio are line graphs with points (Cody, 21 Dec 2026).
 
 Checks at 360x800 on the mock server, with the clock pinned to Mon 21 Dec 2026:
-- full data: Training (Volume, Sessions) and Cardio (Minutes, Distance, Pace) draw a cyan polyline
+- full data: Training (Volume, Sessions) and Cardio (Minutes, Distance, Pace) draw an emerald polyline (cyan #36F2E4 in Theme A)
   with a point per bucket that has data, and no bars; tapping a point still updates the readout.
 - empty: the existing empty messages (and Log cardio) are unchanged.
 - single entry: one point with "1 entry · log another to see a trend"; the line runs along 0 for
@@ -170,8 +170,8 @@ def _run(tmp_path: Path, scenario: str, rng: str = "12w") -> dict:
 def _is_line_with_points(c: dict, buckets: int | None = None) -> None:
     assert not c.get("missing") and "empty" not in c, c
     assert c["bars"] == 0, f"bars still drawn: {c}"
-    assert c["lines"] >= 1 and all(s == "#36F2E4" for s in c["lineStroke"]), c
-    data_pts = [p for p in c["pts"] if p["fill"] == "#36F2E4"]
+    assert c["lines"] >= 1 and all(s == "#04392B" for s in c["lineStroke"]), c
+    data_pts = [p for p in c["pts"] if p["fill"] == "#04392B"]
     assert data_pts, f"no points on the line: {c}"
     if buckets is not None:
         assert c["hits"] == buckets, c
@@ -186,10 +186,10 @@ def test_full_data_training_and_cardio_are_lines_with_points(tmp_path: Path):
         assert len(r[k]["pts"]) == 12, r[k]
         assert r[k]["lines"] == 1, r[k]
     # two gap weeks in Training
-    assert sum(p["fill"] != "#36F2E4" for p in r["trVol"]["pts"]) >= 2, r["trVol"]
+    assert sum(p["fill"] != "#04392B" for p in r["trVol"]["pts"]) >= 2, r["trVol"]
     # pace: the two weeks without cardio are gaps, so the line is in two pieces and no 0 /km markers
     assert r["cdPace"]["lines"] == 2, r["cdPace"]
-    assert len(r["cdPace"]["pts"]) == 10 and all(p["fill"] == "#36F2E4" for p in r["cdPace"]["pts"]), r["cdPace"]
+    assert len(r["cdPace"]["pts"]) == 10 and all(p["fill"] == "#04392B" for p in r["cdPace"]["pts"]), r["cdPace"]
     # tapping a bucket still moves the readout
     assert r["trPick0"].startswith("W/c 5 Oct"), r["trPick0"]
     # unchanged line charts
@@ -208,7 +208,7 @@ def test_single_entry_shows_one_point(tmp_path: Path):
     r = _run(tmp_path, "single")
     for k in ("trVol", "trSess", "cdMin", "cdDist"):
         _is_line_with_points(r[k], buckets=12)
-        assert sum(p["fill"] == "#36F2E4" for p in r[k]["pts"]) == 1, r[k]
+        assert sum(p["fill"] == "#04392B" for p in r[k]["pts"]) == 1, r[k]
         assert r[k]["note"] == ["1 entry · log another to see a trend"], r[k]
     pace = r["cdPace"]
     assert pace["bars"] == 0 and pace["lines"] == 0 and len(pace["pts"]) == 1, pace

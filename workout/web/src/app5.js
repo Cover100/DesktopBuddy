@@ -129,7 +129,7 @@ function menuSheet(){const w=wfind(S.mwid);if(!w)return'';const ds=wdays(w.id,w)
   '<div class="mlist" style="margin-top:8px">'+row('mwren','i-pencil','Rename','Change the name shown on Home and here')+row('mwmopen','i-swap','Edit exercises','Sets, reps, weight, rest, supersets')+
   row('mwmopen','i-cal','Assign days','Choose which days use this workout')+row('mwdup','i-copy','Duplicate','Makes “'+esc(w.name)+' (copy)”, not assigned')+row('mwdelask','i-trash','Delete workout','Asks you to confirm first',1)+'</div>')}
 function delDlg(){const w=wfind(S.mwid);if(!w)return'';const ds=wdays(w.id,w);
- return dlg('<h2>Delete <em>'+esc(w.name)+'</em>?</h2><p>'+(ds.length?'It’s assigned to <b style="color:#fff">'+joinDays(ds)+'</b>. After deleting, '+joinDays(ds)+(ds.length>1?' become rest days':' becomes a rest day')+' until you assign another workout. ':'')+'Workouts you already logged stay in History.</p>'+
+ return dlg('<h2>Delete <em>'+esc(w.name)+'</em>?</h2><p>'+(ds.length?'It’s assigned to <b style="color:#14201A">'+joinDays(ds)+'</b>. After deleting, '+joinDays(ds)+(ds.length>1?' become rest days':' becomes a rest day')+' until you assign another workout. ':'')+'Workouts you already logged stay in History.</p>'+
   '<button class="b3" style="margin-top:0" data-a="mwdelgo">Delete workout</button><button class="b2" data-a="mwclose" data-af="1">Cancel</button>')}
 const leaveDlg=()=>dlg('<h2>Save <em>changes</em>?</h2><p>You changed '+esc(S.we?S.we.name:'this workout')+'. If you leave without saving, those changes are lost.</p>'+
  '<button class="b1" data-a="mwleavesave"'+(S.we&&S.we.exs.length?'':' disabled')+'>Save workout</button><button class="b3" data-a="mwleavedisc">Discard changes</button><button class="b2" data-a="mwclose" data-af="1">Keep editing</button>');
@@ -153,7 +153,7 @@ function exSheet(){const e=S.we,x=S.mwx;if(!e||!x)return'';const it=x.it,xs=e.ex
  if(!bw)h+='<div class="lbl2"><b>Weight range</b><button class="rngtog" data-a="mwrng" role="switch" aria-checked="'+rng+'">'+(rng?'On':'Off')+' <span class="mwtog'+(rng?'':' off')+'"></span></button></div>';
  h+='<div class="lbl2" style="margin-top:2px"><b>Superset</b><small>Back-to-back, rest after the pair</small></div><div class="sseg" role="group" aria-label="Superset">'+
   [['none','None',1],['prev','With previous',prevOk],['next','With next',nextOk]].map(([v,t,ok])=>'<button data-a="mwss" data-v="'+v+'" aria-pressed="'+(cur===v)+'"'+(ok?'':' disabled')+'>'+t+'</button>').join('')+'</div>';
- if(cur!=='none')h+='<p class="hint">Paired with <b style="color:#E6ECFA">'+esc(exN(xs[cur==='prev'?i-1:i+1].ex))+'</b>. A superset is two exercises in a row.</p>';
+ if(cur!=='none')h+='<p class="hint">Paired with <b style="color:#34433B">'+esc(exN(xs[cur==='prev'?i-1:i+1].ex))+'</b>. A superset is two exercises in a row.</p>';
  return bsheet(h+'<div class="sacts"><button class="rm" data-a="mwxrm" aria-label="Remove exercise">'+ic('i-trash',20)+'</button><button class="sw2b" data-a="mwswap">'+ic('i-swap',20)+'Swap</button><button class="done" data-a="mwxdone">'+ic('i-check',20)+'Done</button></div>','exs')}
 // add / swap picker
 const PGRP=[['bw','Bodyweight'],['rw','Dumbbell'],['hold','Holds']];
