@@ -317,7 +317,7 @@ def test_item4_labels_and_toast(buddy, browser):
         pg.wait_for_timeout(300)
         toast = pg.locator(".toast").first
         txt = toast.inner_text()
-        assert txt.replace("\u00a0", " ") == "Saved to Buddy · Upper A", txt
+        assert txt.replace("\u00a0", " ") == "Saved to Buddy · Upper Push", txt
         lines = toast.evaluate("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }")
         assert lines == 1, "save toast wraps onto a second line"
         pg.wait_for_timeout(1500)
@@ -347,6 +347,8 @@ def test_item10_previous_best(buddy, browser, width):
     buddy.log(OTHER_PROFILE, "p3")
     ctx, pg = open_page(browser, buddy.url, width)
     try:
+        pg.click("[data-a=selday][data-v=thu]")
+        pg.wait_for_timeout(300)
         start(pg)
         assert walk(pg, lambda p: screen(p) == "active")
         m = meta(pg)
@@ -381,9 +383,11 @@ def test_item10_no_history_and_relog(buddy, browser):
     # re-log of today's saved session: that saved copy is not its own previous best
     for r in EARLIER:
         buddy.log(r)
-    buddy.log(HALE)   # today, same id as the session about to be logged; row L10/R10
+    buddy.log(dict(HALE, id="20261221-upper_pull", session="upper_pull"))   # today, same id as the session about to be logged; row L10/R10
     ctx, pg = open_page(browser, buddy.url)
     try:
+        pg.click("[data-a=selday][data-v=thu]")
+        pg.wait_for_timeout(300)
         start(pg)
         assert walk(pg, lambda p: screen(p) == "active")
         assert "Best 8x" in meta(pg), meta(pg)
@@ -397,6 +401,8 @@ def test_item10_current_session_sets_do_not_count(buddy, browser):
     buddy.log(session("2026-12-14", "upper_a", [{"ex": "pullup", "sets": [{"reps": 8, "completed": True}]}]))
     ctx, pg = open_page(browser, buddy.url)
     try:
+        pg.click("[data-a=selday][data-v=thu]")
+        pg.wait_for_timeout(300)
         start(pg)
         assert walk(pg, lambda p: screen(p) == "active")
         # log set 1 with 12 reps on the rest screen, then the next pull-up set still shows Best 8x

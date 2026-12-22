@@ -30,10 +30,10 @@ EXPECT = {
     "wu_arm_circles_passthru": {"ty": "timed", "s": 60, "cue": "Circles 30 s, then pass-throughs 30 s"},
     "wu_wgs": {"ty": "rephold", "side": 1, "reps": 5, "hold": [["Elbow drop", 3], ["Rotation", 3]], "cue": "Hold 3 s each position · 5 per side"},
     "wu_leg_swings": {"ty": "reps", "side": 1, "cue": "10 front + 10 side, hold support"},
-    "wu_primer_upper_a": {"ty": "rephold", "reps": 8, "sets": 2, "rest": 20, "hold": [["Squeeze at top", 1]], "cue": "Arms straight · squeeze 1 s at top"},
+    "wu_primer_upper_a": {"ty": "reps", "reps": 8, "sets": 2, "rest": 20, "cue": "Arms straight · squeeze at top"},
     "wu_primer_upper_b": {"ty": "reps", "reps": 8, "sets": 2, "rest": 20, "cue": "Easy reps · 2 s down"},
     "wu_primer_lower_a": {"ty": "reps", "reps": 8, "sets": 2, "rest": 20, "cue": "3 s down · stand tall"},
-    "wu_primer_lower_b": {"ty": "rephold", "reps": 8, "sets": 2, "rest": 20, "hold": [["Pause at bottom", 1]], "cue": "Hips back · flat back · 1 s pause"},
+    "wu_primer_lower_b": {"ty": "reps", "reps": 8, "sets": 2, "rest": 20, "cue": "Hips back · flat back"},
     "cd_deadhang": {"ty": "timed", "s": 30, "cue": "Relax shoulders · breathe slowly"},
     "cd_hip_flexor": {"ty": "timed", "s": 40, "side": 1, "cue": "Squeeze glute · tuck pelvis"},
     "cd_hamstring": {"ty": "timed", "s": 40, "side": 1, "cue": "Hinge at hips · soft knee"},
@@ -176,30 +176,22 @@ def test_primer_holds_and_rest(built_spa: Path, tmp_path: Path):
     (no second countdown), the check always there. Plain-reps primers use the same rest."""
     flow = r'''
 let e;
-const primer = async (day, id, lcd, pos) => {
+const primer = async (day, id) => {
   S.day = day; A.start(); await idle(); goto('warmup', stepIx('warmup', id, null, 0));
-  q('[data-a=gready]').click(); if (!S.wo.ld || S.wo.swTot !== 5) return id + '-lead-in ' + g();
-  A.swgo(); await idle(); const b0 = soft(), g0 = big();
-  if (!txt().includes('Rep 1 of 8') || !txt().includes(pos) || q('#hsub').textContent !== 'Hold 1 s' || !q('[data-a=gdone]')) return id + '-run-page ' + txt().slice(0, 100);
-  for (let i = 0; i < 8; i++) tick(1000);
-  if (soft() - b0 !== 8 || big() !== g0 || !txt().includes('All 8 reps done') || !q('[data-a=gdone]')) return id + '-set1-beeps ' + (soft() - b0);
+  if (q('[data-a=gready]') || !q('[data-a=gdone]')) return id + '-not-reps ' + g();
   q('[data-a=gdone]').click(); await idle();
   if (S.wo.gph !== 'rest' || S.wo.gRT !== 20 || Math.round((S.wo.gEnd - clock) / 1000) !== 20) return id + '-rest ' + g() + S.wo.gRT;
   const rs = sent[sent.length - 1]; if (rs.event !== 'rest_start' || rs.s !== 20) return id + '-rest-lcd ' + JSON.stringify(rs);
   if (!txt().includes('SECONDS REST')) return id + '-rest-look';
-  clock = S.wo.gEnd; T.tick(); await idle(); const bg = big();
+  clock = S.wo.gEnd; T.tick(); await idle();
   if (S.wo.gph !== 'ready' || S.wo.ld || S.screen !== 'flex') return id + '-rest-auto ' + g();
-  q('[data-a=gready]').click(); await idle();
-  if (S.wo.gph !== 'run' || S.wo.ld || S.screen !== 'flex') return id + '-set2-has-countdown ' + g();      // the rest was its countdown
-  const b1 = soft(); for (let i = 0; i < 8; i++) tick(1000);
-  if (soft() - b1 !== 8 || !txt().includes('Rep 8 of 8') && !txt().includes('8 of 8')) return id + '-set2-beeps ' + (soft() - b1);
   const nxt = stepIx('warmup', id, null, 1) + 1; q('[data-a=gdone]').click(); await idle();
-  if (S.wo.gi !== nxt && S.screen !== 'active') return id + '-after-set2 ' + g();   // next warm-up item, or the first set when it was the last one
+  if (S.wo.gi !== nxt && S.screen !== 'active') return id + '-after-set2 ' + g();
   A.mdiscard(); await idle(); return '';
 };
-if ((e = await primer('mon', 'wu_primer_upper_a', 'Scap pull-ups', 'Squeeze at top'))) return e;
-if ((e = await primer('tue', 'wu_primer_lower_b', 'Hip hinges', 'Pause at bottom'))) return e;
-if (!sent.some(x => x.next === 'Scap pull-ups x8') && !sent.some(x => /^Scap pull-ups/.test(x.next || ''))) return 'scap-lcd-label ' + JSON.stringify(sent.filter(x => x.next).map(x => x.next));
+if ((e = await primer('mon', 'wu_primer_upper_a'))) return e;
+if ((e = await primer('tue', 'wu_primer_lower_b'))) return e;
+if (!sent.some(x => /^Scap pull-ups/.test(x.next || ''))) return 'scap-lcd-label ' + JSON.stringify(sent.filter(x => x.next).map(x => x.next));
 if (!sent.some(x => /^Hip hinges/.test(x.next || ''))) return 'hinge-lcd-label';
 // plain-reps primer (Mon 4b): the check starts the 20 s rest
 S.day = 'mon'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_primer_upper_b', null, 0));
@@ -217,11 +209,12 @@ S.day = 'mon'; A.start(); await idle();
 const wu = await walk(() => S.screen === 'active'); if (!Array.isArray(wu)) return wu;
 const wuWant = ['rdy:arm_circles_passthru', 'lead5', 'run:arm_circles_passthru:60',
   'rdy:wgsR', 'lead5', 'hold:wgsR', 'sw5', 'hold:wgsL', 'rdy:leg_swingsR', 'sw5', 'rdy:leg_swingsL',
-  'rdy:upper_a#1', 'lead5', 'hold:upper_a#1', 'rest:20', 'rdy:upper_a#2', 'hold:upper_a#2',
+  'rdy:upper_a#1', 'rest:20', 'rdy:upper_a#2',
   'rdy:upper_b#1', 'rest:20', 'rdy:upper_b#2'];
 if (wu.join(' ') !== wuWant.join(' ')) return 'warmup-walk ' + wu.join(' ');
-// main set: the per-side switch stays 10 s (one-arm row), the stretch switch is 5 s
-S.wo.si = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'db_row_1arm'); S.wo.sph = null; T.render(); A.done(); await idle();
+// main set: the per-side switch stays 10 s (one-arm row on Thu), the stretch switch is 5 s
+A.mdiscard(); await idle(); S.day = 'thu'; A.start(); await idle();
+S.wo.si = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'db_row_1arm'); S.wo.sph = null; S.screen = 'active'; T.render(); A.done(); await idle();
 if (S.screen !== 'switch' || S.wo.swTot !== 10 || S.wo.ld || q('#swn').textContent !== '10') return 'main-switch-10 ' + g() + S.wo.swTot;
 A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); await idle(); goto('cooldown', 0);
@@ -296,12 +289,7 @@ for (let t = 0; t < 24; t++) tick(1000);
 if (soft() !== b0 + 10 || buzz.length !== v0 + 10 || big()) return 'ten-beeps-and-vibrates ' + (soft() - b0) + '/' + (buzz.length - v0) + '/' + big();
 if (q('#hpos').textContent !== 'All 5 reps done' || q('#hsub').textContent !== '') return 'done-label ' + q('#hpos').textContent;
 A.mdiscard(); await idle();
-S.day = 'tue'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_primer_lower_b', null, 0));
-q('[data-a=gready]').click(); A.swgo(); await idle();
-if (q('#hpos').textContent !== 'Pause at bottom' || q('#hsub').textContent !== 'Hold 1 s' || q('#gcue')) return 'hinge-label ' + q('#hpos').textContent + '/' + q('#hsub').textContent;
-const h0 = soft(); for (let i = 0; i < 8; i++) tick(1000);
-if (soft() !== h0 + 8) return 'hinge-beeps ' + (soft() - h0);
-A.mdiscard(); await idle();
+
 S.day = 'mon'; A.start(); await idle(); goto('cooldown', stepIx('cooldown', 'cd_hip_flexor', 'R'));
 if (!/40\s*s each\s+side/.test(txt())) return 'cooldown-ready-dose ' + txt().slice(0, 200);   // Ready page: big "40" + "s each side"
 q('[data-a=gready]').click();
@@ -309,9 +297,9 @@ if (!txt().includes('40 s each' + nb + 'side') || /\d \/ side/.test(txt())) retu
 A.swgo(); await idle(); clock = S.wo.gEnd; T.tick(); await idle();
 if (S.screen !== 'switch' || !txt().includes('40 s each' + nb + 'side') || /\d \/ side/.test(txt())) return 'stretch-switch-dose ' + txt().slice(0, 200);
 A.mdiscard(); await idle(); sent.length = 0;
-S.day = 'mon'; A.start(); await idle();
+S.day = 'thu'; A.start(); await idle();
 const wu = await walk(() => S.screen === 'active'); if (!Array.isArray(wu)) return wu;
-for (let n = 0; n < 60 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+for (let n = 0; n < 60 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } else if (S.screen === 'final') A.finalgo(); await idle(); }
 const cd = await walk(() => S.screen === 'result'); if (!Array.isArray(cd)) return cd;
 const nx = sent.filter(x => typeof x.next === 'string').map(x => x.next);
 if (!nx.includes('Switch to L - One-arm DB row')) return 'main-switch-regression ' + JSON.stringify(nx);
@@ -322,7 +310,7 @@ for (const n of nx) {
 }
 for (const n of nx.filter(n => /^GET READY - (Hip flexor|Hamstring|Figure-four|Calf stretch|WGS|Leg swings)/.test(n))) if (!/ - [RL]$/.test(n)) return 'lead-in-without-side ' + n;
 for (const n of nx.filter(n => /^HOLD/.test(n))) if (!/^HOLD( [RL] - .+ - [RL]| - .+ x\d)$/.test(n)) return 'hold-label-shape ' + n;
-if (nx.filter(n => /^HOLD/.test(n)).length !== 4) return 'hold-events ' + JSON.stringify(nx.filter(n => /^HOLD/.test(n)));
+if (nx.filter(n => /^HOLD/.test(n)).length !== 2) return 'hold-events ' + JSON.stringify(nx.filter(n => /^HOLD/.test(n)));
 return 'ok';
 '''
     run_flow(built_spa, tmp_path, flow)
@@ -346,15 +334,6 @@ if (!sent.slice(n).some(x => x.event === 'rest_end')) return 'wgs-late-check-no-
 if (state() === 'HOLD') return 'wgs-lcd-stuck-on-hold';
 if (S.wo.gi !== stepIx('warmup', 'wu_leg_swings', 'R')) return 'wgs-late-check-next ' + g();
 A.mdiscard(); await idle();
-// Scap pull-ups set 2
-S.day = 'mon'; A.start(); await idle(); goto('warmup', stepIx('warmup', 'wu_primer_upper_a', null, 1));
-q('[data-a=gready]').click(); if (S.wo.ld) A.swgo(); await idle();
-if (S.wo.gph !== 'run') return 'scap-set2-run ' + g();
-for (let t = 0; t < 12; t++) tick(1000);            // 8 x 1 s holds, then past the end
-if (state() !== 'HOLD') return 'scap-not-on-hold ' + state();
-n = sent.length; q('[data-a=gdone]').click(); await idle();
-if (!sent.slice(n).some(x => x.event === 'rest_end')) return 'scap-late-check-no-rest-end ' + JSON.stringify(sent.slice(n));
-if (state() === 'HOLD') return 'scap-lcd-stuck-on-hold';
 return 'ok';
 '''
     run_flow(built_spa, tmp_path, flow)

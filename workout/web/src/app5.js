@@ -33,7 +33,7 @@ const dname=k=>DNF[DOW.indexOf(k)];
 // "Fri", "Mon and Thu", "Mon, Thu and Sat"
 const joinDays=ks=>{const a=ks.map(dLbl);return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]};
 // short strip label: the built-in "Upper Push" / "Upper Pull" show as Push / Pull, as in the mockup
-const shortN=n=>n==='Upper Push'?'Push':n==='Upper Pull'?'Pull':n;
+const shortN=n=>n==='Upper Push'?'Push':n==='Upper Pull'?'Pull':n==='Abs & Core'?'Core':n;
 // Write the workout list back: plan.workouts, labels, and days[] for the assignments in asg {id:[days]}.
 // Strength days no longer assigned become rest days; cardio days are never touched.
 function wcommit(list,asg){const P=clone(DB.plan||PLAN);if(!isObj(P.days)||!Object.keys(P.days).length)P.days=clone(PLAN.days);
@@ -55,7 +55,7 @@ const nameTaken=(n,skip)=>wlist().some(w=>w.id!==skip&&w.name.toLowerCase()===n.
 // ---------- list ----------
 function vWorkouts(){const list=wlist(),days=baseDays(),now=nowDate();
  let h='<div class="scr mw"><div class="hd"><div><div class="cap">'+fd(iso(now))+'</div><h1>My <em>workouts</em></h1></div><div class="pfhr">'+pfChip()+'<button class="newb" data-a="mwnew">'+ic('i-plus',20)+'New</button></div></div>';
- h+='<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">Base plan · every week</span></div><div class="wstrip">'+WDAYS.map(k=>{const d=days[k]||{};
+ h+='<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">Repeats every week</span></div><div class="wstrip">'+WDAYS.map(k=>{const d=days[k]||{};
   if(d.cardio)return '<div class="wdc car"><b>'+dLbl(k)+'</b><small>Cardio</small></div>';
   if(!isStrDay(d))return '<div class="wdc rest"><b>'+dLbl(k)+'</b><small>Rest</small></div>';
   const t=shortN(wlab(d.session));return '<div class="wdc"><b>'+dLbl(k)+'</b><small'+(t.length>7?' class="lng"':'')+'>'+esc(shortN(wlab(d.session)))+'</small></div>'}).join('')+'</div></div>';
@@ -212,8 +212,8 @@ Object.assign(act,{
  mwexback(){S.modal='mwex';render()},
  mwback(){weLeave(goList)},
  mwdiscard(){weLeave(goList)},
- mwsave(){if(!weSave())return;S.we=null;goList();toast('Workout saved · base plan, every week')},
- mwleavesave(){const go=S.mwgo;S.mwgo=null;if(!weSave())return;S.we=null;S.modal=null;(go||goList)();toast('Workout saved · base plan, every week')},
+ mwsave(){if(!weSave())return;S.we=null;goList();toast('Workout saved')},
+ mwleavesave(){const go=S.mwgo;S.mwgo=null;if(!weSave())return;S.we=null;S.modal=null;(go||goList)();toast('Workout saved')},
  mwleavedisc(){const go=S.mwgo;S.mwgo=null;S.we=null;S.modal=null;(go||goList)()},
  mwday(k){const e=S.we;if(!e||isCardDay(k))return;const i=e.days.indexOf(k);if(i<0)e.days.push(k);else e.days.splice(i,1);render()},
  mwadd(){S.mwp={q:'',f:'all',swap:null};S.modal='mwpick';render()},

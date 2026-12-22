@@ -9,7 +9,7 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const pulseEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('pulse-go');void e.offsetWidth;e.classList.add('pulse-go')};
 const rbEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('rb');void e.offsetWidth;e.classList.add('rb')};
-const S={screen:'today',phOpen:{wu:false,main:true,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
+const S={screen:'today',phOpen:{wu:false,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h,p:x.p}))):null)}
@@ -99,7 +99,7 @@ const api={
       const pR=await api.raw('GET','/api/plan');
       if(gen!==api.prof)return;   // switched profile meanwhile
       if(pR.status===404){const j=await pR.clone().json().catch(()=>({}));if(j&&j.err==='profile_not_found'){pfGone(gen);return}}
-      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
+      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();DB.plan=migratePlan(p)}
       const mR=await api.raw('GET','/api/meta');
       if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
       const lR=await api.raw('GET','/api/log');
@@ -240,7 +240,9 @@ const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=lcdEx(w.exs[nx.e].ex);
  // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
  return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
-function doneStep(){pulseEl('[data-a="done"]');const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
+function doneStep(){pulseEl('[data-a="done"]');const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();
+ if(isSideHold(pe)&&sideCur(w)===SIDE_ORDER[0]){w.hAuto=!!S.hold;S.hold=null;w.sph='sw';w.swEnd=clk()+SWITCH_S_STRETCH*1000;w.swTot=SWITCH_S_STRETCH;w.swBeeped=0;S.screen='switch';api.buddy({event:'rest_start',s:SWITCH_S_STRETCH,next:switchNext()});save();render();return}
+ w.hAuto=0;const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  finishSet(r)}
@@ -304,7 +306,8 @@ const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
 const gResting=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='rest';
 const gLcdBusy=()=>gRunning()||gResting();
 const gStep=()=>gSteps(S.wo,S.wo.blk)[S.wo.gi];
-const fxItems=(type,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers); cardio days use the lower primers
+const fxItems=(type,b)=>{const bl=PL().blocks||{};if(type==='core')return b==='warmup'?(bl.core_warmup!==undefined?bl.core_warmup:PLAN.blocks.core_warmup):(bl.core_cooldown!==undefined?bl.core_cooldown:PLAN.blocks.core_cooldown);return b==='warmup'?(bl.warmup&&bl.warmup.length?bl.warmup.concat(primer(type)):[]):bl.cooldown||[]};
+const fxMins=()=>10;
 const blockItems=(w,b)=>fxItems(w.type,b);
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
@@ -330,6 +333,7 @@ const sideKey=sd=>sd==='L'?'reps_l':'reps_r';
 const otherSide=sd=>SIDE_ORDER[SIDE_ORDER[0]===sd?1:0];
 // Side pages only for per-side rep exercises with L/R logging on; otherwise the single-page flow as before
 const sideMode=(w,pe)=>isLR(pe.ex)&&CAT[pe.ex][1]!=='hold'&&(w.lr||{})[pe.ex]!==false;
+const isSideHold=pe=>isLR(pe.ex)&&CAT[pe.ex][1]==='hold';
 const sideCur=w=>w.sph==null?SIDE_ORDER[0]:w.sph;          // SIDE_ORDER[0] | 'sw' | SIDE_ORDER[1]
 const sideRec=(w,st)=>w.log[st.e][st.s];
 // Start of a set: first side, stepper at the target
@@ -360,7 +364,7 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
  if(w.ld)return leadEnd(auto);   // lead-in (not a side switch): hand over to the real timer
  if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;const nx=gStep();if(nx.ty==='reps'){w.gph='ready';if(!auto)api.buddy({event:'rest_end'})}else gBegin(w);save();render();return}   // stretch: Left starts by itself (timed / per-rep holds) or waits for its check (reps), no lead-in (the 5 s switch was its get-into-position time)
  if(!auto)api.buddy({event:'rest_end'});
- w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
+ w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';{const{st,pe}=cur();if(isSideHold(pe)&&w.hAuto)S.hold=clk()+target(pe,st.s)*1000}save();render()}
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
 // "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
 const switchNext=()=>{const w=S.wo;let sd,nm;

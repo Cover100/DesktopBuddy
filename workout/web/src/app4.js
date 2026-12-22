@@ -64,7 +64,7 @@ pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.
  else r.reps=+v;save();render()},
 lrtg(v,el){const w=S.wo,ex=w.exs[w.steps[+el.dataset.i].e].ex;w.lr=w.lr||{};const on=w.lr[ex]!==false;w.lr[ex]=!on;
  w.pend.forEach(j=>{const s=w.steps[j];if(w.exs[s.e].ex!==ex)return;const r=w.log[s.e][s.s];if(on){delete r.reps_l;delete r.reps_r}else{r.reps_l=r.reps;r.reps_r=r.reps;if(w.rt)delete w.rt[j]}});save();render()},
-wkopen(){S.wkn=0;S.modal='week';render()},wkn(v){S.wkn=+v;render()},
+
 wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
 cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],curW=w.wt[e],n=clamp(+(curW+ +v).toFixed(1),0,100);if(n===curW){rbEl('.cust');return}w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
@@ -153,7 +153,7 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
  const lines=im.lines.filter(l=>!isSeed(l));   // an old backup's seed records are never written back
  if(im.mode==='replace'){DB.logs=lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
- const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
+ const ps=[api.putPlan(migratePlan(im.plan))];if(im.meta)ps.push(api.putMeta(im.meta));
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
  Promise.all(ps).then(()=>{toast(warn?'Imported · '+warn+' override'+(warn>1?'s':'')+' ignored':'Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
@@ -202,6 +202,6 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,migratePlan,isOldDefaultPlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer,isSideHold,fxItems,fxMins});
 //@TEST@
 

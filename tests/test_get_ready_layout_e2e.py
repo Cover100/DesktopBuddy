@@ -57,9 +57,6 @@ goto('warmup', 0); A.gready(S.wo.gi + ''); await idle(); { const e = await lead(
 A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); await idle();
 goto('warmup', stepIx('warmup', 'wu_wgs', 'R')); A.gready(S.wo.gi + ''); await idle(); { const e = await lead('wu-wgs-right'); if (e) return e; }
-A.mdiscard(); await idle();
-S.day = 'mon'; A.start(); await idle();
-goto('warmup', stepIx('warmup', 'wu_primer_upper_a', null, 0)); A.gready(S.wo.gi + ''); await idle(); { const e = await lead('wu-primer'); if (e) return e; }
 // cool-down
 A.mdiscard(); await idle();
 S.day = 'mon'; A.start(); await idle();
@@ -73,14 +70,14 @@ if (S.screen !== 'switch' || S.wo.ld) return 'cd-switch-not-reached ' + g();
 { const e = await check('cd-hip-flexor-switch'); if (e) return e; }
 // main-set Switch (one-arm DB row)
 A.mdiscard(); await idle();
-S.day = 'mon'; A.start(); await idle();
+S.day = 'thu'; A.start(); await idle();
 S.wo.si = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'db_row_1arm'); S.wo.sph = null; S.screen = 'active'; T.render(); A.done(); await idle();
 if (S.screen !== 'switch' || S.wo.ld) return 'main-switch-not-reached ' + g();
 { const e = await check('main-switch'); if (e) return e; }
 // main-set hold Get READY (first day with a hold exercise)
 A.mdiscard(); await idle();
 let found = false;
-for (const day of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) { S.day = day; A.start(); await idle();
+for (const day of ['mon', 'tue', 'thu', 'fri', 'sat']) { S.day = day; A.start(); await idle();
   const k = S.wo.steps.findIndex(s => CAT[S.wo.exs[s.e].ex][1] === 'hold');
   if (k >= 0) { S.wo.si = k; S.wo.sph = null; S.screen = 'active'; T.render(); A.hold(); await idle(); found = true; break; }
   A.mdiscard(); await idle(); }
@@ -96,7 +93,7 @@ const tr = R(tg); if (Math.abs(tr.w - 46) > 1 || Math.abs(tr.h - 28) > 1) bad.pu
 if (!tg.classList.contains('mwtog')) bad.push('toggle-class-' + tg.className);
 await shot('mw-weight-range-toggle');
 if (seen.some(s => s.endsWith(':no-lead'))) return 'lead-missing ' + seen.join(' ');
-if (seen.length !== 6) return 'lead-count ' + seen.join(' ');
+if (seen.length !== 5) return 'lead-count ' + seen.join(' ');
 return bad.length ? 'layout ' + bad.join(' ') : 'ok';
 '''
 
