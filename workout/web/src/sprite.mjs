@@ -27,7 +27,7 @@ export const SYM={
 'ex-hipthrust':q('M3 40H20M6 40V59M17 40V59')+floor+h(7,32)+T('M13 37L36 35')+p('M36 35L50 42V58')+db(34,27,6),
 'ex-knee-raise':q('M12 5H52')+p('M40 5L36 23')+h(32,15)+T('M33 25L31 40')+p('M31 40L47 36L45 52')+p('M31 40L44 31'),
 'ex-deadbug':floor+h(7,49)+T('M13 51H30')+p('M16 48V28M21 48L26 36')+p('M30 51L34 38L47 38')+p('M30 51H56'),
-'ex-side-plank':floor+h(50,33)+p('M10 56L44 38',7)+p('M44 38L44 56H53')+p('M34 43L38 25')+p('M10 56L10 59'),
+'ex-side-plank':floor+h(53,32)+p('M10 56L44 37',7)+p('M44 15V56H37'),
 'ex-bicycle-crunch':floor+h(14,42)+T('M19 46L33 52')+p('M17 44L28 38')+p('M33 52L40 40L32 39')+p('M33 52L56 46'),
 'ex-lying-leg-raise':floor+h(10,51)+T('M16 53H34')+p('M20 55H36')+p('M34 53L50 20')+p('M34 53L54 25'),
 'fx-wrist-rolls':h(32,12)+T('M32 22V40')+p('M32 40L28 58M32 40L36 58')+p('M27 25L18 33L28 33M37 25L46 33L36 33')+'<circle cx="32" cy="33" r="6" stroke-width="2.5" opacity=".65"/>',
