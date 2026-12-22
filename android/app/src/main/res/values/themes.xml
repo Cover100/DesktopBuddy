@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Buddy" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/buddy_bg</item>
+        <item name="android:statusBarColor">@color/buddy_bg</item>
+        <item name="android:navigationBarColor">@color/buddy_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
+        <item name="colorPrimary">@color/buddy_emerald</item>
+        <item name="colorPrimaryDark">@color/buddy_emerald_pressed</item>
+        <item name="colorAccent">@color/buddy_emerald</item>
+    </style>
+</resources>

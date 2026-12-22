@@ -29,3 +29,12 @@ wifi_secrets.h
 secrets*.h
 *.local.json
 backups/
+
+# Android build & local signing artifacts (never commit)
+android/.gradle/
+android/local.properties
+android/keystore.properties
+android/**/build/
+*.jks
+*.keystore
+*.apk
