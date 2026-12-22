@@ -120,10 +120,7 @@ def test_home_chip_on_date_row_and_name_readable(buddy, browser, who, width):
     ctx, pg = _open(browser, url, ids[who], NAMES[who], width, "home")
     try:
         m = pg.evaluate(MEASURE)
-        assert "wk" in m, "week pill missing on Home"
-        # chip on the date row (top right), week pill on the row below: no vertical overlap
-        assert not m["vOverlap"], f"{NAMES[who]} at {width}px: chip should be on the date row above the week pill {m}"
-        assert m["wk"][1] >= m["chip"][3] - 0.5, f"week pill should be below the chip {m}"
+        assert "wk" not in m, "week pill should be removed from Home"
         assert m["dateGap"] is not None, f"chip should share the date row {m}"
         assert m["dateGap"] >= MIN_GAP - 0.01, f"{NAMES[who]} at {width}px: chip/date gap {m['dateGap']:.1f}px {m}"
         assert m["capLines"] == 1, f"date should stay on one line {m}"

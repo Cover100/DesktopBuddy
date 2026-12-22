@@ -10,9 +10,17 @@ const isMon=s=>{const n=dnum(s);return Number.isFinite(n)&&monN(n)===n&&dstr(n)=
 const isLR=ex=>!!(CAT[ex]&&CAT[ex][3]===1);
 const exN=x=>CAT[x]?CAT[x][0]:String(x);
 const rng=v=>v==null?'—':Array.isArray(v)?(v[0]===v[1]?''+v[0]:v.join('–')):''+v;
-// Built-in cycle/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
+// Built-in blocks are filled in memory only (never auto-PUT), so old device plans keep working.
 let _pr,_pn;
-const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
+const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);n.blocks=isObj(n.blocks)?Object.assign({},PLAN.blocks,n.blocks):PLAN.blocks;if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
+// Migrate unmodified pre-7-day default plans to PLAN while preserving any custom edits.
+const OLD_SIG='mon=upper_a:pullup,3,6-8,|dip_parallel,3,8-10,|db_incline_press,3,8-10,15|db_row_1arm,3,10-10,20;tue=lower_a:db_goblet_squat,4,10-10,25|db_bulgarian_split_squat,3,8-10,10|db_rdl,3,10-10,20|deadbug_hold,3,30-40,;wed=cardio_a:zone2_walk,30;thu=upper_push:db_bench_flat,4,8-10,20|db_ohp_seated,3,8-10,15|pushup_deficit,3,8-12,|db_lateral_raise,3,12-15,5-10;fri=upper_pull:chinup,4,5-7,|db_row_chest_supported,3,10-12,15|body_row,3,6-8,|db_hammer_curl,3,10-12,10-15|hanging_knee_raise,3,10-12,;sat=lower_b:db_rdl,4,8-10,20-25|db_reverse_lunge,3,10-10,15|hip_thrust_bench,3,12-12,20-25|plank,3,40-40,;sun=cardio_b:intervals,30';
+function isOldDefaultPlan(p){
+ if(!isObj(p)||!isObj(p.days)||(Array.isArray(p.workouts)&&p.workouts.length)||(isObj(p.labels)&&Object.keys(p.labels).length)||(Array.isArray(p.weeks)&&p.weeks.length))return false;
+ return['mon','tue','wed','thu','fri','sat','sun'].map(k=>{const d=p.days[k];if(!isObj(d))return'';
+  if(d.cardio)return k+'='+d.session+':'+d.cardio.mode+','+d.cardio.duration_min;
+  return k+'='+d.session+':'+(Array.isArray(d.exercises)?d.exercises:[]).map(e=>isObj(e)?[e.ex,e.sets,Array.isArray(e.reps)?e.reps.join('-'):e.reps+'-'+e.reps,e.weight_kg==null?'':Array.isArray(e.weight_kg)?e.weight_kg.join('-'):e.weight_kg].join(','):'').join('|')}).join(';')===OLD_SIG}
+const migratePlan=p=>!isObj(p)||!isObj(p.days)||!Object.keys(p.days).length||isOldDefaultPlan(p)?PLAN:p;
 const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.sets=3;if(!Array.isArray(n.reps))n.reps=Number.isFinite(n.reps)?[n.reps,n.reps]:[8,8];if(!Number.isFinite(n.rest_s))n.rest_s=60;return n};
 // ---- per-side volume (§B): (reps_l+reps_r) × kg × mul; legacy per-side = 2 × reps; holds/BW add 0 ----
 const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.weight_kg),r=Number(s&&s.reps);if(!s||!(Number.isFinite(w)&&w>0))return 0;
@@ -51,7 +59,6 @@ function cleanDay(d,k){if(!isObj(d))return 0;const known=PLAN.days[k]||{};let ba
  if(d.exercises!==undefined){if(!Array.isArray(d.exercises)){d.exercises=[];bad++}
   else{const keep=[];d.exercises.forEach(it=>{if(isObj(it)&&CAT[it.ex])keep.push(fixItem(it));else bad++});d.exercises=keep}}
  return bad?1:0}
-const patOk=p=>Array.isArray(p)&&p.length>=2&&p.length<=8&&p.every(x=>x==='prog'||x==='build'||x==='deload')&&p.some(x=>x!=='deload');
 // Duplicate start: last wins (soft). span clamped 1..12.
 const wkEntries=P=>{const W=Array.isArray(P.weeks)?P.weeks:[],last={};W.forEach((w,i)=>{if(w&&isMon(w.start))last[w.start]=i});return W.map((w,i)=>w&&last[w.start]===i?Object.assign({},w,{span:clamp(parseInt(w.span,10)||1,1,12)}):null).filter(Boolean)};
 function deloadDays(days,C){const dl=(C&&C.deload)||{},f=Number(dl.set_factor)||.5,mn=Number(dl.min_sets)||1,ce=dl.cardio_easy||{};
@@ -81,11 +88,9 @@ function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs
   (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++});
   DOW.forEach(k=>{const d=days[k];if(isObj(d)&&d.cardio!==undefined)d.cardio=normCardio(d.cardio,(PLAN.days[k]||{}).cardio);   // cardio ops copy fields unchecked
    if(isObj(d)&&Array.isArray(d.exercises))d.exercises=d.exercises.filter(isObj).map(fixItem)})});
- const C=P.cycle;let wk=0,of=0,phase='',deload=false,label='';
- if(C&&isMon(C.start)&&ws>=dnum(C.start)){let an=dnum(C.start);W.forEach(w=>{const s=dnum(w.start);if(w.new_block&&s<=ws&&s>an)an=s});
-  const pat=patOk(C.pattern)?C.pattern:['prog','prog','prog','deload'],n=Math.round((ws-an)/7)%pat.length;wk=n+1;of=pat.length;deload=pat[n]==='deload';phase='build'}
+ let wk=0,of=0,phase='',deload=false,label='';
  cov.forEach(w=>{if(typeof w.deload==='boolean')deload=w.deload;if(w.label)label=String(w.label).slice(0,14)});
- if(deload){deloadDays(days,C);phase='deload'}
+ if(deload){deloadDays(days,P.cycle);phase='deload'}
  const r={weekStart:dstr(ws),weekNo:wk,of,phase,label,deload,days,warn,diff:{}};
  DOW.forEach(k=>r.diff[k]=dayDiff(ref[k],days[k]));
  return _pf.m[ds]=r}
@@ -104,8 +109,7 @@ const badCardio=(c,patch)=>{if(c===undefined)return 0;if(!isObj(c))return 1;let 
  return n};
 function validatePlan(p){
  if(p.schema!=null&&p.schema!==1&&p.schema!==2)return{err:'Plan version not supported.'};
- const C=p.cycle;if(C!=null){if(typeof C!=='object'||!isMon(C.start))return{err:'Cycle start must be a Monday date.'};if(!patOk(C.pattern))return{err:"Cycle pattern isn't valid."}}
- const W=p.weeks;if(W==null)return{warn:0,n:0,cyc:C?(C.pattern||[]).length:0};
+ const W=p.weeks;if(W==null)return{warn:0,n:0,cyc:0};
  if(!Array.isArray(W))return{err:'Weeks must be a list.'};if(W.length>26)return{err:'Too many week overrides (max 26).'};
  const seen={};let warn=0;
  for(let i=0;i<W.length;i++){const w=W[i];if(!w||typeof w!=='object'||!isMon(w.start))return{err:'Override '+(i+1)+': start must be a Monday date.'};
@@ -129,4 +133,4 @@ function validatePlan(p){
    const xs=days[k].exercises;if(Array.isArray(xs))warn+=xs.filter(it=>!(isObj(it)&&CAT[it.ex])).length;else if(xs!==undefined)warn++;
    warn+=badCardio(days[k].cardio)});
   (w.ops||[]).forEach(o=>{if(o.op==='cardio')warn+=badCardio(o.cardio&&typeof o.cardio==='object'?o.cardio:o,true);if(!applyOp(days,o))warn++})});
- return{warn,n:W.length,cyc:C?C.pattern.length:0}}
+ return{warn,n:W.length,cyc:0}}

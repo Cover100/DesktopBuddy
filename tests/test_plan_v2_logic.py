@@ -20,7 +20,7 @@ const STUB = [
   "const CM = { zone2_walk: 'Zone 2 walk', intervals: 'Intervals', easy_walk: 'Easy walk' };",
   "const kind = t => { const m = new Map(); DB.logs.forEach(l => { if (l.t === t) m.set(l.id, l) }); return [...m.values()].filter(x => !x.deleted && x.date).sort((a, b) => a.date < b.date ? -1 : 1) };",
   "const sess = () => kind('session').filter(s => s.ex);",
-  "this.T = { DB, PLAN, planFor, validatePlan, setVol, wkTxt, clone, snm };"
+  "this.T = { DB, PLAN, planFor, validatePlan, migratePlan, isOldDefaultPlan, setVol, wkTxt, clone, snm };"
 ].join('\n');
 vm.runInContext(fs.readFileSync(D + 'data.js', 'utf8') + fs.readFileSync(D + 'plan.js', 'utf8') + '\n' + STUB, ctx);
 const T = ctx.T, P = T.planFor;
@@ -31,61 +31,86 @@ const setPlan = p => { T.DB.plan = p; };
 const base = () => T.clone(T.PLAN);
 const mon = i => new Date(Date.UTC(2027, 0, 4 + 7 * i)).toISOString().slice(0, 10);
 
-// --- cycle ---
-ok(T.wkTxt(P('2026-12-14')) === 'Week 1 of 4 · Build', 'dec14 build1 ' + T.wkTxt(P('2026-12-14')));
-ok(P('2026-12-20').weekStart === '2026-12-14' && P('2026-12-20').weekNo === 1, 'sunday belongs to monday week');
-ok(P('2026-12-28').weekNo === 3 && !P('2026-12-28').deload, 'week 3 build');
-ok(P('2027-01-04').deload && P('2027-01-04').weekNo === 4 && T.wkTxt(P('2027-01-04')) === 'Week 4 of 4 · Deload', 'first deload 4 Jan 2027');
-ok(P('2027-01-10').deload && !P('2027-01-11').deload && P('2027-01-11').weekNo === 1, 'deload then week 1');
-ok(P('2027-02-01').deload && P('2027-03-01').deload, 'deload repeats');
-ok(P('2026-12-13').weekNo === 0 && !P('2026-12-13').deload, 'before cycle.start: base plan, no chip');
+// --- 4-week cycle removed; weekly plan repeats ---
+ok(!T.PLAN.cycle, 'default PLAN has no cycle');
+ok(P('2026-12-14').weekNo === 0 && P('2026-12-14').of === 0 && !P('2026-12-14').deload, 'dec14 no cycle');
+ok(P('2026-12-20').weekStart === '2026-12-14' && P('2026-12-20').weekNo === 0, 'sunday belongs to monday week');
+ok(!P('2027-01-04').deload && P('2027-01-04').weekNo === 0, 'week 4 does not auto-deload');
 ok(P('2027-12-31').weekStart === '2027-12-27', 'year boundary monday');
-// --- deload transform ---
-const dl = '2027-01-05';
-ok(ex(dl, 'mon', 'pullup').sets === 2 && ex(dl, 'tue', 'db_goblet_squat').sets === 2 && ex(dl, 'thu', 'db_bench_flat').sets === 2, 'ceil(0.5x): 3->2, 4->2');
-ok(JSON.stringify(ex(dl, 'mon', 'pullup').reps) === '[6,8]' && ex(dl, 'mon', 'db_incline_press').weight_kg === 15, 'reps/weights unchanged');
-ok(ex(dl, 'mon', 'pullup').rir === '2-3', 'rir cue');
-ok(P(dl).days.sun.cardio.mode === 'easy_walk' && P(dl).days.sun.cardio.duration_min === 30 && P(dl).days.wed.cardio.mode === 'easy_walk', 'cardio -> easy walk, same duration');
-ok(P(dl).diff.mon.some(d => d.ex === 'pullup' && /3 → 2 sets/.test(d.t)), 'deload counts as changed');
-{ const p = base(); p.days.mon.exercises[0].sets = 1; setPlan(p); ok(ex(dl, 'mon', 'pullup').sets === 1, 'min 1 set'); }
+// Legacy saved plan with cycle field loads cleanly and ignores the 4-week cycle
+{ const p = base(); p.cycle = { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] };
+  ok(!T.validatePlan(p).err && T.validatePlan(p).cyc === 0, 'legacy cycle validates cleanly');
+  setPlan(p);
+  ok(P('2027-01-04').weekNo === 0 && !P('2027-01-04').deload, 'legacy cycle ignored by planFor');
+  setPlan(T.PLAN); }
+// --- 7-day rotation with Abs & Core ---
+ok(P('2026-12-22').days.mon.session === 'upper_push' && P('2026-12-22').days.mon.exercises.length === 4, 'mon upper_push 4 ex');
+ok(P('2026-12-22').days.tue.session === 'lower_a' && P('2026-12-22').days.tue.exercises.length === 3, 'tue lower_a 3 ex');
+ok(P('2026-12-22').days.thu.session === 'upper_pull' && P('2026-12-22').days.thu.exercises.length === 4, 'thu upper_pull 4 ex');
+ok(P('2026-12-22').days.fri.session === 'lower_b' && P('2026-12-22').days.fri.exercises.length === 3, 'fri lower_b 3 ex');
+ok(P('2026-12-22').days.sat.session === 'abs_core' && P('2026-12-22').days.sat.exercises.length === 5, 'sat abs_core 5 ex');
+ok(ex('2026-12-22', 'sat', 'side_plank').per_side === true && ex('2026-12-22', 'sat', 'side_plank').reps[0] === 40, 'side_plank 40s per side');
+ok(T.snm('abs_core') === 'Abs & Core', 'snm abs_core');
+// --- migration: fresh, unmodified old default, and custom-edited plans ---
+ok(T.migratePlan({}) === T.PLAN && T.migratePlan(null) === T.PLAN, 'fresh profile gets new PLAN');
+{ const oldDef = {
+    schema: 2, version: '2026-12-14-w1',
+    cycle: { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] },
+    days: {
+      mon: { session: 'upper_a', type: 'upper', exercises: [{ ex: 'pullup', sets: 3, reps: [6, 8], rest_s: 90, load: 'bw' }, { ex: 'dip_parallel', sets: 3, reps: [8, 10], rest_s: 90, load: 'bw' }, { ex: 'db_incline_press', sets: 3, reps: [8, 10], rest_s: 60, weight_kg: 15 }, { ex: 'db_row_1arm', sets: 3, reps: [10, 10], rest_s: 60, weight_kg: 20, per_side: true }] },
+      tue: { session: 'lower_a', type: 'lower', exercises: [{ ex: 'db_goblet_squat', sets: 4, reps: [10, 10], rest_s: 90, weight_kg: 25 }, { ex: 'db_bulgarian_split_squat', sets: 3, reps: [8, 10], rest_s: 90, weight_kg: 10, per_side: true }, { ex: 'db_rdl', sets: 3, reps: [10, 10], rest_s: 90, weight_kg: 20 }, { ex: 'deadbug_hold', sets: 3, reps: [30, 40], rest_s: 60 }] },
+      wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'zone2_walk', duration_min: 30, speed_kmh: [5, 6], incline_pct: [6, 10] } },
+      thu: { session: 'upper_push', type: 'upper', exercises: [{ ex: 'db_bench_flat', sets: 4, reps: [8, 10], rest_s: 90, weight_kg: 20 }, { ex: 'db_ohp_seated', sets: 3, reps: [8, 10], rest_s: 90, weight_kg: 15 }, { ex: 'pushup_deficit', sets: 3, reps: [8, 12], rest_s: 60, load: 'bw' }, { ex: 'db_lateral_raise', sets: 3, reps: [12, 15], rest_s: 60, weight_kg: [5, 10] }] },
+      fri: { session: 'upper_pull', type: 'upper', exercises: [{ ex: 'chinup', sets: 4, reps: [5, 7], rest_s: 90, load: 'bw' }, { ex: 'db_row_chest_supported', sets: 3, reps: [10, 12], rest_s: 60, weight_kg: 15 }, { ex: 'body_row', sets: 3, reps: [6, 8], rest_s: 60, load: 'bw' }, { ex: 'db_hammer_curl', sets: 3, reps: [10, 12], rest_s: 60, weight_kg: [10, 15], ss: 'g1' }, { ex: 'hanging_knee_raise', sets: 3, reps: [10, 12], rest_s: 60, ss: 'g1' }] },
+      sat: { session: 'lower_b', type: 'lower', exercises: [{ ex: 'db_rdl', sets: 4, reps: [8, 10], rest_s: 90, weight_kg: [20, 25] }, { ex: 'db_reverse_lunge', sets: 3, reps: [10, 10], rest_s: 90, weight_kg: 15, per_side: true }, { ex: 'hip_thrust_bench', sets: 3, reps: [12, 12], rest_s: 90, weight_kg: [20, 25] }, { ex: 'plank', sets: 3, reps: [40, 40], rest_s: 60 }] },
+      sun: { session: 'cardio_b', type: 'cardio', cardio: { mode: 'intervals', duration_min: 30, speed_kmh: [8, 8], incline_pct: [1, 1] } }
+    }
+  };
+  ok(T.isOldDefaultPlan(oldDef) && T.migratePlan(oldDef) === T.PLAN, 'unmodified old default migrates to new 7-day PLAN');
+  const editedWt = T.clone(oldDef); editedWt.days.tue.exercises[0].weight_kg = 30;
+  ok(!T.isOldDefaultPlan(editedWt) && T.migratePlan(editedWt) === editedWt, 'weight edit preserved');
+  const withLbl = T.clone(oldDef); withLbl.labels = { upper_a: 'My Upper' };
+  ok(!T.isOldDefaultPlan(withLbl) && T.migratePlan(withLbl) === withLbl, 'custom labels preserved');
+  const withWo = T.clone(oldDef); withWo.workouts = [{ id: 'custom1', name: 'Arms', exercises: [] }];
+  ok(!T.isOldDefaultPlan(withWo) && T.migratePlan(withWo) === withWo, 'custom workouts preserved');
+}
 // R-N1 (Hale PR #5): a plan PUT straight to /api/plan with huge set counts is clamped to the import max (10)
-{ const p = base(); p.days.mon.exercises[0].sets = 1e9; setPlan(p); ok(ex('2026-12-14', 'mon', 'pullup').sets === 10, 'whole-day sets 1e9 -> 10 got ' + ex('2026-12-14', 'mon', 'pullup').sets);
+{ const p = base(); p.days.mon.exercises[0].sets = 1e9; setPlan(p); ok(ex('2026-12-14', 'mon', 'db_bench_flat').sets === 10, 'whole-day sets 1e9 -> 10');
   p.weeks = [{ start: '2026-12-14', ops: [{ op: 'set', day: 'tue', ex: 'db_goblet_squat', sets: 5e7 }] }]; setPlan(T.clone(p));
   ok(ex('2026-12-14', 'tue', 'db_goblet_squat').sets === 10, 'set op 5e7 -> 10'); }
 // R-N2: session label falls back to the raw name; prototype names are not looked up
 ok(T.snm('upper_a') === 'Upper A' && T.snm('my_custom') === 'my_custom' && T.snm('constructor') === 'constructor' && T.snm(undefined) === '', 'snm fallback');
-ok(P('2026-12-15').diff.mon.length === 0, 'build week = same as base');
+ok(P('2026-12-15').diff.mon.length === 0, 'normal week = same as base');
 // --- weeks[] entries ---
 { const p = base(); p.weeks = [
     { start: '2027-01-04', label: 'Hotel week deluxe!', deload: false, days: { wed: { session: 'cardio_a', type: 'cardio', cardio: { mode: 'easy_walk', duration_min: 30, speed_kmh: [5, 6], incline_pct: [0, 2] } } },
-      ops: [{ op: 'set', day: 'mon', ex: 'pullup', sets: 2 },
-            { op: 'replace', day: 'fri', ex: 'hanging_knee_raise', with: { ex: 'deadbug_hold', sets: 3, reps: [30, 40], rest_s: 60 } },
-            { op: 'add', day: 'sat', item: { ex: 'plank', sets: 2, reps: [40, 40], rest_s: 60 }, at: 'end' },
-            { op: 'add', day: 'mon', item: { ex: 'chinup', sets: 2, reps: [5, 7], rest_s: 90 }, at: 'after:pullup' },
-            { op: 'remove', day: 'tue', ex: 'deadbug_hold' },
+      ops: [{ op: 'set', day: 'thu', ex: 'pullup', sets: 2 },
+            { op: 'replace', day: 'sat', ex: 'hanging_knee_raise', with: { ex: 'deadbug_hold', sets: 3, reps: [30, 40], rest_s: 60 } },
+            { op: 'add', day: 'fri', item: { ex: 'plank', sets: 2, reps: [40, 40], rest_s: 60 }, at: 'end' },
+            { op: 'add', day: 'thu', item: { ex: 'chinup', sets: 2, reps: [5, 7], rest_s: 90 }, at: 'after:pullup' },
+            { op: 'remove', day: 'tue', ex: 'db_rdl' },
             { op: 'cardio', day: 'sun', duration_min: 20 },
-            { op: 'set', day: 'thu', ex: 'nope', sets: 2 }] },
+            { op: 'set', day: 'mon', ex: 'nope', sets: 2 }] },
     { start: '2027-01-18', span: 2, deload: true },
-    { start: '2027-03-08', new_block: true, label: 'Block 2' },
-    { start: '2027-05-03', ops: [{ op: 'set', day: 'mon', ex: 'pullup', sets: 5 }] },
-    { start: '2027-05-03', ops: [{ op: 'set', day: 'mon', ex: 'pullup', sets: 4 }] }];
+    { start: '2027-03-08', label: 'Block 2' },
+    { start: '2027-05-03', ops: [{ op: 'set', day: 'thu', ex: 'pullup', sets: 5 }] },
+    { start: '2027-05-03', ops: [{ op: 'set', day: 'thu', ex: 'pullup', sets: 4 }] }];
   setPlan(p);
   const w = P('2027-01-06');
-  ok(!w.deload && w.weekNo === 4 && T.wkTxt(w) === 'Week 4 of 4 · Hotel week del', 'deload:false overrides; label <=14 ' + T.wkTxt(w));
-  ok(ex('2027-01-06', 'mon', 'pullup').sets === 2, 'op set');
-  ok(w.days.mon.exercises[1].ex === 'chinup', 'op add after:');
-  const fri = w.days.fri.exercises; ok(fri[4].ex === 'deadbug_hold' && fri[4].ss === 'g1', 'op replace keeps position + superset tag');
-  ok(w.days.sat.exercises[w.days.sat.exercises.length - 1].ex === 'plank' && w.days.sat.exercises.filter(e => e.ex === 'plank').length === 2, 'op add end');
-  ok(!w.days.tue.exercises.some(e => e.ex === 'deadbug_hold'), 'op remove');
+  ok(!w.deload && w.weekNo === 0 && T.wkTxt(w) === 'Hotel week del', 'deload:false overrides; label <=14 ' + T.wkTxt(w));
+  ok(ex('2027-01-06', 'thu', 'pullup').sets === 2, 'op set');
+  ok(w.days.thu.exercises[1].ex === 'chinup', 'op add after:');
+  const sat = w.days.sat.exercises; ok(sat[0].ex === 'deadbug_hold', 'op replace keeps position');
+  ok(w.days.fri.exercises[w.days.fri.exercises.length - 1].ex === 'plank', 'op add end');
+  ok(!w.days.tue.exercises.some(e => e.ex === 'db_rdl'), 'op remove');
   ok(w.days.sun.cardio.duration_min === 20 && w.days.sun.cardio.mode === 'intervals', 'op cardio patch');
   ok(JSON.stringify(w.days.wed.cardio.incline_pct) === '[0,2]', 'whole-day replacement');
   ok(w.warn === 1, 'unmatched op skipped + counted ' + w.warn);
-  ok(w.diff.fri.some(d => d.t === 'Hanging knee raise → Dead bug / hollow hold') && w.diff.tue.some(d => /removed/.test(d.t)), 'diff texts ' + JSON.stringify(w.diff.fri));
-  ok(P('2027-01-12').weekNo === 1 && !P('2027-01-12').diff.mon.length, 'entry does not leak into next week');
+  ok(w.diff.sat.some(d => d.t === 'Hanging knee raise → Dead bug / hollow hold') && w.diff.tue.some(d => /removed/.test(d.t)), 'diff texts ' + JSON.stringify(w.diff.sat));
+  ok(P('2027-01-12').weekNo === 0 && !P('2027-01-12').diff.thu.length, 'entry does not leak into next week');
   ok(P('2027-01-18').deload && P('2027-01-25').deload && !P('2027-02-08').deload, 'span 2 explicit deload');
-  ok(P('2027-03-08').weekNo === 1 && T.wkTxt(P('2027-03-08')) === 'Week 1 of 4 · Block 2' && P('2027-03-29').deload, 'new_block re-anchors');
-  ok(ex('2027-05-04', 'mon', 'pullup').sets === 4, 'duplicate start: last wins');
-  const v = T.validatePlan(p); ok(!v.err && v.warn === 2 && v.n === 5 && v.cyc === 4, 'soft errors counted ' + JSON.stringify(v));
+  ok(ex('2027-05-04', 'thu', 'pullup').sets === 4, 'duplicate start: last wins');
+  const v = T.validatePlan(p); ok(!v.err && v.warn === 2 && v.n === 5 && v.cyc === 0, 'soft errors counted ' + JSON.stringify(v));
 }
 setPlan(base());
 // --- M1 (Hale PR #5): malformed weeks[] entries never reach the renderer ---
@@ -131,7 +156,7 @@ const VW = w => { const p = base(); p.weeks = [Object.assign({ start: '2026-12-1
 { const p = base(); p.days.wed.cardio.speed_kmh = 5; p.days.mon.exercises.push({ ex: 'ghost', sets: 3 }); p.days.tue = 'x'; setPlan(p);
   ok(JSON.stringify(P('2026-12-16').days.wed.cardio.speed_kmh) === '[5,5]', 'base scalar speed normalised');
   ok(!P('2026-12-14').days.mon.exercises.some(e => e.ex === 'ghost'), 'base unknown id dropped');
-  ok(Array.isArray(P('2026-12-15').days.tue.exercises) && P('2026-12-15').days.tue.exercises.length === 4, 'non-object base day -> built-in'); }
+  ok(Array.isArray(P('2026-12-15').days.tue.exercises) && P('2026-12-15').days.tue.exercises.length === 3, 'non-object base day -> built-in'); }
 setPlan(base());
 // --- ab roller milestones removed (hardware item 5): no ladder, no slot swap ---
 ok(['abState', 'abPass', 'dis'].every(k => T[k] === undefined), 'ladder helpers removed');
@@ -139,9 +164,9 @@ ok(T.PLAN.milestones === undefined, 'built-in plan has no milestones block');
 T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20261215-L0', date: '2026-12-15', ts: '2026-12-15T17:00:00+10:00', ex: 'ab_roller', level: 0, src: 'start' });
 T.DB.logs.push({ t: 'milestone', id: 'ab_roller-20261216-L1', date: '2026-12-16', ts: '2026-12-16T17:00:00+10:00', ex: 'ab_roller', level: 1, from: 0, src: 'pass' });
 { const p = base(); p.milestones = { ab_roller: { v: 1, slots: { tue: 'deadbug_hold', sat: 'plank' }, levels: [{ n: 0, items: [{ ex: 'kneeling_walkout', sets: 3, reps: [6, 6] }] }] } }; setPlan(p);
-  for (const ds of ['2026-12-15', dl]) {
+  for (const ds of ['2026-12-15', '2027-01-05']) {
     const tue = P(ds).days.tue.exercises, sat = P(ds).days.sat.exercises;
-    ok(tue[tue.length - 1].ex === 'deadbug_hold' && !tue.some(e => e.lad || e.ex === 'kneeling_walkout'), 'Tue keeps the dead bug hold ' + ds);
+    ok(tue[tue.length - 1].ex === 'db_rdl' && !tue.some(e => e.lad || e.ex === 'kneeling_walkout'), 'Tue keeps its exercises ' + ds);
     ok(sat[sat.length - 1].ex === 'plank' && !sat.some(e => e.lad || e.ex === 'kneeling_walkout'), 'Sat keeps the plank ' + ds);
   }
   ok(T.validatePlan(p).err === undefined, 'plan with a milestones block still validates');
@@ -158,8 +183,7 @@ ok(T.setVol('db_rdl', { reps: 'x', weight_kg: null }) === 0 && T.setVol('nope', 
 const V = patch => T.validatePlan(Object.assign(base(), patch)).err || '';
 ok(V({}) === '', 'built-in plan valid');
 ok(V({ schema: 3 }) === 'Plan version not supported.', 'schema');
-ok(V({ cycle: { start: '2026-12-15', pattern: ['prog', 'deload'] } }) === 'Cycle start must be a Monday date.', 'cycle start');
-ok(V({ cycle: { start: '2026-12-14', pattern: ['deload', 'deload'] } }) === "Cycle pattern isn't valid." && V({ cycle: { start: '2026-12-14', pattern: ['prog'] } }) === "Cycle pattern isn't valid.", 'pattern');
+ok(V({ cycle: { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] } }) === '', 'legacy cycle accepted');
 ok(V({ weeks: {} }) === 'Weeks must be a list.', 'weeks list');
 ok(V({ weeks: Array.from({ length: 26 }, (_, i) => ({ start: mon(i) })) }) === '', '26 entries ok');
 ok(V({ weeks: Array.from({ length: 27 }, (_, i) => ({ start: mon(i) })) }) === 'Too many week overrides (max 26).', '27 rejected');

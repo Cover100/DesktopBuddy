@@ -565,7 +565,7 @@ const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').t
 const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim().toLowerCase();
 if (bg !== '#f3f7f3' || acc !== '#04392b') return 'theme-g-tokens ' + bg + '/' + acc;
 T.S.day = 'mon'; T.render();
-if (!document.querySelector('.ph .phr')) return 'missing-today-phases';
+if (!document.querySelector('.hp-blocks .hp-bp')) return 'missing-today-phases';
 document.querySelector('[data-a="phtg"][data-v="wu"]').click();
 if (!document.querySelector('[data-a="phtg"][data-v="wu"]').classList.contains('open')) return 'phase-expand-failed';
 T.S.day = 'mon'; T.act.start(); T.act.fnext();
@@ -641,22 +641,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}} for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
     // Tue 15 Dec 2026, 17:00 Brisbane = Week 1 of 4 (Build)
     await step('today', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
-      "const chip = $('[data-a=wkopen]'); if (!chip || chip.textContent !== 'Week 1 of 4 · Build') return 'chip-' + (chip && chip.textContent);" +
-      "if (chip.getBoundingClientRect().height < 36) return 'chip-lt-36';" +
+      "if ($('[data-a=wkopen]')) return 'week-chip-still-present';" +
       "if ($('#abcard') || /Ab roller path|Start L0/.test($('.scr').textContent)) return 'milestone-ui-left';" +
-      "if (!/Dead bug/.test($$('.scard .li2').map(b => b.textContent).join('|'))) return 'tue-dead-bug-missing';" +
+      "if (!/DB goblet squat/.test($$('.scard .hp-name').map(b => b.textContent).join('|'))) return 'tue-goblet-missing';" +
       // M1: a plan PUT to the device changes the Today list (was read from the built-in PLAN)
       "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.tue.exercises[0].sets = 2; await T.api.putPlan(p); await drain(); T.DB.plan = {}; await T.api.loadAll(); await wait(100);" +
-      "if (!/2 × 10 · 25 kg total/.test($$('.phx.open .li2')[0].textContent)) return 'm1-today-not-device-plan: ' + $('.phx.open .li2')[0].textContent;" +
+      "if (!/2×10/.test($$('.hp-rows .hp-row')[0].textContent)) return 'm1-today-not-device-plan: ' + $$('.hp-rows .hp-row')[0].textContent;" +
       "return over() ? 'overflow' : 'ok';");
     await shot('spa-today-week-chip-ladder-start-360x800');
-    // milestones removed: old milestone lines in the log change nothing on Tue
-    await step('week-sheet', "window.scrollTo(0, 0); $('[data-a=wkopen]').click(); if ($$('.wkd').length !== 7) return 'days-' + $$('.wkd').length;" +
-      "if ($('#wkt').textContent !== 'Week 1 of 4 · Build' || !/Same as base/.test($('.md').textContent)) return 'this-week ' + $('#wkt').textContent;" +
-      "const tabs = $$('.md [role=tab]'); if (tabs[0].getAttribute('aria-selected') !== 'true') return 'tab-default'; tabs[1].click();" +
-      "if ($('#wkt').textContent !== 'Week 2 of 4 · Build') return 'next-week ' + $('#wkt').textContent; return over() ? 'overflow' : 'ok';");
-    await step('week-sheet-deload', "T.now = () => Date.UTC(2026, 11, 29, 7, 0, 0); T.render(); if ($('#wkt').textContent !== 'Week 4 of 4 · Deload' || !/2 → 1 sets/.test($('.md').textContent) || !/Changed/.test($('.md').textContent)) return 'deload-preview ' + $('#wkt').textContent; return 'ok';");
-    await shot('spa-week-preview-next-deload-360x800');
     await step('lr', "A.mkeep(); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; A.start(); A.fnext();" +
       "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; for (let i = 0; i < 40 && cx().ex !== 'db_bulgarian_split_squat'; i++) { A.done(); if (S.screen === 'rest') A.next(); }" +
       "A.done(); if (S.screen !== 'switch') return 'no-switch'; A.swgo(); A.done(); if (S.screen !== 'rest') return 'no-rest'; if (!/Set 1 logged/.test($('.sheet').textContent)) return 'no-rl-summary'; $('[data-a=redit]').click(); if ($$('.lrr').length !== 2) return 'lr-rows-' + $$('.lrr').length;" +
@@ -669,7 +661,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "const d = JSON.parse(localStorage.getItem('bd_draft')); if (d.wo.lr.db_bulgarian_split_squat !== false) return 'lr-not-in-draft';" +
       "$('[data-a=lrtg]').click(); if ($$('.lrr').length !== 2 || r().reps_l !== 7 || r().reps_r !== 7) return 'expand ' + JSON.stringify(r()); return 'ok';");
     await step('no-ladder', "const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e]; A.next(); for (let i = 0; i < 40 && cx().ex !== 'deadbug_hold'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); }" +
-      "if (cx().ex !== 'deadbug_hold' || S.wo.exs.some(e => e.lad)) return 'tue-ladder ' + JSON.stringify(S.wo.exs.map(e => e.ex));" +
+      "if (cx().ex !== 'db_rdl' || S.wo.exs.some(e => e.lad)) return 'tue-ladder ' + JSON.stringify(S.wo.exs.map(e => e.ex));" +
       "A.done(); if ($('.seg.cl')) return 'clean-toggle-left'; return over() ? 'overflow' : 'ok';");
     await step('finish', "A.mend(); if (S.screen !== 'result') return 'no-result'; if (!/L 7 · R 7/.test($('.rb').textContent)) return 'result-rows'; A.finish(); await drain(); return 'ok';");
     // M2 (Hale PR #5): Reports/History volume goes through volume(); legacy per-side set = 2 x reps, L/R set = L + R
@@ -695,7 +687,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "A.tab('progress'); const before = bumpTxt(); if (!/DB goblet squat/.test(before)) return 'n5-bump-setup ' + before;" +
       "const p1 = JSON.parse(JSON.stringify(P0)); p1.days.tue.exercises.find(e => e.ex === 'db_goblet_squat').reps = [10, 12]; await put(p1);" +
       "A.tab('today'); A.tab('progress'); if (/DB goblet squat/.test(bumpTxt())) return 'n5-bump-card ' + bumpTxt();" +
-      "S.day = 'tue'; A.tab('today'); const gr = $$('.scard .li2').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.ex b').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
+      "S.day = 'tue'; A.tab('today'); const gr = $$('.scard .hp-row').find(e => /goblet/.test(e.textContent)); if (!gr) return 'n5-today-row ' + S.day + ' ' + $$('.hp-name').map(b => b.textContent).join('|'); if (/Ready/.test(gr.textContent)) return 'n5-bump-today';" +
       // cardio init: device plan sets Wed speed to [7, 8] -> form starts at 7.5; built-in [5, 6] -> 5.5
       "const p2 = JSON.parse(JSON.stringify(p1)); p2.days.wed.cardio.speed_kmh = [7, 8]; await put(p2); T.now = () => Date.UTC(2026, 11, 16, 7, 0, 0); S.day = 'wed'; S.cd = null; A.tab('cardio');   /* PR #17: cardio defaults come from today's day (Wed 16 Dec), not the browsed S.day */" +
       "const sp = $('#cf-speed_kmh'); if (!sp || sp.value !== '7.5') return 'n5-cardio-init ' + (sp && sp.value);" +
@@ -725,28 +717,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "try { T.render(); } catch (e) { return name + '-today-threw ' + e.message; }" +
       "const hero = $('.hero'); if (!hero || !want.test(hero.textContent)) return name + '-hero ' + (hero && hero.textContent);" +
       "if (/mystery/.test($('.scr').textContent)) return name + '-unknown-shown';" +
-      "try { $('[data-a=wkopen]').click(); } catch (e) { return name + '-sheet-threw ' + e.message; }" +
-      "if ($$('.wkd').length !== 7) return name + '-sheet-days-' + $$('.wkd').length;" +
-      "try { $('[role=tab][data-v=\"1\"]').click(); } catch (e) { return name + '-next-threw ' + e.message; } if ($$('.wkd').length !== 7) return name + '-next-days';" +
-      "A.mkeep();" +
+
       "try { S.cd = null; A.tab('cardio'); } catch (e) { return name + '-cardio-threw ' + e.message; }" +
       "if (day === 'wed' && !($('#cf-s') || $$('input').length)) return name + '-cardio-empty';" +
       "try { A.tab('progress'); } catch (e) { return name + '-reports-threw ' + e.message; }" +
       "S.day = day; A.tab('today'); if (over()) return name + '-overflow'; }" +
       "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.cd = null; S.screen = 'today'; T.render(); return 'ok';");
-    // Deload week: Tue 5 Jan 2027
-    await step('deload', "T.now = () => Date.UTC(2027, 0, 5, 7, 0, 0); S.day = 'tue'; S.screen = 'today'; T.render();" +
-      "if ($('[data-a=wkopen]').textContent !== 'Week 4 of 4 · Deload') return 'chip ' + $('[data-a=wkopen]').textContent;" +
-      "if (!$('.hero .rir') || !/RIR 2–3/.test($('.hero').textContent)) return 'no-rir-cue'; if (/Ready/.test($('.scr').textContent)) return 'bump-badge-in-deload';" +
-      "if (!/1 × 10/.test($$('.phx.open .li2')[0].textContent) || !/Changed/.test($$('.phx.open .li2')[0].textContent)) return 'halved ' + $$('.phx.open .li2')[0].textContent; return over() ? 'overflow' : 'ok';");
-    await shot('spa-today-deload-week-360x800');
     await step('import', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); A.tab('backup'); await wait(50);" +
       "const put = async o => { const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(o)], 'p.json')); const inp = $('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(150); };" +
-      "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.cycle = { start: '2026-12-15', pattern: ['prog', 'deload'] };" +
-      "await put({ schema: 1, plan: p, logs: {} }); if (!(S.toast && S.toast.m === 'Cycle start must be a Monday date.') || S.imp) return 'hard-error ' + (S.toast && S.toast.m);" +
-      "p.cycle = { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] }; p.weeks = [{ start: '2027-01-18', label: 'Hotel week', ops: [{ op: 'remove', day: 'mon', ex: 'pullup' }, { op: 'set', day: 'thu', ex: 'mystery', sets: 2 }] }];" +
+      "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.cycle = { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] }; p.weeks = [{ start: '2027-01-18', label: 'Hotel week', ops: [{ op: 'remove', day: 'thu', ex: 'pullup' }, { op: 'set', day: 'thu', ex: 'mystery', sets: 2 }] }];" +
       "await put({ schema: 1, plan: p, logs: { '2026-12': JSON.stringify({ t: 'milestone', id: 'ab_roller-20261215-L0', date: '2026-12-15', ex: 'ab_roller', level: 0, src: 'start' }) } });" +
-      "if (!S.imp || !/4-week cycle · 1 overrides/.test($('.scr').textContent)) return 'preview ' + (S.imp && $('.scr').textContent.slice(0, 400));" +
+      "if (!S.imp || !/1 overrides/.test($('.scr').textContent) || /week cycle/.test($('.scr').textContent)) return 'preview ' + (S.imp && $('.scr').textContent.slice(0, 400));" +
       "A.impgo(); for (let i = 0; i < 80 && !(S.toast && /Imported/.test(S.toast.m)); i++) await wait(25); if (!(S.toast && S.toast.m === 'Imported · 1 override ignored')) return 'import-toast ' + (S.toast && S.toast.m); return 'ok';");
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log('SLICE5_E2E_OK');
@@ -1161,15 +1142,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if ((e = where('flex', 'warmup', 4, 'ready', 'wu-legs-left'))) return e;
       q('[data-a=gdone]').click(); await idle();
       if ((e = where('flex', 'warmup', 5, 'ready', 'wu-to-primer'))) return e;
-      // 3b. Primer 4a (scap pull-ups 2 x 8 with 1 s holds): set 1 behind the countdown, then the normal 20 s rest, then set 2 starts without a second countdown
-      if ((e = readyGo())) return e;
-      if ((e = where('flex', 'warmup', 5, 'run', 'wu-primer-set1'))) return e;
+      // 3b. Primer 4a (scap pull-ups 2 x 8 plain reps): check starts 20 s rest, set 2 check advances to primer 4b
       q('[data-a=gdone]').click(); await idle();
       if ((e = where('flex', 'warmup', 6, 'rest', 'wu-primer-rest')) || S.wo.gRT !== 20) return e || 'wu-primer-rest-len';
       clock = S.wo.gEnd; T.tick(); await idle();
       if ((e = where('flex', 'warmup', 6, 'ready', 'wu-primer-rest-auto'))) return e;
-      q('[data-a=gready]').click();
-      if ((e = where('flex', 'warmup', 6, 'run', 'wu-primer-set2-no-lead-in')) || S.wo.ld) return e || 'wu-primer-set2-countdown';
       q('[data-a=gdone]').click(); await idle();
       if ((e = where('flex', 'warmup', 7, 'ready', 'wu-primer-b'))) return e;
       // Primer 4b (plain reps 2 x 8): the check starts the 20 s rest, the check of set 2 leaves the warm-up
@@ -1182,7 +1159,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (S.screen !== 'active' || S.wo.si !== 0) return 'wu-to-set1: ' + S.screen + '/' + S.wo.si;
 
       // 4. Work through the sets; the final set's check goes straight to cool-down step 1 (option b)
-      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } await idle(); }
+      for (let n = 0; n < 40 && S.screen !== 'flex'; n++) { if (S.screen === 'active') A.done(); else if (S.screen === 'switch') A.swgo(); else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); } else if (S.screen === 'final') A.finalgo(); await idle(); }
       if ((e = where('flex', 'cooldown', 0, 'ready', 'final-to-cooldown'))) return e;
       if (skips()) return 'skip-control-on-cooldown';
       if (!txt().includes('Dead hang')) return 'cd-first-' + txt().slice(0, 80);
@@ -1245,7 +1222,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       T.DB.plan = plan;
       S.day = 'mon'; A.start(); await idle();
       if (S.screen !== 'active' || S.wo.si !== 0) return 'empty-warmup: ' + S.screen + '/' + S.wo.si;
-      S.wo.si = S.wo.steps.length - 1; S.wo.sph = T.SIDE_ORDER[0]; sideDone4 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } }; sideDone4(); await idle();
+      S.wo.si = S.wo.steps.length - 1; S.wo.sph = T.SIDE_ORDER[0]; sideDone4 = () => { A.done(); if (S.screen === 'switch') { A.swgo(); A.done(); } if (S.screen === 'final') A.finalgo(); }; sideDone4(); await idle();
       if (S.screen !== 'result') return 'empty-cooldown: ' + S.screen + '/' + S.wo.blk;
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow';
       return 'ok';
@@ -1350,9 +1327,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const idle = async () => { for (let i = 0; i < 60 && (T.api.hb || (T.api.hq && T.api.hq.length)); i++) await wait(25); };
       const txt = () => document.body.innerText;
       const mil = () => document.querySelector('#abcard,[data-a=abstart],[data-a=abup],[data-a=abtg],[data-a=clean],.seg.cl') || /Ab roller path|Move up to L|Start L0|Clean reps/.test(txt());
-      const names = () => [...document.querySelectorAll('.scard .li2')].map(b => b.textContent).join('|');
-      if (T.DB.plan.milestones === undefined) return 'device-plan-missing-milestones-block';
-      for (const [day, ms, want] of [['tue', Date.UTC(2026, 11, 15, 7), /Dead bug/], ['sat', Date.UTC(2026, 11, 19, 7), /Plank/]]) {
+      const names = () => [...document.querySelectorAll('.scard .hp-name')].map(b => b.textContent).join('|');
+      for (const [day, ms, want] of [['tue', Date.UTC(2026, 11, 15, 7), /DB goblet squat/], ['sat', Date.UTC(2026, 11, 19, 7), /Plank/]]) {
         T.now = () => ms; S.day = day; S.cd = null; S.screen = 'today'; T.render();
         if (mil()) return day + '-milestone-ui';
         if (!want.test(names())) return day + '-exercise-missing ' + names();
@@ -1382,7 +1358,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (!T.DB.logs.some(l => l.t === 'milestone' && l.level === 1)) return 'milestone-line-not-restored';
       T.now = () => Date.UTC(2026, 11, 15, 7); S.day = 'tue'; S.cd = null; A.tab('today'); await idle();
       if (mil()) return 'after-restore-milestone-ui';
-      if (!/Dead bug/.test(names())) return 'after-restore-tue ' + names();
+      if (!/DB goblet squat/.test(names())) return 'after-restore-tue ' + names();
       return 'ok';
     })()`);
     if (flow !== 'ok') throw new Error('Milestone removal failed: ' + flow);
@@ -1428,7 +1404,7 @@ const txt = () => document.body.innerText;
 let clock = 1797386400000; T.now = () => clock;
 let vib = 0; navigator.vibrate = () => { vib++; return true; };
 const g = () => S.screen + '/' + (S.wo ? S.wo.sph + '/' + S.wo.si : '-');
-const toRow = () => { S.day = 'mon'; A.start(); A.fnext(); const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e].ex; for (let i = 0; i < 40 && cx() !== 'db_row_1arm'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); } return cx() === 'db_row_1arm'; };
+const toRow = () => { S.day = 'thu'; A.start(); A.fnext(); const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e].ex; for (let i = 0; i < 40 && cx() !== 'db_row_1arm'; i++) { A.done(); if (S.screen === 'switch') A.swgo(); if (S.screen === 'rest') A.next(); } return cx() === 'db_row_1arm'; };
 let e;
 if (T.SIDE_ORDER.join('') !== 'RL') return 'default-order-not-RL-' + T.SIDE_ORDER.join('');
 
@@ -1489,7 +1465,7 @@ q('[data-a=done]').click(); await idle();
 clock = S.wo.swEnd; T.tick(); await idle();
 if (S.screen !== 'active' || S.wo.sph !== 'L') return 'auto-switch ' + g();
 if (vib <= v0) return 'switch-no-alert';
-A.swgo(); T.tick(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L' || S.wo.si !== 10) return 'double-advance ' + g();
+A.swgo(); T.tick(); T.tick(); if (S.screen !== 'active' || S.wo.sph !== 'L' || S.wo.si !== 5) return 'double-advance ' + g();
 if (S.screen === 'active' && !/Matched to right: 10/.test(txt())) return 'set2-left-prefill';
 q('[data-a=done]').click(); await idle();
 if (S.screen !== 'rest') return 'set2-no-rest';
@@ -1499,6 +1475,7 @@ q('[data-a=done]').click(); await idle();
 clock = S.wo.swEnd; A.swgo(); T.tick(); T.tick(); await idle();
 if (S.screen !== 'active' || S.wo.sph !== 'L') return 'go-now-at-0 ' + g();
 // 9. Final set: Left done goes straight to cool-down, no rest
+S.wo.steps = S.wo.steps.slice(0, S.wo.si + 1);
 q('[data-a=done]').click(); await idle();
 if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.gi !== 0) return 'final-not-cooldown ' + g();
 A.mdiscard(); await idle();
@@ -1682,14 +1659,15 @@ let clock = 1797386400000; T.now = () => clock;
 // unit checks of the LCD sanitiser
 const cases = [['Incline DB press 30°', 'Incline DB press 30 deg'], ['One-arm DB row · R', 'One-arm DB row - R'], ['30–45 s', '30-45 s'], ['a — b', 'a - b'], ['2 × 8', '2 x 8'], ['World\u2019s \u201cgreatest\u201d', 'World\'s "greatest"'], ['Wait…', 'Wait...'], ['caf\u00e9', 'caf?'], ["World's greatest stretch", "World's greatest stretch"]];
 for (const [i, o] of cases) { const r = T.hudAscii(i); if (r !== o) return 'ascii-map-' + JSON.stringify(i) + '-' + JSON.stringify(r); }
-// walk a whole Monday: warm-up, working sets (incline press is followed by the one-arm row), switch steps, cool-down
-S.day = 'mon'; A.start(); await idle();
+// walk a whole Thursday: warm-up, working sets (includes one-arm row), switch steps, cool-down
+S.day = 'thu'; A.start(); await idle();
 if (q('.tgt') && q('.sheet .meta')) return 'wu-ready-small-dose-line-still-shown';
 for (let i = 0; i < 200 && S.screen !== 'result'; i++) {
   if (S.screen === 'flex') { if (S.wo.gph === 'ready') { const b = q('[data-a=gready]') || q('[data-a=gdone]'); if (b) b.click(); else return 'flex-no-button'; } else if (S.wo.gph === 'run' && q('[data-a=gdone]')) q('[data-a=gdone]').click(); else { clock = S.wo.gEnd; T.tick(); } }   // per-rep hold run: the check ends it
   else if (S.screen === 'switch') { clock += 1000; A.swgo(); }
   else if (S.screen === 'rest') { clock = S.wo.restEnd; T.tick(); }
   else if (S.screen === 'active') A.done();
+  else if (S.screen === 'final') A.finalgo();
   else return 'unexpected-' + S.screen;
   await idle();
 }
@@ -1887,21 +1865,21 @@ if (S.screen !== 'active' || S.wo.si !== 0 || q('[data-a=hold]')) return 'tue-se
 A.done(); if (S.screen === 'switch' || S.wo.ld) return 'rep-main-lead-in ' + g();
 A.mdiscard(); await idle();
 
-// ---- 6. Main-set hold (Tue: dead bug / hollow hold): the start tap -> 5 s lead-in -> real timer; alert only at the real 0 s
-S.day = 'tue'; A.start(); A.fnext(); await idle();
-const hi = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'deadbug_hold'); if (hi < 0) return 'no-hold-step';
+// ---- 6. Main-set hold (Sat: plank 45 s): the start tap -> 5 s lead-in -> real timer; alert only at the real 0 s
+S.day = 'sat'; A.start(); A.fnext(); await idle();
+const hi = S.wo.steps.findIndex(s => S.wo.exs[s.e].ex === 'plank'); if (hi < 0) return 'no-hold-step';
 S.wo.si = hi; T.render();
 if (!q('[data-a=hold]') || S.hold) return 'hold-button ' + g();
 q('[data-a=hold]').click();
-if ((e = lead('hold', '', 'Dead bug / hollow hold'))) return e;
+if ((e = lead('hold', '', 'Plank'))) return e;
 if (S.hold || S.screen !== 'switch') return 'hold-timer-started-early';
-ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Dead bug hold') return 'hold-lcd ' + lastEv();
+ev = sent[sent.length - 1]; if (ev.event !== 'rest_start' || ev.s !== 5 || ev.next !== 'GET READY - Plank') return 'hold-lcd ' + lastEv();
 { const nn = sent.length, end = S.wo.swEnd; clock += 500; A.hold(); A.hold(); clock -= 500;   // double tap on Start during the lead-in: ignored, countdown not restarted
   if (S.screen !== 'switch' || S.hold || S.wo.swEnd !== end || sent.length !== nn) return 'hold-double-start ' + g() + (S.wo.swEnd - end) + '/' + (sent.length - nn); }
 { const v2 = vib; tick(5000);
   if (S.screen !== 'active' || S.wo.ld || !S.hold) return 'hold-auto-start ' + g();
   if (vib !== v2) return 'hold-alert-at-end-of-lead-in';
-  const tg = Math.round((S.hold - clock) / 1000); if (tg < 30 || tg > 40) return 'hold-length ' + tg;
+  const tg = Math.round((S.hold - clock) / 1000); if (tg < 40 || tg > 50) return 'hold-length ' + tg;
   const h1 = S.hold; clock += 1000; A.swgo(); T.tick(); if (S.hold !== h1) return 'hold-restarted';   // stray Go now / tick after the start: timer not restarted
   clock = S.hold; T.tick(); await idle();
   if (vib !== v2 + 1) return 'hold-no-alert-at-real-0 ' + (vib - v2);
@@ -1919,7 +1897,7 @@ if (S.hold || S.screen !== 'active') return 'hold-stop';
 q('[data-a=hold]').click(); if (S.screen !== 'switch') return 'hold-lead-again';
 A.quit(); A.mend(); await idle();
 if (S.screen !== 'result' || sent[sent.length - 1].event !== 'rest_end') return 'hold-quit ' + g() + lastEv();
-{ const ln = T.sessionLine(), db = ln.ex.find(x => x.ex === 'deadbug_hold'); if (!db || db.sets.length !== 1) return 'hold-quit-logged ' + JSON.stringify(ln.ex); }
+{ const ln = T.sessionLine(), db = ln.ex.find(x => x.ex === 'plank'); if (!db || db.sets.length !== 1) return 'hold-quit-logged ' + JSON.stringify(ln.ex); }
 A.mdiscard(); await idle();
 
 // ---- 6b. Per-side lead-in with a long exercise name, and with SIDE_ORDER flipped (Left first): suffix and chip follow the actual first side
@@ -2127,14 +2105,15 @@ if (q('h1').textContent !== 'Home') return 'home-h1 ' + q('h1').textContent;
 const homeTab = q('.tabs button[data-v="today"]');
 if (!homeTab || homeTab.querySelector('.lb').textContent !== 'Home') return 'home-nav-label';
 if (homeTab.querySelector('use').getAttribute('href') !== '#i-home') return 'home-nav-icon';
-// 1b. Home revamp: Week pill in header, This Week day selector, single Session card swaps in place, accordion defaults, no Last session / Log cardio instead, swipe-to-start slider
-if (!q('.hd .chip.wk')) return 'week-pill-not-in-header';
+// 1b. Home Option 2: no Week pill, This Week day selector, single Session card with 2 block chips + icon/pill rows, no Last session / Log cardio instead, swipe-to-start slider
+if (q('.hd .chip.wk')) return 'week-pill-still-in-header';
 if (qa('.scard').length !== 1) return 'not-single-session-card';
 if (/Last session|Log cardio instead/.test(document.body.innerText)) return 'removed-home-cards-still-present';
-const phBtns = qa('.scard .phr');
-if (phBtns.length !== 3) return 'accordion-count';
-if (phBtns[0].getAttribute('aria-expanded') !== 'false' || phBtns[1].getAttribute('aria-expanded') !== 'true' || phBtns[2].getAttribute('aria-expanded') !== 'false') return 'accordion-defaults';
-if (!phBtns[1].textContent.includes('Plan')) return 'plan-label-missing';
+const phBtns = qa('.scard .hp-bp');
+if (phBtns.length !== 2) return 'block-chip-count';
+if (phBtns[0].getAttribute('aria-expanded') !== 'false' || phBtns[1].getAttribute('aria-expanded') !== 'false') return 'block-chip-defaults';
+if (!phBtns[0].textContent.includes('10 min') || !phBtns[1].textContent.includes('10 min')) return 'block-chip-10min-missing';
+if (!qa('.scard .hp-rows .hp-row').length) return 'hp-rows-missing';
 const k3Rect = q('.today .k3').getBoundingClientRect(), navRect = q('.tabs').getBoundingClientRect();
 if (k3Rect.bottom > navRect.top) return 'k3-overlaps-nav ' + k3Rect.bottom + '>' + navRect.top;
 q('.wd[data-v="mon"]').click(); await wait(50);
@@ -2201,7 +2180,6 @@ if (q('[data-a=gdone]').classList.contains('muted')) return 'hold-check-still-mu
 // Primer rest (vGuideRest) uses .cdn + #grbar
 const pIx = T.gSteps(S.wo, 'warmup').findIndex(st => st.id === 'wu_primer_upper_a' && st.set === 0);
 S.wo.gi = pIx; S.wo.gph = 'ready'; T.render();
-q('[data-a=gready]').click(); A.swgo(); await wait(30);
 q('[data-a=gdone]').click(); await wait(40);
 if (!q('.cdn#grs') || !q('#grbar')) return 'primer-rest-not-cdn';
 
@@ -2321,7 +2299,7 @@ A.tab('cardio'); await wait(60);
 A.csave(); await drain();
 let cl = T.DB.logs.filter(l => l.t === 'cardio' && l.date === '2026-12-18');
 if (cl.length !== 1) return 'n1-cardio-count-' + cl.length;
-if (cl[0].session !== 'upper_pull' || cl[0].id !== '20261218-upper_pull') return 'n1-cardio-tag ' + cl[0].id + ' ' + cl[0].session;
+if (cl[0].session !== 'lower_b' || cl[0].id !== '20261218-lower_b') return 'n1-cardio-tag ' + cl[0].id + ' ' + cl[0].session;
 // same via the Home "Log Cardio" slider on a browsed cardio day (Wed), saved from the Cardio tab
 S.cd = null; A.tab('today'); await wait(40);
 q('.wd[data-v="wed"]').click(); await wait(60);
@@ -2329,10 +2307,11 @@ A.startcardio(); await wait(60);
 if (S.screen !== 'cardio') return 'n1-slider-not-cardio ' + S.screen;
 A.csave(); await drain();
 cl = T.DB.logs.filter(l => l.t === 'cardio' && l.date === '2026-12-18');
-if (cl.some(l => l.session !== 'upper_pull' || /x$/.test(l.id))) return 'n1-slider-tag ' + JSON.stringify(cl.map(l => [l.id, l.session]));
+if (cl.some(l => l.session !== 'lower_b' || /x$/.test(l.id))) return 'n1-slider-tag ' + JSON.stringify(cl.map(l => [l.id, l.session]));
 
 // ---------- 2. Final set, superset (Fri: DB hammer curl + Hanging knee raise) ----------
-S.cd = null; A.tab('today'); S.day = 'fri'; T.render();
+{ const p = JSON.parse(JSON.stringify(T.DB.plan)); const exs = p.days.thu.exercises; exs[exs.length - 2].ss = 'A'; exs[exs.length - 1].ss = 'A'; T.DB.plan = p; }
+S.cd = null; A.tab('today'); S.day = 'thu'; T.render();
 A.start(); A.fnext(); await wait(40);
 await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
 if (S.screen !== 'final') return 'ss-no-final-screen ' + S.screen;
@@ -2352,7 +2331,7 @@ if (S.screen !== 'final' || S.wo.pend.length !== 2) return 'ss-resume-' + S.scre
 const tap = (pk, v) => { const b = [...pk.querySelectorAll('button[data-a=pick]')].find(x => x.dataset.v === String(v)); if (!b) throw new Error('no pick ' + v); b.click(); };
 tap(qa('.rb.fin .picker')[0], 11); await wait(150);
 tap(qa('.rb.fin .picker')[1], 8); await wait(150);
-if (S.wo.log[3][2].reps !== 11 || S.wo.log[4][2].reps !== 8) return 'ss-pick-not-logged ' + S.wo.log[3][2].reps + '/' + S.wo.log[4][2].reps;
+if (S.wo.log[2][2].reps !== 11 || S.wo.log[3][2].reps !== 8) return 'ss-pick-not-logged ' + S.wo.log[2][2].reps + '/' + S.wo.log[3][2].reps;
 q('[data-a=finalgo]').click(); await wait(40);
 if (S.screen !== 'flex' || S.wo.blk !== 'cooldown' || S.wo.pend.length) return 'ss-confirm-' + S.screen + '/' + S.wo.blk;
 A.fnext(); await wait(40);
@@ -2397,14 +2376,14 @@ if (S.screen !== 'result') return 'ss-no-result ' + S.screen;
   const sl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261218-upper_pull');
   if (!sl.length) return 'res-not-saved';
   const ex = Object.fromEntries(sl[0].ex.map(e => [e.ex, e.sets.map(s => s.reps)]));
-  if (ex.db_hammer_curl[2] !== 11 || ex.hanging_knee_raise[2] !== 8) return 'ss-final-reps-not-saved ' + JSON.stringify(ex);
+  if (ex.db_row_chest_supported[2] !== 11 || ex.db_hammer_curl[2] !== 8) return 'ss-final-reps-not-saved ' + JSON.stringify(ex);
   const sv = sl[sl.length - 1];   // the session saved by this Save & Close
   if (sv.effort_rpe !== 4 || sv.energy !== 3 || sv.notes !== 'Good session') return 'res-fields-not-saved';
 }
 
-// ---------- 4. Final set, single exercise (Thu 17 Dec: DB lateral raise) ----------
+// ---------- 4. Final set, single exercise (Mon Upper Push: DB lateral raise) ----------
 T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
-S.day = 'thu'; S.screen = 'today'; S.draft = null; T.render();
+S.day = 'mon'; S.screen = 'today'; S.draft = null; T.render();
 A.start(); A.fnext(); await wait(40);
 await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
 if (S.screen !== 'final') return 'single-no-final-screen ' + S.screen;
@@ -2505,14 +2484,14 @@ if (S.day !== 'fri') return '1-home-not-fri ' + S.day;
 // today's own session: one activation, no prompt
 slider().click(); await wait(250);
 if (S.modal || dlg()) return '1-today-prompted';
-if (!S.wo || S.wo.session !== 'upper_pull' || S.screen === 'today') return '1-today-not-started ' + S.screen;
+if (!S.wo || S.wo.session !== 'lower_b' || S.screen === 'today') return '1-today-not-started ' + S.screen;
 await home();
 // browsed strength day (Mon): prompt names Monday's session and today's date
 q('.wd[data-v="mon"]').click(); await wait(60);
 if (!slider() || slider().dataset.a !== 'start') return '1-mon-slider-missing';
 slider().click(); await wait(60);
 if (S.modal !== 'askday' || !dlg()) return '1-mon-no-prompt ' + S.modal;
-{ const t = dlg().textContent; if (!/Are you sure\?/.test(t) || !/Monday\u2019s Upper A/.test(t) || !/logged under today\u2019s date \(Fri 18 Dec\)/.test(t)) return '1-mon-text ' + t; }
+{ const t = dlg().textContent; if (!/Are you sure\?/.test(t) || !/Monday\u2019s Upper Push/.test(t) || !/logged under today\u2019s date \(Fri 18 Dec\)/.test(t)) return '1-mon-text ' + t; }
 if (S.wo) return '1-mon-started-before-confirm';
 if (document.activeElement !== q('.md [data-a=mkeep]')) return '1-cancel-not-focused';
 { const bs = [...dlg().querySelectorAll('.btn')]; if (bs.some(b => b.getBoundingClientRect().height < 48)) return '1-btn-small'; }
@@ -2524,7 +2503,7 @@ if (!slider()) return '1-slider-gone-after-cancel';
 await key('Enter');
 if (S.modal !== 'askday') return '1-key-no-prompt ' + S.modal;
 q('.md [data-a=askgo]').click(); await wait(60);
-if (S.modal || !S.wo || S.wo.session !== 'upper_a' || S.wo.id !== '20261218-upper_a') return '1-confirm ' + S.modal + '/' + (S.wo && S.wo.id);
+if (S.modal || !S.wo || S.wo.session !== 'upper_push' || S.wo.id !== '20261218-upper_push') return '1-confirm ' + S.modal + '/' + (S.wo && S.wo.id);
 await home();
 // browsed cardio day (Wed): the Log Cardio slider asks too
 q('.wd[data-v="wed"]').click(); await wait(60);
@@ -2548,7 +2527,7 @@ S.cd.duration_min = 20; T.render();
 A.csave(); await drain();
 let cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
 if (cl.length !== 3) return '2-three-saves-' + cl.length + ' ' + JSON.stringify(cl.map(l => l.id));
-if (cl[0].id !== '20261218-upper_pull' || cl[1].id !== '20261218-upper_pull-c2' || cl[2].id !== '20261218-upper_pull-c3') return '2-ids ' + JSON.stringify(cl.map(l => l.id));
+if (cl[0].id !== '20261218-lower_b' || cl[1].id !== '20261218-lower_b-c2' || cl[2].id !== '20261218-lower_b-c3') return '2-ids ' + JSON.stringify(cl.map(l => l.id));
 if (qa('.rlist .rrow').length < 3) return '2-recent-rows-' + qa('.rlist .rrow').length;
 // reload from the device (what a page reload / compaction does: last line per t:id wins)
 await T.api.loadAll(true); await drain();
@@ -2563,27 +2542,27 @@ if (!T.kind('cardio').some(l => l.id === '20261217-upper_pushx')) return '2-lega
 T.DB.logs.pop();
 // delete the second entry from History: only that one goes
 S.rp.v = 'history'; A.tab('progress'); await wait(60);
-S.hk = 'cardio:20261218-upper_pull-c2'; S.modal = 'hdel'; T.render(); await wait(40);
+S.hk = 'cardio:20261218-lower_b-c2'; S.modal = 'hdel'; T.render(); await wait(40);
 if (!q('[data-a=hdelgo]')) return '2-no-delete-dialog';
 q('[data-a=hdelgo]').click(); await drain();
 await T.api.loadAll(true); await drain();
 cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
-if (cl.map(l => l.id).join() !== '20261218-upper_pull,20261218-upper_pull-c3') return '2-delete-one ' + JSON.stringify(cl.map(l => l.id));
+if (cl.map(l => l.id).join() !== '20261218-lower_b,20261218-lower_b-c3') return '2-delete-one ' + JSON.stringify(cl.map(l => l.id));
 // linked cardio: a Friday strength session takes its attached (base-id) cardio with it, the '-c3' entry stays
-await T.api.post({ t: 'session', id: '20261218-upper_pull', date: '2026-12-18', day: 'fri', session: 'upper_pull', ex: [{ ex: 'chinup', sets: [{ reps: 6, completed: true }] }] }); await drain();
+await T.api.post({ t: 'session', id: '20261218-lower_b', date: '2026-12-18', day: 'fri', session: 'lower_b', ex: [{ ex: 'chinup', sets: [{ reps: 6, completed: true }] }] }); await drain();
 S.rp.v = 'history'; T.render(); await wait(40);
-S.hk = 'session:20261218-upper_pull'; S.modal = 'hdel'; T.render(); await wait(40);
+S.hk = 'session:20261218-lower_b'; S.modal = 'hdel'; T.render(); await wait(40);
 if (!/cardio entry is deleted too/.test(dlg().textContent)) return '2-linked-note-missing';
 q('[data-a=hdelgo]').click(); await drain();
 await T.api.loadAll(true); await drain();
 cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
-if (cl.map(l => l.id).join() !== '20261218-upper_pull-c3') return '2-linked-delete ' + JSON.stringify(cl.map(l => l.id));
-if (T.DB.logs.some(s => s.t === 'session' && s.id === '20261218-upper_pull')) return '2-session-not-deleted';
+if (cl.map(l => l.id).join() !== '20261218-lower_b-c3') return '2-linked-delete ' + JSON.stringify(cl.map(l => l.id));
+if (T.DB.logs.some(s => s.t === 'session' && s.id === '20261218-lower_b')) return '2-session-not-deleted';
 // the freed base id is reused by the next save (linked again), never a duplicate
 S.cd = null; A.tab('cardio'); await wait(40);
 A.csave(); await drain();
 cl = T.kind('cardio').filter(l => l.date === '2026-12-18');
-if (cl.map(l => l.id).sort().join() !== '20261218-upper_pull,20261218-upper_pull-c3') return '2-reuse ' + JSON.stringify(cl.map(l => l.id));
+if (cl.map(l => l.id).sort().join() !== '20261218-lower_b,20261218-lower_b-c3') return '2-reuse ' + JSON.stringify(cl.map(l => l.id));
 
 // ======================= 3. Reports chart colours (Theme A) =======================
 await T.api.post({ t: 'session', id: '20261217-upper_push', date: '2026-12-17', day: 'thu', session: 'upper_push', ex: [{ ex: 'db_lateral_raise', sets: [{ reps: 12, weight_kg: 7.5, completed: true }, { reps: 12, weight_kg: 7.5, completed: true }] }] });
@@ -2602,9 +2581,9 @@ const selPts = qa('svg.ch circle').filter(c => c.getAttribute('r') === '6' && c.
 if (selPts.length) return '3-selected-stroke ' + selPts[0].getAttribute('stroke');
 
 // ======================= 4. Back on the final "Log your reps" screen =======================
-// single exercise (Thu)
+// single exercise (Mon Upper Push)
 T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
-await home(); S.day = 'thu'; T.render();
+await home(); S.day = 'mon'; T.render();
 A.start(); A.fnext(); await wait(40);
 await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
 if (S.screen !== 'final') return '4-no-final ' + S.screen;
@@ -2631,7 +2610,8 @@ A.finish(); await drain();
 { const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261217-upper_push'); const lr = tl[tl.length - 1].ex.find(e => e.ex === 'db_lateral_raise'); if (lr.sets.length !== 3 || lr.sets[2].reps !== 15) return '4-saved ' + JSON.stringify(lr.sets); }
 // superset (Fri): both pending sets survive Back and re-completing
 T.now = () => Date.UTC(2026, 11, 18, 7, 0, 0);
-await home(); S.day = 'fri'; T.render();
+{ const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.thu.exercises[2].ss = 'A'; p.days.thu.exercises[3].ss = 'A'; T.DB.plan = p; }
+await home(); S.day = 'thu'; T.render();
 A.start(); A.fnext(); await wait(40);
 await runTo(() => S.screen === 'final' || S.screen === 'flex' || S.screen === 'result');
 if (S.screen !== 'final' || S.wo.pend.length !== 2) return '4ss-no-final ' + S.screen;
@@ -2641,7 +2621,7 @@ q('[data-a=finalback]').click(); await wait(40);
 if (S.screen !== 'active') return '4ss-back-' + S.screen;
 A.done(); await wait(60);
 if (S.screen !== 'final' || S.wo.pend.length !== 2) return '4ss-redo ' + S.screen + '/' + JSON.stringify(S.wo.pend);
-if (S.wo.log[3][2].reps !== 11 || S.wo.log[4][2].reps !== 8) return '4ss-reps ' + S.wo.log[3][2].reps + '/' + S.wo.log[4][2].reps;
+if (S.wo.log[2][2].reps !== 11 || S.wo.log[3][2].reps !== 8) return '4ss-reps ' + S.wo.log[2][2].reps + '/' + S.wo.log[3][2].reps;
 // Back, then X still opens Leave workout? as before
 q('[data-a=finalback]').click(); await wait(40);
 q('[data-a=done]').click(); await wait(60);
@@ -2721,9 +2701,9 @@ const toFinal = async (day) => { S.wo = null; S.draft = null; S.modal = null; lo
   A.start(); A.fnext(); await wait(40); await runTo(() => ['final', 'flex', 'result'].includes(S.screen)); };
 const finishTo = async () => { q('[data-a=finalgo]').click(); await wait(40); if (S.screen === 'flex') { A.fnext(); await wait(40); } };
 
-// ---- 1. Thursday, DB lateral raise final set: pill weight changed after Back ----
+// ---- 1. Monday (Upper Push), DB lateral raise final set: pill weight changed after Back ----
 T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
-await toFinal('thu');
+await toFinal('mon');
 if (S.screen !== 'final') return 'pill-no-final ' + S.screen;
 tap(q('.rb.fin .picker'), 13); await wait(150);
 q('[data-a=finalback]').click(); await wait(40);
@@ -2743,8 +2723,8 @@ A.finish(); await drain();
 { const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261217-upper_push'); const lr = tl[tl.length - 1].ex.find(e => e.ex === 'db_lateral_raise'); const s = lr.sets[lr.sets.length - 1];
   if (lr.sets.length !== 3 || s.reps !== 13 || s.weight_kg !== 10) return 'pill-saved-' + JSON.stringify(lr.sets); }
 
-// ---- 2. Thursday again: custom weight changed after Back ----
-await toFinal('thu');
+// ---- 2. Monday again: custom weight changed after Back ----
+await toFinal('mon');
 if (S.screen !== 'final') return 'cust-no-final ' + S.screen;
 tap(q('.rb.fin .picker'), 14); await wait(150);
 q('[data-a=finalback]').click(); await wait(40);
@@ -2763,9 +2743,10 @@ A.finish(); await drain();
 { const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261217-upper_push'); const lr = tl[tl.length - 1].ex.find(e => e.ex === 'db_lateral_raise'); const s = lr.sets[lr.sets.length - 1];
   if (s.reps !== 14 || s.weight_kg !== 6) return 'cust-saved-' + JSON.stringify(lr.sets); }
 
-// ---- 3. Friday superset: DB hammer curl (weighted) + Hanging knee raise (bodyweight, last step) ----
+// ---- 3. Thursday superset: DB hammer curl (weighted) + Hanging knee raise (bodyweight, last step) ----
 T.now = () => Date.UTC(2026, 11, 18, 7, 0, 0);
-await toFinal('fri');
+{ const p = JSON.parse(JSON.stringify(T.DB.plan)); p.days.thu.exercises[3].ss = 'A'; p.days.thu.exercises.push({ ex: 'hanging_knee_raise', sets: 3, reps: [8, 12], weight_kg: null, rest_s: 60, ss: 'A' }); T.DB.plan = p; }
+await toFinal('thu');
 if (S.screen !== 'final' || S.wo.pend.length !== 2) return 'ss-no-final ' + S.screen;
 // change the hammer curl weight on the rep screen itself (weight pills write straight to the log)
 const hcPill = qa('.rb.fin .wts [data-a=wt][data-v="15"]').find(b => String(b.dataset.i).split('.')[0] === '3');
@@ -2891,9 +2872,9 @@ if (S.screen !== 'result') return 'goblet-no-result-' + S.screen;
 A.finish(); await drain();
 { const tl = T.DB.logs.filter(l => l.t === 'session' && l.id === '20261215-lower_a'); if (!tl.length) return 'goblet-not-saved'; const g = tl[tl.length - 1].ex.find(e => e.ex === 'db_goblet_squat'); if (g.sets[0].reps !== 5) return 'goblet-saved-' + JSON.stringify(g.sets); }
 
-// ---- 2. Final "Log your reps" screen (Thursday DB lateral raise, target 12-15) offers 1..30, starts on the target, centred ----
+// ---- 2. Final "Log your reps" screen (Monday DB lateral raise, target 12-15) offers 1..30, starts on the target, centred ----
 T.now = () => Date.UTC(2026, 11, 17, 7, 0, 0);
-await home('thu');
+await home('mon');
 A.start(); A.fnext(); await wait(40);
 for (let k = 0; k < 90 && !['final', 'flex', 'result'].includes(S.screen); k++) { const s = S.screen; if (s === 'rest') A.next(); else if (s === 'switch') A.swgo(); else if (s === 'active') A.done(); else if (s === 'flex') A.fnext(); else break; await wait(15); }
 if (S.screen !== 'final') return 'final-missing-' + S.screen;
@@ -2907,7 +2888,7 @@ if (S.wo.log[S.wo.steps[S.wo.si].e][S.wo.steps[S.wo.si].s].reps !== 1) return 'f
 
 // ---- 3. L/R pickers (Monday one-arm DB row, rest screen, edit) offer 1..30 ----
 T.now = () => Date.UTC(2026, 11, 14, 7, 0, 0);
-await home('mon');
+await home('thu');
 A.start(); A.fnext(); await wait(40);
 const cx = () => S.wo.exs[S.wo.steps[S.wo.si].e].ex;
 for (let k = 0; k < 60 && cx() !== 'db_row_1arm'; k++) { const s = S.screen; if (s === 'rest') A.next(); else if (s === 'switch') A.swgo(); else if (s === 'active') A.done(); else if (s === 'flex') A.fnext(); else break; await wait(15); }
@@ -3013,9 +2994,9 @@ A.tab('today'); await wait(50);
 if (D.plan.workouts || D.plan.labels) return 'ac2-plan-not-old';
 await click('.tabs [data-v=workouts]');
 if (S.screen !== 'workouts') return 'ac2-screen-' + S.screen;
-if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat') return 'ac2-rows-' + rows().join(',');
-if (strip() !== 'Upper A|Lower A|Cardio|Push|Pull|Lower B|Cardio') return 'ac2-strip-' + strip();
-if (!txt('.wk2').includes('Base plan · every week')) return 'ac2-caption';
+if (rows().join(',') !== 'Upper Push@Mon,Lower A@Tue,Upper Pull@Thu,Lower B@Fri,Abs & Core@Sat') return 'ac2-rows-' + rows().join(',');
+if (strip() !== 'Push|Lower A|Cardio|Pull|Lower B|Core|Cardio') return 'ac2-strip-' + strip();
+if (!txt('.wk2').includes('Repeats every week')) return 'ac2-caption';
 { const ro = qa('.wr.ro'); if (ro.length !== 2 || !ro[0].textContent.includes('Cardio A') || !ro[1].textContent.includes('Cardio B')) return 'ac2-cardio-rows';
   if (!ro.every(r => r.querySelectorAll('use[href="#i-lock"]').length >= 1) || !txt('.lsth.sec2').includes('Read-only')) return 'ac2-cardio-lock';
   ro[0].click(); await wait(40); if (S.screen !== 'workouts' || S.modal) return 'ac2-cardio-editable'; }
@@ -3031,40 +3012,41 @@ if (S.screen !== 'workouts') return 'ac3-blank-created';
 await typeName('  Arms & Core  ');
 if (q('#mwngo').disabled) return 'ac3-name-disabled';
 if (q('#mwnm').maxLength !== 24) return 'ac3-maxlength-' + q('#mwnm').maxLength;
-if (!q('#mwcp') || q('#mwcp').value !== 'upper_pull') return 'ac3-copy-picker';
+if (!q('#mwcp') || q('#mwcp').value !== 'upper_pull') return 'ac3-copy-picker-' + (q('#mwcp') && q('#mwcp').value);
 await click('[data-a=mwfrom][data-v=blank]');
 if (q('#mwcp')) return 'ac3-picker-shown-for-blank';
 await click('[data-a=mwfrom][data-v=copy]');
+q('#mwcp').value = 'upper_pull'; q('#mwcp').dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
 await click('#mwngo');
-if (S.screen !== 'wedit' || !S.we.isNew || S.we.name !== 'Arms & Core' || S.we.exs.length !== 5) return 'ac3-copy-editor-' + S.screen + '-' + (S.we && S.we.exs.length);
+if (S.screen !== 'wedit' || !S.we.isNew || S.we.name !== 'Arms & Core' || S.we.exs.length !== 4) return 'ac3-copy-editor-' + S.screen + '-' + (S.we && S.we.exs.length);
 if (!q('.unsaved')) return 'ac3-no-unsaved-pill';
 
 // ---- AC6: assign Fri (taken by Upper Pull) shows the swap note; nothing changes until Save ----
 q('.ad.car').click(); qa('.ad.car')[1].click(); await wait(40);
 if (S.we.days.length) return 'ac6-cardio-day-selected';
 if (!q('.ad.car[disabled]')) return 'ac6-cardio-not-disabled';
-await click('[data-a=mwday][data-v=fri]');
-if (!txt('.asg .swap').includes('Fri has Upper Pull. Saving swaps them: Fri uses Arms & Core, and Upper Pull stays in My workouts, not assigned.')) return 'ac6-swap-note-' + txt('.asg .swap');
-if (D.plan.days.fri.session !== 'upper_pull') return 'ac6-swapped-before-save';
+await click('[data-a=mwday][data-v=thu]');
+if (!txt('.asg .swap').includes('Thu has Upper Pull. Saving swaps them: Thu uses Arms & Core, and Upper Pull stays in My workouts, not assigned.')) return 'ac6-swap-note-' + txt('.asg .swap');
+if (D.plan.days.thu.session !== 'upper_pull') return 'ac6-swapped-before-save';
 await click('[data-a=mwsave]'); await drain();
 if (S.screen !== 'workouts') return 'ac6-after-save-' + S.screen;
-{ const P = await srvPlan(); if (P.days.fri.session !== 'w1' || P.days.fri.exercises.length !== 5) return 'ac6-fri-' + P.days.fri.session;
-  if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@,Lower B@Sat,Arms & Core@Fri') return 'ac6-rows-' + rows().join(',');
+{ const P = await srvPlan(); if (P.days.thu.session !== 'w1' || P.days.thu.exercises.length !== 4) return 'ac6-thu-' + P.days.thu.session;
+  if (rows().join(',') !== 'Upper Push@Mon,Lower A@Tue,Upper Pull@,Lower B@Fri,Abs & Core@Sat,Arms & Core@Thu') return 'ac6-rows-' + rows().join(',');
   if (!qa('.wr small').some(s => s.textContent.includes('not assigned'))) return 'ac6-not-assigned-label'; }
 
 // ---- AC8: saved to the base plan, applies in a later week; reload keeps it ----
-{ const later = T.planFor('2027-01-15'); if (later.days.fri.session !== 'w1') return 'ac8-later-week-' + later.days.fri.session; }
-A.tab('today'); S.day = 'fri'; T.render(); await wait(40);
-if (!txt('.scr').includes('ARMS & CORE · FRI')) return 'ac8-home-' + txt('.scr').slice(0, 200);
+{ const later = T.planFor('2027-01-14'); if (later.days.thu.session !== 'w1') return 'ac8-later-week-' + later.days.thu.session; }
+A.tab('today'); S.day = 'thu'; T.render(); await wait(40);
+if (!txt('.scr').includes('ARMS & CORE · THU')) return 'ac8-home-' + txt('.scr').slice(0, 200);
 
-// ---- log a Friday session of Arms & Core (session id w1) for the History checks ----
-await T.api.post({ t: 'session', id: '20261218-w1', date: '2026-12-18', day: 'fri', session: 'w1', ex: [{ ex: 'chinup', sets: [{ reps: 6, weight_kg: 0 }] }] }); await drain();
-await T.api.post({ t: 'session', id: '20261214-upper_a', date: '2026-12-14', day: 'mon', session: 'upper_a', ex: [{ ex: 'pullup', sets: [{ reps: 7, weight_kg: 0 }] }] }); await drain();
+// ---- log a Thursday session of Arms & Core (session id w1) for the History checks ----
+await T.api.post({ t: 'session', id: '20261217-w1', date: '2026-12-17', day: 'thu', session: 'w1', ex: [{ ex: 'chinup', sets: [{ reps: 6, weight_kg: 0 }] }] }); await drain();
+await T.api.post({ t: 'session', id: '20261214-upper_push', date: '2026-12-14', day: 'mon', session: 'upper_push', ex: [{ ex: 'pullup', sets: [{ reps: 7, weight_kg: 0 }] }] }); await drain();
 const histText = async () => { A.tab('progress'); await wait(60); const b = q('[data-a=rpv][data-v=history]'); if (b) { b.click(); await wait(80); } return txt('.scr'); };
 
 // ---- AC4: rename a plan workout; new name on Home and the Week plan strip ----
 A.tab('workouts'); await wait(40);
-await click('.more[data-v=upper_a]');
+await click('.more[data-v=upper_push]');
 if (S.modal !== 'mwmenu') return 'ac4-menu';
 await click('[data-a=mwren]');
 await typeName('   ');
@@ -3075,21 +3057,20 @@ if (!rows()[0].startsWith('Chest Day@Mon')) return 'ac4-list-' + rows()[0];
 if (!strip().startsWith('Chest Day|')) return 'ac4-strip-' + strip();
 A.tab('today'); S.day = 'mon'; T.render(); await wait(40);
 if (!txt('.scr').includes('CHEST DAY · MON')) return 'ac4-home-' + txt('.scr').slice(0, 300);
-if (D.plan.days.mon.session !== 'upper_a') return 'ac4-session-id-changed';
+if (D.plan.days.mon.session !== 'upper_push') return 'ac4-session-id-changed';
 
 // ---- AC5: editor sheet limits and picker ----
 A.tab('workouts'); await wait(40);
 await click('.wr[data-v=upper_pull]');
 if (S.screen !== 'wedit' || !q('.abar .sv').disabled) return 'ac5-open-save-enabled';
-if (!q('.ssg .ssl') || !q('.ssg .ssl').textContent.includes('Superset A')) return 'ac5-no-superset-bracket';
-await click('.xr[data-i="3"] .xb2');
+await click('.xr[data-i="2"] .xb2');
 if (S.modal !== 'mwex') return 'ac5-sheet';
 for (let k = 0; k < 12; k++) await click('[data-a=mwst][data-v="sets,1"]');
 if (S.mwx.it.sets !== 10) return 'ac5-sets-max-' + S.mwx.it.sets;
 for (let k = 0; k < 12; k++) await click('[data-a=mwst][data-v="sets,-1"]');
 if (S.mwx.it.sets !== 1) return 'ac5-sets-min-' + S.mwx.it.sets;
 await click('[data-a=mwst][data-v="sets,1"]'); await click('[data-a=mwst][data-v="sets,1"]');
-{ const w0 = S.mwx.it.weight_kg.slice(); await click('[data-a=mwst][data-v="wlo,1"]'); if (S.mwx.it.weight_kg[0] !== w0[0] + 0.5) return 'ac5-weight-step-' + S.mwx.it.weight_kg; }
+{ const w0 = S.mwx.it.weight_kg; await click('[data-a=mwst][data-v="w,1"]'); if (S.mwx.it.weight_kg !== w0 + 0.5) return 'ac5-weight-step-' + S.mwx.it.weight_kg; }
 for (let k = 0; k < 4; k++) await click('[data-a=mwst][data-v="rest,1"]');
 if (S.mwx.it.rest_s !== 120) return 'ac5-rest-step-' + S.mwx.it.rest_s;
 for (let k = 0; k < 40; k++) await click('[data-a=mwst][data-v="rest,1"]');
@@ -3098,7 +3079,10 @@ for (let k = 0; k < 50; k++) await click('[data-a=mwst][data-v="rest,-1"]');
 if (S.mwx.it.rest_s !== 0) return 'ac5-rest-min-' + S.mwx.it.rest_s;
 await click('[data-a=mwst][data-v="rmax,-1"]'); await click('[data-a=mwst][data-v="rmax,-1"]'); await click('[data-a=mwst][data-v="rmax,-1"]');
 if (S.mwx.it.reps[1] < S.mwx.it.reps[0]) return 'ac5-reps-order-' + S.mwx.it.reps;
-if (q('[data-a=mwss][data-v=prev]').disabled !== false || q('[data-a=mwss][data-v=next]').getAttribute('aria-pressed') !== 'true') return 'ac5-ss-state';
+await click('[data-a=mwss][data-v=next]');
+await click('[data-a=mwxdone]');
+if (!q('.ssg .ssl') || !q('.ssg .ssl').textContent.includes('Superset A')) return 'ac5-no-superset-bracket';
+await click('.xr[data-i="2"] .xb2');
 await click('[data-a=mwss][data-v=none]');
 await click('[data-a=mwxdone]');
 if (S.we.exs.some(e => e.ss)) return 'ac5-ss-not-unlinked';
@@ -3124,11 +3108,11 @@ A.tab('cardio'); await wait(40);
 if (S.modal !== 'mwleave' || S.screen !== 'wedit') return 'ac8-tab-no-prompt';
 await click('[data-a=mwleavedisc]');
 if (S.screen !== 'cardio') return 'ac8-discard-' + S.screen;
-if (D.plan.workouts.find(w => w.id === 'upper_pull').exercises.length !== 5) return 'ac8-discard-saved';
+if (D.plan.workouts.find(w => w.id === 'upper_pull').exercises.length !== 4) return 'ac8-discard-saved';
 
 // ---- AC6: turning a day off makes it Rest ----
 A.tab('workouts'); await wait(40);
-await click('.wr[data-v=lower_b]');
+await click('.wr[data-v=abs_core]');
 await click('[data-a=mwday][data-v=sat]');
 if (S.we.days.length) return 'ac6-off-failed';
 await click('[data-a=mwsave]'); await drain();
@@ -3142,19 +3126,19 @@ A.tab('workouts'); await wait(40);
 await click('.more[data-v=w1]'); await click('[data-a=mwdup]'); await drain();
 { const c = D.plan.workouts.find(w => w.name === 'Arms & Core (copy)'); if (!c) return 'ac7-no-copy';
   if (!rows().includes('Arms & Core (copy)@')) return 'ac7-copy-assigned-' + rows().join(',');
-  if (D.plan.days.fri.session !== 'w1') return 'ac7-copy-took-day'; }
+  if (D.plan.days.thu.session !== 'w1') return 'ac7-copy-took-day'; }
 const histBefore = JSON.stringify(D.logs), histViewBefore = await histText();
 if (!histViewBefore.includes('Arms & Core')) return 'ac7-history-label-' + histViewBefore.slice(0, 400);
 A.tab('workouts'); await wait(40);
 await click('.more[data-v=w1]'); await click('[data-a=mwdelask]');
 if (S.modal !== 'mwdel') return 'ac7-no-confirm';
-if (!txt('.dlg').includes('Delete Arms & Core?') || !txt('.dlg').includes('Fri becomes a rest day') || !txt('.dlg').includes('stay in History')) return 'ac7-confirm-text-' + txt('.dlg');
+if (!txt('.dlg').includes('Delete Arms & Core?') || !txt('.dlg').includes('Thu becomes a rest day') || !txt('.dlg').includes('stay in History')) return 'ac7-confirm-text-' + txt('.dlg');
 await click('.dlg [data-a=mwclose]');
 if (!D.plan.workouts.some(w => w.id === 'w1')) return 'ac7-cancel-deleted';
 await click('.more[data-v=w1]'); await click('[data-a=mwdelask]'); await click('[data-a=mwdelgo]'); await drain();
 if (D.plan.workouts.some(w => w.id === 'w1')) return 'ac7-not-deleted';
-{ const P = await srvPlan(); if (P.days.fri.session !== 'rest') return 'ac7-fri-' + P.days.fri.session; }
-if (!txt('.toast').includes('Arms & Core deleted · Fri is now a rest day')) return 'ac7-toast-' + txt('.toast');
+{ const P = await srvPlan(); if (P.days.thu.session !== 'rest') return 'ac7-thu-' + P.days.thu.session; }
+if (!txt('.toast').includes('Arms & Core deleted · Thu is now a rest day')) return 'ac7-toast-' + txt('.toast');
 if (JSON.stringify(D.logs) !== histBefore) return 'ac7-history-changed';
 { const h = await histText(); if (h !== histViewBefore) return 'ac7-history-view-changed'; if (!h.includes('Arms & Core')) return 'ac7-deleted-label-lost'; }
 
@@ -3243,10 +3227,10 @@ T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
   if (S.we.exs.length !== 1 || q('.abar .sv').disabled) return 'blank-after-add';
   // assign Mon + Thu (both taken: no swap note needed? they are taken, so notes appear) then save
   await click('[data-a=mwday][data-v=mon]');
-  if (!txt('.asg .swap').includes('Mon has Upper A')) return 'swap-mon-' + txt('.asg .swap');
+  if (!txt('.asg .swap').includes('Mon has Upper Push')) return 'swap-mon-' + txt('.asg .swap');
   await click('[data-a=mwsave]'); await drain();
   if (D.plan.days.mon.session !== S.we && D.plan.days.mon.session.indexOf('w') !== 0) return 'blank-mon-' + D.plan.days.mon.session;
-  if (rows().join(',') !== 'Upper A@,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat,Core Blast@Mon') return 'blank-rows-' + rows().join(',');
+  if (rows().join(',') !== 'Upper Push@,Lower A@Tue,Upper Pull@Thu,Lower B@Fri,Abs & Core@Sat,Core Blast@Mon') return 'blank-rows-' + rows().join(',');
   // Discard on a changed existing workout leaves the plan alone
   await click('.wr[data-v=lower_a]'); await click('.xr[data-i="0"] .xb2'); await click('[data-a=mwst][data-v="sets,1"]'); await click('[data-a=mwxdone]');
   await click('[data-a=mwdiscard]');
@@ -3261,22 +3245,22 @@ T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
   await click('[data-a=mwsave]'); await drain();
   if (D.plan.days.tue.exercises[0].ex !== 'db_bulgarian_split_squat') return 'reorder-not-saved-' + D.plan.days.tue.exercises[0].ex;
   // delete an unassigned workout: confirm text has no day sentence
-  await click('.more[data-v=upper_a]'); await click('[data-a=mwdelask]');
+  await click('.more[data-v=upper_push]'); await click('[data-a=mwdelask]');
   if (txt('.dlg').includes('assigned to') || !txt('.dlg').includes('stay in History')) return 'del-unassigned-text-' + txt('.dlg');
   await click('[data-a=mwdelgo]'); await drain();
-  if (D.plan.workouts.some(w => w.id === 'upper_a')) return 'del-unassigned-kept';
+  if (D.plan.workouts.some(w => w.id === 'upper_push')) return 'del-unassigned-kept';
   await drain();
 // ---- re-read the plan from the Buddy: workouts, names and assignments were stored ----
 { await T.api.loadAll(true); await drain(); const P = D.plan; if (!Array.isArray(P.workouts)) return 'reload-no-workouts';
   A.tab('workouts'); await wait(40);
-  if (rows().join(',') !== 'Lower A@Tue,Upper Push@Thu,Upper Pull@Fri,Lower B@Sat,Core Blast@Mon') return 'reload-rows-' + rows().join(','); }
+  if (rows().join(',') !== 'Lower A@Tue,Upper Pull@Thu,Lower B@Fri,Abs & Core@Sat,Core Blast@Mon') return 'reload-rows-' + rows().join(','); }
 // ---- AC9: importing an old plan file (no workouts / labels) maps each strength day to a named workout on that day ----
 { const old = JSON.parse(JSON.stringify(T.PLAN)); delete old.workouts; delete old.labels;
   old.days.sat = { session: 'rest', type: 'rest' };
   await T.api.putPlan(old); await drain(); D.plan = old; T.render();
   A.tab('workouts'); await wait(40);
-  if (rows().join(',') !== 'Upper A@Mon,Lower A@Tue,Upper Push@Thu,Upper Pull@Fri') return 'import-rows-' + rows().join(',');
-  if (qa('.wdc small').map(s => s.textContent).join('|') !== 'Upper A|Lower A|Cardio|Push|Pull|Rest|Cardio') return 'import-strip'; }
+  if (rows().join(',') !== 'Upper Push@Mon,Lower A@Tue,Upper Pull@Thu,Lower B@Fri') return 'import-rows-' + rows().join(',');
+  if (qa('.wdc small').map(s => s.textContent).join('|') !== 'Push|Lower A|Cardio|Pull|Lower B|Rest|Cardio') return 'import-strip'; }
 return 'ok';
 '''
     node_script = r"""

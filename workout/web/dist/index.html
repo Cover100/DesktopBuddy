@@ -1,17 +1,16 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F3F7F3"><title>Buddy Workout</title><link rel="icon" href="data:,"><style>/* Theme G: Dark Emerald (pale mint background, white cards, dark emerald #04392B accents) */
 :root{
  --bg:#F3F7F3;--bg2:#EAF1EB;
- --glow1:rgba(4,57,43,0);--glow2:rgba(4,57,43,0);--glow3:rgba(4,57,43,0);
- --glass:#FFFFFF;--glass2:#EEF1F5;--rim:rgba(17,24,39,.10);--rimtop:rgba(17,24,39,.12);
+ --glass:#FFFFFF;--glass2:#EDF2EE;--rim:rgba(20,32,26,.09);--rimtop:rgba(20,32,26,.10);
  --txt:#14201A;--ink:#14201A;--ink2:#34433B;--mut:#5B675F;--mut2:#5F6B63;
- --acc:#04392B;--acc2:#04392B;--accink:#14201A;--accglow:rgba(4,57,43,0.22);--accsoft:rgba(4,57,43,0.1);
+ --acc:#04392B;--acc2:#04392B;--accink:#FFFFFF;--accglow:transparent;--accsoft:#DDF3E4;
  --blue:#04392B;--blue-p:#04392B;
- --right:#04392B;--rightsoft:rgba(4,57,43,0.1);
- --left:#8A5A00;--leftsoft:rgba(138,90,0,0.16);
- --navbg:rgba(255,255,255,.94);--navrim:rgba(17,24,39,.10);
- --cardshadow:0 10px 28px rgba(17,24,39,.08);
+ --right:#04392B;--rightsoft:#DDF3E4;
+ --left:#8A5A00;--leftsoft:#FBF1C9;
+ --navbg:rgba(255,255,255,.94);--navrim:rgba(20,32,26,.08);
+ --cardshadow:0 2px 10px rgba(20,32,26,.05);
  --soft:rgba(17,24,39,.06);--line:rgba(17,24,39,.10);
- --d1:#EAF1EB;--d2:rgba(17,24,39,.08);--tile:rgba(17,24,39,.05);
+ --d1:#EAF1EB;--d2:rgba(17,24,39,.08);--tile:#EDF2EE;
  --red:#EF4444;--amb:#8A5A00;--r:24px;--blur:blur(16px);
  --accstyle:italic;--accweight:800;
  --sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);
@@ -22,11 +21,7 @@ body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",A
 button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.app{position:relative;margin:0 auto;height:100dvh;max-width:430px;overflow:hidden;display:flex;flex-direction:column;background:
- radial-gradient(340px 300px at 88% -6%,var(--glow1),transparent 70%),
- radial-gradient(380px 360px at -12% 46%,var(--glow2),transparent 70%),
- radial-gradient(420px 320px at 60% 104%,var(--glow3),transparent 70%),
- linear-gradient(180deg,var(--bg2),var(--bg) 60%)}
+.app{position:relative;margin:0 auto;height:100dvh;max-width:430px;overflow:hidden;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--bg2),var(--bg) 60%)}
 @media(min-width:431px){body{display:flex;align-items:center;justify-content:center;background:#E4EBE5}.app{height:min(calc(100dvh - 32px),900px);border-radius:38px;box-shadow:0 24px 70px #0009,0 0 0 1px var(--rim)}}
 .ic,.i{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ic{stroke-width:4.5}.i{stroke-width:2.1}
@@ -46,38 +41,48 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .pill.ok{color:var(--acc);border-color:rgba(4,57,43,.28);background:var(--accsoft)}
 .pill.warn{background:rgba(138,90,0,.16);color:#8A5A00;border-color:rgba(138,90,0,.35)}
 .pill.bad{background:rgba(239,68,68,.16);color:#B42318;border-color:rgba(239,68,68,.35)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 8px var(--accglow)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
 
 /* Buttons & CTAs (>=48px touch targets) */
-.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:56px;border-radius:28px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:18px;letter-spacing:.01em;box-shadow:0 0 22px var(--accglow);transition:transform .12s ease,opacity .12s ease}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:56px;border-radius:28px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:18px;letter-spacing:.01em;transition:transform .12s ease,opacity .12s ease}
 .btn:active{transform:scale(.985)}
 .btn.sec{background:var(--glass2);color:#14201A;border:1px solid var(--rim);box-shadow:none}
 .btn.out{background:transparent;color:#34433B;border:1px solid var(--rim);box-shadow:none}
 .btn.muted{background:var(--glass);color:var(--mut);border:1px solid var(--rim);box-shadow:none}
-.btn.red{background:#DC2626;color:#14201A;box-shadow:0 0 18px rgba(239,68,68,.35)}
+.btn.red{background:#DC2626;color:#FFFFFF}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .btn.sm2{height:48px;font-size:15px;border-radius:24px}
 .cta{flex:none;padding:12px 16px calc(14px + var(--sb));background:linear-gradient(rgba(243,247,243,0),var(--bg) 36%)}
 
 /* Tiles & Glass Cards */
-.tile{width:var(--s,44px);height:var(--s,44px);border-radius:calc(var(--s,44px) * .3);background:rgba(20,32,26,0.091);border:1px solid rgba(20,32,26,0.117);color:#14201A;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.tile{width:var(--s,44px);height:var(--s,44px);border-radius:calc(var(--s,44px) * .3);background:#EDF2EE;border:1px solid rgba(20,32,26,.07);color:#14201A;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .tiles{display:flex;gap:8px;flex-wrap:wrap}
 .g,.card{background:var(--glass);border:1px solid var(--rim);border-top-color:var(--rimtop);border-radius:var(--r);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);padding:16px;box-shadow:var(--cardshadow)}
 .card+.card,.sec{margin-top:12px}
 .dark{background:var(--glass);color:#14201A;border-radius:var(--r)}
 .hero{position:relative;overflow:hidden;padding:16px 18px 16px;box-shadow:var(--cardshadow)}
-.hero::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-70px;height:150px;background:radial-gradient(closest-side,var(--accsoft),transparent 75%);pointer-events:none}
 .hero>*{position:relative;z-index:1}
 .hero .cap{color:var(--mut)}.hero h2{font-size:26px;margin:3px 0 2px;line-height:1.12}
 .hero .tiles{margin:12px 0 0}
-.badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;background:var(--accsoft);color:var(--acc);font-size:12.5px;font-weight:700;border:1px solid rgba(4,57,43,.22)}
+.badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;background:#DDF3E4;color:#04392B;font-size:12.5px;font-weight:700;border:1px solid transparent}
 
-/* Today expandable phase breakdown (micro-interaction #2: grid 0fr -> 1fr) */
-.ph{margin-top:10px;border-top:1px solid rgba(20,32,26,0.104)}
-.phr{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;border-bottom:1px solid rgba(20,32,26,0.078);font-weight:700;font-size:15px;text-align:left;color:#14201A}
-.phr .n{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:rgba(20,32,26,0.104);color:var(--mut);flex:none}
-.phr .chev{color:var(--mut);display:flex;transition:transform .22s ease,color .22s ease}
-.phr.open .chev,.hbtn[aria-expanded="true"] .chev{transform:rotate(180deg);color:var(--acc)}
+/* Today Option 2: Icon + pill rows + Warm-up / Cool-down chips */
+.hp-blocks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
+.hp-bp{min-width:0;min-height:40px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#FFFFFF;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;font-size:13px;font-weight:700;white-space:nowrap;box-sizing:border-box}
+.hp-bp small{font-size:12px;font-weight:600;color:#CFE6D6;white-space:nowrap}
+.hp-bp.open{background:rgba(221,243,228,.18);border-color:rgba(221,243,228,.38)}
+.hp-eb{margin:4px 0 6px;padding:8px 10px 4px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10)}
+.hp-eh{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#BFE8CC;margin-bottom:4px}
+.hp-rows{margin:2px 0}
+.hp-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid rgba(255,255,255,.10)}
+.hp-row:first-child{border-top:0}
+.hp-ic{width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.hp-main{flex:1;min-width:0}
+.hp-name{font-size:15px;font-weight:700;color:#FFFFFF;line-height:1.25;letter-spacing:-0.005em;overflow-wrap:break-word}
+.hp-sub{margin-top:2px;font-size:12.5px;font-weight:500;color:#CFE6D6;line-height:1.3}
+.hp-pill{flex:none;height:28px;padding:0 9px;border-radius:999px;background:rgba(221,243,228,.16);color:#DDF3E4;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:340px){.hp-bp{padding:0 6px;font-size:12px;gap:4px}.hp-bp small{font-size:11px}}
+.hbtn[aria-expanded="true"] .chev{transform:rotate(180deg);color:var(--acc)}
 .phx,.hdetw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease}
 .phx.open,.hdetw.open{grid-template-rows:1fr}
 .phx>div,.hdetw>div{overflow:hidden}
@@ -88,7 +93,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 /* 3-up KPI stat tiles */
 .k3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .k{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px 11px;text-align:center}
-.k .ki{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accsoft);color:var(--acc);box-shadow:0 0 12px var(--accsoft);margin-bottom:3px}
+.k .ki{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accsoft);color:var(--acc);margin-bottom:3px}
 .k b{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
 .k small{font-size:11.5px;color:var(--mut);font-weight:600}
 
@@ -104,20 +109,18 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .wd.done i{background:rgba(4,57,43,.16);border-color:rgba(4,57,43,.45);color:var(--acc)}
 .wd.part i{border-color:var(--acc);background:var(--accsoft);color:var(--acc)}
 .wd.fut{color:var(--mut)}.wd.fut i{border-style:dashed;border-color:rgba(20,32,26,0.22)}
-.wd.sel{background:linear-gradient(180deg,rgba(4,57,43,.26),rgba(4,57,43,.14));border-color:rgba(4,57,43,.75);box-shadow:0 0 18px rgba(4,57,43,.30);color:#14201A}
-.wd.sel i{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;border-style:solid;color:var(--accink);box-shadow:0 0 10px var(--accsoft)}
+.wd.sel{background:linear-gradient(180deg,rgba(4,57,43,.26),rgba(4,57,43,.14));border-color:rgba(4,57,43,.75);color:#14201A}
+.wd.sel i{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;border-style:solid;color:var(--accink)}
 .scard{margin-top:8px;padding:11px 14px 10px}
 .scard h2{font-size:23px;margin:2px 0 2px;line-height:1.12}
 .scard .tiles{margin:8px 0 0;gap:7px}
-.scard .ph{margin-top:8px}
-.phr.open .n{background:var(--accsoft);color:var(--acc);border:1px solid rgba(4,57,43,.35)}
 .li2{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:23px;padding:2px 0;font-size:12.5px;color:#34433B}
 .li2 small{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap;flex:none}
 .li2:last-child{padding-bottom:6px}
 /* Swipe-to-start slider */
 .swtrack{position:relative;height:54px;border-radius:999px;margin-top:8px;background:rgba(20,32,26,.45);border:1px solid rgba(20,32,26,0.169);box-shadow:inset 0 1px 0 rgba(20,32,26,0.104);overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .swfill{position:absolute;left:0;top:0;bottom:0;width:54px;background:linear-gradient(90deg,rgba(4,57,43,.30),rgba(4,57,43,.04));pointer-events:none;border-radius:999px}
-.swthumb{position:absolute;left:4px;top:4px;width:46px;height:46px;border-radius:50%;background:#04392B;color:var(--accink);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px var(--accglow),0 0 0 4px rgba(4,57,43,.12);z-index:2;pointer-events:none}
+.swthumb{position:absolute;left:4px;top:4px;width:46px;height:46px;border-radius:50%;background:#04392B;color:var(--accink);display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
 .swlbl{position:relative;z-index:1;font-size:16px;font-weight:800;color:#14201A;letter-spacing:.01em;pointer-events:none;transition:opacity .12s}
 .swchev{position:absolute;right:18px;z-index:1;display:inline-flex;gap:1px;font-size:20px;font-weight:800;color:rgba(4,57,43,.8);pointer-events:none;line-height:1}
 .swchev i{font-style:normal;opacity:.45}.swchev b{font-weight:800}
@@ -125,7 +128,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .today .k3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
 .today .k{padding:7px 4px;gap:2px}
 .today .k .kt{display:flex;align-items:center;justify-content:center;gap:6px}
-.today .k .ki{width:24px;height:24px;margin-bottom:0;box-shadow:0 0 10px var(--accsoft)}
+.today .k .ki{width:24px;height:24px;margin-bottom:0}
 .today .k b{font-size:20px;line-height:1.1}
 .today .k small{font-size:11px;line-height:1.15}
 
@@ -140,11 +143,11 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 
 /* Floating pill nav */
 .tabs{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--sb));height:64px;padding:0 8px;border-radius:999px;display:flex;align-items:center;gap:4px;
- background:var(--navbg);border:1px solid var(--navrim);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 14px 34px rgba(0,0,0,.5);z-index:10}
+ background:var(--navbg);border:1px solid var(--navrim);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:10}
 .tabs button{width:76px;height:56px;border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#4F5C54;font-size:11px;font-weight:700;transition:color .15s ease}
 .tabs .nc{width:44px;height:32px;border-radius:18px;display:flex;align-items:center;justify-content:center;transition:all .18s ease}
 .tabs button[aria-current="page"]{color:#14201A}
-.tabs button[aria-current="page"] .nc{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 18px var(--accglow);width:48px;height:48px;border-radius:50%}
+.tabs button[aria-current="page"] .nc{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);width:48px;height:48px;border-radius:50%}
 .tabs button[aria-current="page"] .lb{display:none}
 
 /* ---------- Workout chrome (Stage the focus) ---------- */
@@ -176,7 +179,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
  background:var(--glass);border:1px solid var(--rim);border-top-color:var(--rimtop)}
 .stage::before{content:"";position:absolute;inset:0;background:radial-gradient(closest-side at 50% 55%,var(--sg,var(--rightsoft)),transparent 78%);pointer-events:none}
 .stage.r{--sg:var(--rightsoft)}.stage.l{--sg:var(--leftsoft)}
-.stage svg{position:relative;z-index:1;color:#14201A;filter:drop-shadow(0 0 14px var(--figglow,rgba(4,57,43,.28)))}
+.stage svg{position:relative;z-index:1;color:#14201A;))}
 .stage.l svg{--figglow:rgba(138,90,0,.30)}
 .mir{transform:scaleX(-1)}
 .ss{position:absolute;top:10px;left:12px;z-index:2}
@@ -189,8 +192,8 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .sb.r{color:var(--right);background:var(--rightsoft);border:1px solid rgba(4,57,43,.42);justify-content:space-between;box-shadow:inset 0 0 22px var(--rightsoft)}
 .sb.l{color:var(--left);background:var(--leftsoft);border:1px solid rgba(138,90,0,.45);justify-content:flex-start;padding:0 22px 0 6px;box-shadow:inset 0 0 22px var(--leftsoft)}
 .sb i{font-style:normal;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;letter-spacing:0;flex:none}
-.sb.r i{background:var(--right);color:#FFFFFF;box-shadow:0 0 14px var(--rightsoft)}
-.sb.l i{background:var(--left);color:#FFFFFF;box-shadow:0 0 14px var(--leftsoft)}
+.sb.r i{background:var(--right);color:#FFFFFF}
+.sb.l i{background:var(--left);color:#FFFFFF}
 
 /* Steppers & weight pills */
 .stp{display:flex;align-items:center;justify-content:space-between;margin:8px 4px 0}
@@ -203,12 +206,12 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .meta span{display:inline-flex;align-items:center;gap:5px}
 .wts{display:flex;gap:6px;margin-bottom:12px}
 .wts button{flex:1;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;background:var(--glass2);border:1px solid var(--rim);color:#34433B;transition:all .14s ease}
-.wts button[aria-pressed="true"]{background:var(--right);color:#14201A;border-color:transparent;box-shadow:0 0 14px var(--rightsoft)}
-.wts.l button[aria-pressed="true"]{background:var(--left);color:#14201A;box-shadow:0 0 14px var(--leftsoft)}
+.wts button[aria-pressed="true"]{background:var(--right);color:#FFFFFF;border-color:transparent}
+.wts.l button[aria-pressed="true"]{background:var(--left);color:#FFFFFF}
 .cust{display:flex;align-items:center;justify-content:center;gap:16px;margin:-4px 0 12px}
 .cust button{width:48px;height:48px;border-radius:24px;background:var(--glass2);border:1px solid var(--rim);display:inline-flex;align-items:center;justify-content:center}
 .cust span{font-size:18px;font-weight:800;min-width:86px;text-align:center}
-.btn.l{color:#14201A;background:linear-gradient(135deg,#8A5A00,#8A5A00);box-shadow:0 0 22px rgba(138,90,0,.40)}
+.btn.l{color:#FFFFFF;background:#8A5A00}
 .donebtn{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:28px;background:var(--glass2);border:1px solid var(--rim);color:#14201A}
 
 /* Ring (Hold, Switch, Lead-in) */
@@ -233,7 +236,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .chp{height:48px;min-width:96px;border-radius:24px;padding:0 18px;font-weight:800;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:#14201A}
 .pr{text-align:center;font-weight:700;font-size:14px;color:var(--mut);margin-bottom:8px}
 .pbar2{height:10px;border-radius:5px;background:rgba(20,32,26,0.13);overflow:hidden;margin:2px 0 14px}
-.pbar2 i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 0 12px var(--accglow)}
+.pbar2 i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
 .hint{text-align:center;color:#34433B;font-weight:600;font-size:14px;min-height:40px;display:flex;align-items:center;justify-content:center;gap:8px}
 .cdn{font-size:92px;line-height:1;font-weight:800;letter-spacing:-.04em;text-align:center;margin:6px 0 4px}
 .cdn small{display:block;font-size:12px;letter-spacing:.12em;color:var(--mut);font-weight:700;margin-top:4px}
@@ -250,12 +253,11 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 /* Chips, Segmented control, Forms, Reports, History */
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:20px;background:var(--glass2);border:1px solid var(--rim);font-size:13.5px;font-weight:700;color:#34433B}
-.chip[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent;box-shadow:0 0 14px var(--accsoft)}
-.chip.wk{height:36px;min-height:36px;padding:0 11px 0 13px;border-radius:18px;background:var(--accsoft);color:var(--acc);border:1px solid rgba(4,57,43,.32);font-size:13px;font-weight:700;white-space:nowrap;gap:4px}
+.chip[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent}
 .rsticky{position:sticky;top:-18px;z-index:4;padding:6px 0 12px;background:linear-gradient(180deg,var(--bg2) 70%,transparent)}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:26px;background:var(--glass);border:1px solid var(--rim)}
 .seg button{height:48px;border-radius:24px;font-weight:800;font-size:15px;color:var(--mut);transition:all .16s ease}
-.seg button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 16px var(--accglow)}
+.seg button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink)}
 .in{width:100%;height:48px;border-radius:16px;padding:0 14px;background:var(--glass2);border:1px solid var(--rim);color:#14201A;font-size:15px;font-weight:600}
 select.in option{background:#14201A;color:#14201A}
 .fld{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(20,32,26,0.091)}
@@ -276,7 +278,7 @@ select.in option{background:#14201A;color:#14201A}
 .chart .sel{margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--glass2);border:1px solid var(--rim);font-size:13px;font-weight:700;display:flex;justify-content:space-between;color:#34433B}
 .rpe{display:flex;gap:8px;justify-content:space-between;margin:10px 0}
 .rpe button{flex:1;height:48px;border-radius:16px;background:var(--glass2);border:1px solid var(--rim);font-weight:800;font-size:16px;color:#34433B}
-.rpe button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent;box-shadow:0 0 14px var(--accsoft)}
+.rpe button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent}
 .abd{display:flex;gap:6px;margin:10px 0 4px}.abd i{width:12px;height:12px;border-radius:6px;background:rgba(20,32,26,0.182)}.abd i.d{background:var(--acc)}.abd i.c{background:#14201A;box-shadow:inset 0 0 0 3px var(--acc)}
 .banner{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:rgba(138,90,0,.14);border:1px solid rgba(138,90,0,.35);color:#8A5A00;margin-bottom:12px}
 .banner b{display:block;font-size:14px;color:#14201A}.banner span{display:block;color:#8A5A00}
@@ -286,7 +288,7 @@ select.in option{background:#14201A;color:#14201A}
 
 /* Modals & Toasts */
 .ov{position:fixed;inset:0;background:rgba(20,32,26,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:16px}
-.md{width:100%;max-width:410px;background:#14201A;border:1px solid var(--rimtop);border-radius:26px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.6);max-height:85dvh;overflow-y:auto}
+.md{width:100%;max-width:410px;background:#fff;border:1px solid var(--rimtop);border-radius:26px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.6);max-height:85dvh;overflow-y:auto}
 .md h2{margin-bottom:6px}.md .btn+.btn{margin-top:10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(72px + var(--st));z-index:60;padding:10px 16px;border-radius:20px;background:rgba(255,255,255,.95);border:1px solid rgba(4,57,43,.35);color:#14201A;font-size:14px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:340px;text-align:center}
 .toast.t503{border-color:rgba(138,90,0,.55);color:#8A5A00}
@@ -317,7 +319,7 @@ select.in option{background:#14201A;color:#14201A}
 .restn small{display:block;font-size:12px;letter-spacing:.12em;color:var(--mut);font-weight:700;margin-top:4px}
 .skip{display:flex;align-items:center;justify-content:center;height:44px;margin:0 auto 10px;padding:0 18px;border-radius:22px;background:var(--glass2);border:1px solid var(--rim);color:var(--acc);font-size:13px;font-weight:800;letter-spacing:.08em}
 .pkwrap{position:relative;margin:2px 0 10px}
-.pkmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:48px;border-radius:16px;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 0 14px var(--accsoft);pointer-events:none;z-index:0}
+.pkmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:48px;border-radius:16px;background:linear-gradient(135deg,var(--acc),var(--acc2));pointer-events:none;z-index:0}
 .picker{position:relative;z-index:1;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:4px calc(50% - 27px)}
 .picker button{flex:none;width:54px;min-width:54px;height:48px;padding:0;border-radius:16px;background:transparent;border:1px solid transparent;color:var(--mut);font-weight:800;font-size:17px;scroll-snap-align:center;transition:color .12s ease}
 .picker button[aria-pressed="true"]{background:transparent;color:var(--accink);border-color:transparent;box-shadow:none;font-size:19px}
@@ -327,7 +329,7 @@ select.in option{background:#14201A;color:#14201A}
 .ccard{padding:14px 14px 16px}
 .cseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:999px;background:rgba(20,32,26,.38);border:1px solid var(--rim)}
 .cseg button{height:46px;min-height:46px;border-radius:999px;font-weight:800;font-size:14px;color:var(--mut);white-space:nowrap;padding:0 4px;transition:all .16s ease}
-.cseg button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 16px var(--accglow)}
+.cseg button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink)}
 .cgrid{margin-top:6px}
 .crow{display:grid;grid-template-columns:minmax(0,1fr) 46px 74px 46px 42px;column-gap:6px;align-items:center;min-height:62px;border-top:1px solid rgba(20,32,26,0.078)}
 .cgrid .crow:first-child{border-top:0}
@@ -370,7 +372,7 @@ select.in option{background:#14201A;color:#14201A}
 .ct{text-align:right;font-size:12px;color:var(--mut);margin-top:4px}
 .rate{display:flex;gap:8px}
 .rate button{flex:1;min-width:0;height:48px;border-radius:16px;background:var(--glass2);border:1px solid var(--rim);font-weight:800;font-size:17px;color:#34433B;transition:all .14s ease}
-.rate button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent;box-shadow:0 0 16px var(--accglow)}
+.rate button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent}
 pre{background:rgba(20,32,26,.42);border:1px solid var(--rim);border-radius:12px;padding:10px;font-size:11px;color:#34433B;overflow:auto;white-space:pre-wrap;word-break:break-all}
 
 /* ---------- PR #17 CSS audit: classes orphaned by the PR #15 Theme A rewrite ---------- */
@@ -397,8 +399,6 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .readout{min-height:28px;display:flex;align-items:center;margin:6px 0 4px}
 .rpill{display:inline-flex;align-items:center;gap:6px;background:var(--glass2);border:1px solid var(--rim);color:#14201A;font-size:13px;font-weight:700;padding:4px 10px;border-radius:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rp .seg button{height:48px}
-.wkd{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
-.wkd>b{flex:none;width:36px;color:var(--acc)}
 /* Hold timer start/stop: .btn's dark ink on the dark --d2 glass was unreadable */
 .btn.sec2{background:var(--glass2);color:#14201A;border:1px solid var(--rim);box-shadow:none;font-size:16px}
 
@@ -416,7 +416,7 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .mw{padding-top:calc(18px + var(--st));-webkit-mask-image:none;mask-image:none}
 .mw .hd{align-items:flex-end;margin-bottom:12px}
 .mw .hd h1{margin-top:3px}
-.newb{display:inline-flex;align-items:center;gap:6px;height:48px;padding:0 16px 0 13px;border-radius:24px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-size:14.5px;font-weight:800;white-space:nowrap;box-shadow:0 0 18px var(--accglow);margin-bottom:1px}
+.newb{display:inline-flex;align-items:center;gap:6px;height:48px;padding:0 16px 0 13px;border-radius:24px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-size:14.5px;font-weight:800;white-space:nowrap;margin-bottom:1px}
 .wk2{margin-bottom:10px;padding:8px 10px 9px}
 .wk2 .twh{display:flex;align-items:baseline;justify-content:space-between;padding:0 6px;margin-bottom:7px}
 .wk2 .twh h2{font-size:15px;font-weight:800}
@@ -491,7 +491,7 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .addx{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:26px;margin-top:10px;background:var(--glass);border:1px dashed rgba(4,57,43,.45);color:var(--acc);font-weight:800;font-size:15px}
 .abar{position:absolute;left:16px;right:16px;bottom:calc(18px + var(--sb));display:flex;gap:10px;z-index:4}
 .abar .dsc{flex:none;width:112px;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.92);border:1px solid var(--rim);color:#14201A;font-weight:800;font-size:15px}
-.abar .sv{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:16px;box-shadow:0 0 22px var(--accglow)}
+.abar .sv{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:16px}
 .abar .sv.off{background:rgba(255,255,255,.92);color:var(--mut);box-shadow:none;border:1px solid var(--rim)}
 /* bottom sheets and dialogs */
 .ov.mwov{padding:0;background:rgba(20,32,26,.62)}
@@ -539,7 +539,7 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pmb{width:48px;height:48px;border-radius:50%;background:var(--glass2);border:1px solid var(--rim);display:inline-flex;align-items:center;justify-content:center;color:#14201A}
 .rngtog{display:inline-flex;align-items:center;gap:8px;min-height:48px;font-size:13px;font-weight:700;color:#34433B}
 /* Weight range toggle (My workouts). Named .mwtog, not .sw: .sw is the Switch / Get READY screen body (.nx.sw) */
-.mwtog{width:46px;height:28px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));position:relative;box-shadow:0 0 12px var(--accsoft);display:inline-block}
+.mwtog{width:46px;height:28px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));position:relative;display:inline-block}
 .mwtog::after{content:'';position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#14201A}
 .mwtog.off{background:rgba(20,32,26,0.182);box-shadow:none}
 .mwtog.off::after{right:auto;left:3px}
@@ -548,11 +548,11 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .lbl2 small{font-size:12px;color:var(--mut);font-weight:600}
 .sseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:999px;background:rgba(20,32,26,.38);border:1px solid var(--rim)}
 .sseg button{min-height:48px;height:48px;border-radius:999px;font-weight:800;font-size:13.5px;color:var(--mut);white-space:nowrap;padding:0 4px}
-.sseg button[aria-pressed='true']{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 16px var(--accglow)}
+.sseg button[aria-pressed='true']{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink)}
 .sseg button[disabled]{opacity:.35}
 .bsheet .hint{font-size:12px;color:var(--mut);margin:7px 6px 0;line-height:1.4}
 .sacts{display:flex;gap:10px;margin-top:14px}
-.sacts .done{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:16px;box-shadow:0 0 22px var(--accglow)}
+.sacts .done{flex:1;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-weight:800;font-size:16px}
 .sacts .rm{flex:none;width:54px;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#B42318}
 .sacts .sw2b{flex:none;height:54px;padding:0 16px;border-radius:27px;display:flex;align-items:center;gap:7px;background:var(--glass2);border:1px solid var(--rim);color:#14201A;font-weight:800;font-size:15px}
 .search{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:16px;background:rgba(20,32,26,.42);border:1px solid var(--rim);color:var(--mut);font-size:14.5px;font-weight:600;margin-top:12px}
@@ -633,7 +633,6 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .today .hd.pfhd{align-items:flex-end;margin-bottom:10px;gap:10px}
 .pfhl{flex:1;min-width:0}
 .pfh2{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pfh2 .chip.wk{height:32px;margin:0;font-size:12px;padding:0 8px 0 10px;gap:3px}
 .pfhd h1{margin-top:3px}
 .pfprev{display:flex;flex-direction:column;align-items:center;margin:6px 0 2px}
 .pfsws{display:flex;justify-content:center;gap:12px;margin-top:12px}
@@ -652,7 +651,7 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pfid small{display:block;font-size:12.5px;color:var(--mut);margin-top:1px}
 .pfbrow{display:flex;gap:10px;margin-top:12px}
 .pfbrow button{flex:1;height:48px;border-radius:24px;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px}
-.pfbp{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 16px var(--accglow)}
+.pfbp{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink)}
 .pfbs{background:var(--glass2);border:1px solid var(--rim);color:#14201A}
 .pflnk{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;border-top:1px solid rgba(20,32,26,0.078);font-size:15px;font-weight:700;color:#14201A;text-align:left}
 .pflnk small{font-weight:600;color:var(--mut);font-size:12.5px;margin-left:auto;margin-right:6px}
@@ -683,70 +682,43 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .scr.today{padding-top:calc(12px + var(--st))}
 .today .scard{margin-top:6px}
 .today .k3{margin-top:6px}
-/* Device-test fixes (Hale, 21 Dec 2026), item 1: My workouts at 320 px wide. */
 @media (max-width:350px){
-/* Week plan: labels wider than their day cell wrap ("Upper" / "A") instead of running into the next day. */
 .wdc small{white-space:normal;line-height:1.1;text-align:center;padding:0 1px}
 .wdc small.lng{padding:0 1px}
-}
-/* Workouts header at narrow widths: the date shrinks a little and the chip and New button get slightly less padding, so the chip may use the freed
-   space and "Hale test" is not cut to "Hale ...". Wider screens keep the usual layout. */
-@media (max-width:350px){
 .mw .hd .cap{font-size:11px;letter-spacing:.02em}
 .mw .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
 .mw .pfhr .newb{padding:0 12px 0 10px}
-/* Workout rows: let the summary line ("4 exercises · 12 sets · not assigned") wrap instead of ending in "..." */
 .mw .wr small{white-space:normal}
 }
 
 /* Theme G: Dark Emerald (Cody, 22 Dec 2026). Rules below refine the palette above. */
 
-.btn.red{color:#fff}
-.sd.cur{box-shadow:0 0 0 2px var(--bg),0 0 0 4px #14201A}
 .pfc1{color:#120A2E}.pfc2{color:#2A1A04}.pfc3{color:#2E0A1C}.pfc4{color:#06240E}
 .swtrack{background:rgba(17,24,39,.06)}
-.tabs{box-shadow:0 10px 28px rgba(17,24,39,.12)}
 .mwtog::after{background:#fff}
 select.in option,.ssel option{background:#fff}
-.md{background:#fff}
-:root{--accink:#FFFFFF}
-.sd.r.done,.sd.r.cur,.wts button[aria-pressed="true"],.sw2.r,.chp,.btn.red{color:#FFFFFF}
+.sd.r.done,.sd.r.cur,.wts button[aria-pressed="true"],.sw2.r,.chp{color:#FFFFFF}
 .sd.l.done,.sd.l.cur,.wts.l button[aria-pressed="true"],.sw2,.btn.l,.banner button{color:#FFFFFF}
 .cseg,.sseg,.crow input,#nt,.nin,.ssel,.search{background:#EEF1F5}
 
 /* simple surfaces, no glows */
-:root{--glass2:#EDF2EE;--rim:rgba(20,32,26,.09);--rimtop:rgba(20,32,26,.10);--navrim:rgba(20,32,26,.08);
- --cardshadow:0 2px 10px rgba(20,32,26,.05);--accsoft:#DDF3E4;--rightsoft:#DDF3E4;--leftsoft:#FBF1C9;--accglow:transparent;--tile:#EDF2EE}
-.btn,.btn.l,.btn.red,.tabs button[aria-current="page"] .nc,.swthumb,.wd.sel,.wd.sel i,.chip[aria-pressed="true"],.seg button[aria-pressed="true"],
-.k .ki,.today .k .ki,.dot,.pbar2 i,.sb.r i,.sb.l i,.wts button[aria-pressed="true"],.newb,.abar .sv,.cseg button[aria-pressed="true"],.sseg button[aria-pressed='true']{box-shadow:none}
-.stage svg{filter:none}
-.hero::after{display:none}
 .tabs{box-shadow:0 4px 16px rgba(20,32,26,.08)}
-.tile{background:#EDF2EE;border-color:rgba(20,32,26,.07)}
-
-/* pastel chips and tints */
-.badge{background:#DDF3E4;color:#04392B;border-color:transparent}
-.chip.wk,.pfchip{background:#DDEAF8;color:#1E3A5F;border-color:transparent}
-.today .hd .chip.wk{background:#FBF1C9;color:#5C4300;border-color:transparent}
+.pfchip{background:#DDEAF8;color:#1E3A5F;border-color:transparent}
 
 /* hero card: Today's Session, deep forest green */
 .hero.scard{background:#04392B;border-color:#04392B;color:#FFFFFF;box-shadow:0 6px 18px rgba(4,57,43,.16)}
-.hero.scard h2,.hero.scard .phr,.hero.scard .li2{color:#FFFFFF}
-.hero.scard .cap,.hero.scard .mut,.hero.scard .li2 small,.hero.scard .phr .chev{color:#CFE6D6}
+.hero.scard h2,.hero.scard .li2{color:#FFFFFF}
+.hero.scard .cap,.hero.scard .mut,.hero.scard .li2 small{color:#CFE6D6}
 .hero.scard em{color:#BFE8CC}
 .hero.scard .tile{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.14);color:#FFFFFF}
 .hero.scard .badge{background:#DDF3E4;color:#04392B}
-.hero.scard .ph{border-top-color:rgba(255,255,255,.14)}
-.hero.scard .phr{border-bottom-color:rgba(255,255,255,.10)}
-.hero.scard .phr .n{background:rgba(255,255,255,.12);color:#CFE6D6}
-.hero.scard .phr.open .n{background:#DDF3E4;color:#04392B;border-color:transparent}
-.hero.scard .phr.open .chev,.hero.scard .hbtn[aria-expanded="true"] .chev{color:#BFE8CC}
+.hero.scard .hbtn[aria-expanded="true"] .chev{color:#BFE8CC}
 .hero.scard .swtrack{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.18);box-shadow:none}
 .hero.scard .swlbl{color:#FFFFFF}
 .hero.scard .swthumb{background:#DDF3E4;color:#04392B;box-shadow:none}
 .hero.scard .swchev{color:#BFE8CC}
 .hero.scard .swfill{background:linear-gradient(90deg,rgba(221,243,228,.35),rgba(221,243,228,.05))}
-</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ex-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M22 6L26 15L28 24M42 6L38 15L36 24"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-chinup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M27 6L21 15L27 24M37 6L43 15L37 24"/><circle cx="32" cy="13" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-dip" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 30H20M44 30H60"/><path d="M26 22L19 24L13 29M38 22L45 24L51 29"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 23V42"/><path d="M32 42L27 52L22 58M32 42L37 52L42 58"/></symbol><symbol id="ex-pushup-bars" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="3" opacity=".55" d="M36 48H52M38 48V59M50 48V59"/><path stroke-width="7" d="M8 55L44 33"/><circle cx="51" cy="29" r="4.5" fill="currentColor" stroke="none"/><path d="M44 33V48"/><path d="M8 55L6 58"/></symbol><symbol id="ex-pushup-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M46 38H60M48 38V59M58 38V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 55L42 31"/><circle cx="49" cy="27" r="4.5" fill="currentColor" stroke="none"/><path d="M42 31L48 36"/></symbol><symbol id="ex-bodyrow" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M26 20H60M28 20V59M58 20V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 54L36 35"/><circle cx="41" cy="32" r="4.5" fill="currentColor" stroke="none"/><path d="M36 35L40 20"/></symbol><symbol id="ex-db-incline-press" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 47H27L51 30M10 47V59M24 47V59M45 34V59"/><circle cx="47" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 43L41 29"/><path d="M20 43L10 49L12 58"/><path d="M41 29V15"/><path stroke="#7C8A80" stroke-width="6" d="M36 12h10"/></symbol><symbol id="ex-db-bench" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H46M8 47V59M42 47V59"/><circle cx="46" cy="40" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 41H38"/><path d="M14 41L10 50L16 58"/><path d="M34 40V18"/><path stroke="#7C8A80" stroke-width="6" d="M29 16h10"/></symbol><symbol id="ex-db-ohp" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M14 46H32M16 46V59"/><circle cx="24" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M24 21V40"/><path d="M24 40H40V58"/><path d="M24 24L34 18V7"/><path stroke="#7C8A80" stroke-width="6" d="M29 5h10"/></symbol><symbol id="ex-db-lateral" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 24M38 21L52 24"/><path stroke="#7C8A80" stroke-width="6" d="M9 18v12"/><path stroke="#7C8A80" stroke-width="6" d="M55 18v12"/></symbol><symbol id="ex-db-row-1arm" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H32M7 47V59M29 47V59"/><circle cx="16" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M44 31L24 26"/><path d="M28 28V45"/><path d="M36 29L42 36L38 41"/><path stroke="#7C8A80" stroke-width="6" d="M33 44h10"/><path d="M44 31L50 45L48 58"/></symbol><symbol id="ex-db-row-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 57L42 43M14 57V59"/><circle cx="45" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M39 38L21 47"/><path d="M31 42L29 52"/><path stroke="#7C8A80" stroke-width="6" d="M24 55h10"/><path d="M21 47L15 58"/></symbol><symbol id="ex-db-hammer" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M27 21L25 36"/><path stroke="#7C8A80" stroke-width="6" d="M25 37v10"/><path d="M37 21L38 33L42 22"/><path stroke="#7C8A80" stroke-width="6" d="M43 13v10"/></symbol><symbol id="ex-goblet" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V34"/><path d="M30 34L18 44L24 58M34 34L46 44L40 58"/><path d="M27 22L23 29L32 27M37 22L41 29L32 27"/><path stroke="#7C8A80" stroke-width="6" d="M25 27h14"/></symbol><symbol id="ex-bulgarian" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 41H18M5 41V59M16 41V59"/><circle cx="34" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M34 19V36"/><path d="M34 36L26 49L13 39"/><path d="M34 36L47 44L43 58"/><path d="M34 22L36 36"/><path stroke="#7C8A80" stroke-width="6" d="M32 38h8"/></symbol><symbol id="ex-rdl" viewBox="0 0 64 64"><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30V46"/><path stroke="#7C8A80" stroke-width="6" d="M35 49h10"/></symbol><symbol id="ex-lunge" viewBox="0 0 64 64"><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V36"/><path d="M32 36L45 41L45 58"/><path d="M32 36L22 49L11 55"/><path d="M32 22L33 35"/><path stroke="#7C8A80" stroke-width="6" d="M29 38h8"/></symbol><symbol id="ex-hipthrust" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 40H20M6 40V59M17 40V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 37L36 35"/><path d="M36 35L50 42V58"/><path stroke="#7C8A80" stroke-width="6" d="M28 27h12"/></symbol><symbol id="ex-knee-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M12 5H52"/><path d="M40 5L36 23"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M33 25L31 40"/><path d="M31 40L47 36L45 52"/><path d="M31 40L44 31"/></symbol><symbol id="ex-deadbug" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="49" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 51H30"/><path d="M16 48V28M21 48L26 36"/><path d="M30 51L34 38L47 38"/><path d="M30 51H56"/></symbol><symbol id="ex-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="41" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M7 52L46 44"/><path d="M46 44V54H55"/><path d="M7 52V58"/></symbol><symbol id="ex-ab-roller" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 50L40 36"/><path d="M12 50L8 58"/><path d="M38 38L50 50"/><circle cx="52" cy="52" r="6"/></symbol><symbol id="ex-treadmill" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 57L52 53M52 53V20M46 20H60"/><circle cx="26" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L27 38"/><path d="M27 38L35 47L33 52M27 38L18 47L12 53"/><path d="M26 22L34 30M26 22L18 30"/></symbol><symbol id="ex-treadmill-run" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 58H54M2 20H12M0 28H8"/><circle cx="30" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L31 38"/><path d="M31 38L42 44L36 56M31 38L22 48L10 52"/><path d="M27 22L36 28L42 22M27 22L18 28L12 36"/></symbol><symbol id="fx-armcircle" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 18M38 21L52 18"/><circle cx="9" cy="14" r="6" stroke-width="2.5" opacity=".6"/><circle cx="55" cy="14" r="6" stroke-width="2.5" opacity=".6"/></symbol><symbol id="fx-wgs" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="37" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 41L34 26"/><path d="M28 41L8 54"/><path d="M28 41L42 43V57"/><path d="M34 28L45 56"/><path d="M34 28L25 9"/></symbol><symbol id="fx-legswing" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6V59"/><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V38"/><path d="M32 38L30 58"/><path d="M32 38L54 31"/><path d="M32 22L12 26"/></symbol><symbol id="fx-scap-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M23 6L27 20M41 6L37 20"/><circle cx="32" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 33V46"/><path d="M32 46L28 58M32 46L36 58"/><path stroke-width="3" d="M54 30V20M50 24L54 20L58 24"/></symbol><symbol id="fx-bwsquat" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="38" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M22 40L34 22"/><path d="M22 40L40 44L37 58"/><path d="M34 24L48 27"/></symbol><symbol id="fx-hinge" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30L46 38"/></symbol><symbol id="fx-deadhang" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M24 6L28 24M40 6L36 24"/><circle cx="32" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 28V44"/><path d="M32 44L29 59M32 44L35 59"/></symbol><symbol id="fx-latstretch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M9 4V59M55 4V59"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M26 23L11 15M38 23L53 15"/></symbol><symbol id="fx-hipflexor" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="30" cy="14" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M30 42V23"/><path d="M30 42L44 43V58"/><path d="M30 42L20 56L6 56"/><path d="M30 25L37 10"/></symbol><symbol id="fx-hamstring" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="44" cy="34" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 53L36 39"/><path d="M18 53H53"/><path d="M18 53L26 46L31 53"/><path d="M34 41L48 51"/></symbol><symbol id="fx-fig4" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="6" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 53H28"/><path d="M28 53L36 38L46 53"/><path d="M30 52L44 40L34 40"/></symbol><symbol id="fx-calf" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M54 4V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 36L40 23"/><path d="M28 36L16 58"/><path d="M28 36L38 47L36 58"/><path d="M40 25L52 29"/></symbol><symbol id="ex-walkout" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="30" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 50L38 36"/><path d="M14 50L10 58H4"/><path d="M38 37L47 48"/><circle cx="50" cy="53" r="5"/></symbol><symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol><symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/></symbol><symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-cardio" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.7-3.6 3.3-5.4 6.2-5.4s5.5 1.8 6.2 5.4"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2"/><path d="M17.6 15c2 .7 3.3 2.4 3.7 5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4M4 4l16 16"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol></svg><div class="app" id="app"></div><script>'use strict';
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ex-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M22 6L26 15L28 24M42 6L38 15L36 24"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-chinup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M27 6L21 15L27 24M37 6L43 15L37 24"/><circle cx="32" cy="13" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-dip" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 30H20M44 30H60"/><path d="M26 22L19 24L13 29M38 22L45 24L51 29"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 23V42"/><path d="M32 42L27 52L22 58M32 42L37 52L42 58"/></symbol><symbol id="ex-pushup-bars" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="3" opacity=".55" d="M36 48H52M38 48V59M50 48V59"/><path stroke-width="7" d="M8 55L44 33"/><circle cx="51" cy="29" r="4.5" fill="currentColor" stroke="none"/><path d="M44 33V48"/><path d="M8 55L6 58"/></symbol><symbol id="ex-pushup-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M46 38H60M48 38V59M58 38V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 55L42 31"/><circle cx="49" cy="27" r="4.5" fill="currentColor" stroke="none"/><path d="M42 31L48 36"/></symbol><symbol id="ex-bodyrow" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M26 20H60M28 20V59M58 20V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 54L36 35"/><circle cx="41" cy="32" r="4.5" fill="currentColor" stroke="none"/><path d="M36 35L40 20"/></symbol><symbol id="ex-db-incline-press" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 47H27L51 30M10 47V59M24 47V59M45 34V59"/><circle cx="47" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 43L41 29"/><path d="M20 43L10 49L12 58"/><path d="M41 29V15"/><path stroke="#7C8A80" stroke-width="6" d="M36 12h10"/></symbol><symbol id="ex-db-bench" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H46M8 47V59M42 47V59"/><circle cx="46" cy="40" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 41H38"/><path d="M14 41L10 50L16 58"/><path d="M34 40V18"/><path stroke="#7C8A80" stroke-width="6" d="M29 16h10"/></symbol><symbol id="ex-db-ohp" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M14 46H32M16 46V59"/><circle cx="24" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M24 21V40"/><path d="M24 40H40V58"/><path d="M24 24L34 18V7"/><path stroke="#7C8A80" stroke-width="6" d="M29 5h10"/></symbol><symbol id="ex-db-lateral" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 24M38 21L52 24"/><path stroke="#7C8A80" stroke-width="6" d="M9 18v12"/><path stroke="#7C8A80" stroke-width="6" d="M55 18v12"/></symbol><symbol id="ex-db-row-1arm" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H32M7 47V59M29 47V59"/><circle cx="16" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M44 31L24 26"/><path d="M28 28V45"/><path d="M36 29L42 36L38 41"/><path stroke="#7C8A80" stroke-width="6" d="M33 44h10"/><path d="M44 31L50 45L48 58"/></symbol><symbol id="ex-db-row-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 57L42 43M14 57V59"/><circle cx="45" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M39 38L21 47"/><path d="M31 42L29 52"/><path stroke="#7C8A80" stroke-width="6" d="M24 55h10"/><path d="M21 47L15 58"/></symbol><symbol id="ex-db-hammer" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M27 21L25 36"/><path stroke="#7C8A80" stroke-width="6" d="M25 37v10"/><path d="M37 21L38 33L42 22"/><path stroke="#7C8A80" stroke-width="6" d="M43 13v10"/></symbol><symbol id="ex-goblet" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V34"/><path d="M30 34L18 44L24 58M34 34L46 44L40 58"/><path d="M27 22L23 29L32 27M37 22L41 29L32 27"/><path stroke="#7C8A80" stroke-width="6" d="M25 27h14"/></symbol><symbol id="ex-bulgarian" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 41H18M5 41V59M16 41V59"/><circle cx="34" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M34 19V36"/><path d="M34 36L26 49L13 39"/><path d="M34 36L47 44L43 58"/><path d="M34 22L36 36"/><path stroke="#7C8A80" stroke-width="6" d="M32 38h8"/></symbol><symbol id="ex-rdl" viewBox="0 0 64 64"><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30V46"/><path stroke="#7C8A80" stroke-width="6" d="M35 49h10"/></symbol><symbol id="ex-lunge" viewBox="0 0 64 64"><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V36"/><path d="M32 36L45 41L45 58"/><path d="M32 36L22 49L11 55"/><path d="M32 22L33 35"/><path stroke="#7C8A80" stroke-width="6" d="M29 38h8"/></symbol><symbol id="ex-hipthrust" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 40H20M6 40V59M17 40V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 37L36 35"/><path d="M36 35L50 42V58"/><path stroke="#7C8A80" stroke-width="6" d="M28 27h12"/></symbol><symbol id="ex-knee-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M12 5H52"/><path d="M40 5L36 23"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M33 25L31 40"/><path d="M31 40L47 36L45 52"/><path d="M31 40L44 31"/></symbol><symbol id="ex-deadbug" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="49" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 51H30"/><path d="M16 48V28M21 48L26 36"/><path d="M30 51L34 38L47 38"/><path d="M30 51H56"/></symbol><symbol id="ex-side-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="33" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M10 56L44 38"/><path d="M44 38L44 56H53"/><path d="M34 43L38 25"/><path d="M10 56L10 59"/></symbol><symbol id="ex-bicycle-crunch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="14" cy="42" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M19 46L33 52"/><path d="M17 44L28 38"/><path d="M33 52L40 40L32 39"/><path d="M33 52L56 46"/></symbol><symbol id="ex-lying-leg-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="10" cy="51" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M16 53H34"/><path d="M20 55H36"/><path d="M34 53L50 20"/><path d="M34 53L54 25"/></symbol><symbol id="fx-wrist-rolls" viewBox="0 0 64 64"><circle cx="32" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 22V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M27 25L18 33L28 33M37 25L46 33L36 33"/><circle cx="32" cy="33" r="6" stroke-width="2.5" opacity=".65"/></symbol><symbol id="fx-mountain-climbers" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="51" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M12 52L44 36"/><path d="M44 36V58"/><path d="M26 45L36 48L32 58"/><path d="M12 52L8 58"/></symbol><symbol id="fx-shoulder-ext" viewBox="0 0 64 64"><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V39"/><path d="M32 39L28 58M32 39L36 58"/><path d="M30 24L18 34L22 42M34 24L22 36"/></symbol><symbol id="fx-cobra" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="48" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M10 56H30L44 30"/><path d="M42 35V57"/></symbol><symbol id="fx-childs-pose" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="34" cy="47" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M12 56L22 44L32 49"/><path d="M12 56H24"/><path d="M32 49L56 56"/></symbol><symbol id="fx-spinal-twist" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="12" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 52H36"/><path d="M24 52L18 38M24 52L30 40"/><path d="M36 52H56"/><path d="M36 52L44 36L52 44"/></symbol><symbol id="ex-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="41" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M7 52L46 44"/><path d="M46 44V54H55"/><path d="M7 52V58"/></symbol><symbol id="ex-ab-roller" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 50L40 36"/><path d="M12 50L8 58"/><path d="M38 38L50 50"/><circle cx="52" cy="52" r="6"/></symbol><symbol id="ex-treadmill" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 57L52 53M52 53V20M46 20H60"/><circle cx="26" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L27 38"/><path d="M27 38L35 47L33 52M27 38L18 47L12 53"/><path d="M26 22L34 30M26 22L18 30"/></symbol><symbol id="ex-treadmill-run" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 58H54M2 20H12M0 28H8"/><circle cx="30" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L31 38"/><path d="M31 38L42 44L36 56M31 38L22 48L10 52"/><path d="M27 22L36 28L42 22M27 22L18 28L12 36"/></symbol><symbol id="fx-armcircle" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 18M38 21L52 18"/><circle cx="9" cy="14" r="6" stroke-width="2.5" opacity=".6"/><circle cx="55" cy="14" r="6" stroke-width="2.5" opacity=".6"/></symbol><symbol id="fx-wgs" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="37" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 41L34 26"/><path d="M28 41L8 54"/><path d="M28 41L42 43V57"/><path d="M34 28L45 56"/><path d="M34 28L25 9"/></symbol><symbol id="fx-legswing" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6V59"/><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V38"/><path d="M32 38L30 58"/><path d="M32 38L54 31"/><path d="M32 22L12 26"/></symbol><symbol id="fx-scap-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M23 6L27 20M41 6L37 20"/><circle cx="32" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 33V46"/><path d="M32 46L28 58M32 46L36 58"/><path stroke-width="3" d="M54 30V20M50 24L54 20L58 24"/></symbol><symbol id="fx-bwsquat" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="38" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M22 40L34 22"/><path d="M22 40L40 44L37 58"/><path d="M34 24L48 27"/></symbol><symbol id="fx-hinge" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30L46 38"/></symbol><symbol id="fx-deadhang" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M24 6L28 24M40 6L36 24"/><circle cx="32" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 28V44"/><path d="M32 44L29 59M32 44L35 59"/></symbol><symbol id="fx-latstretch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M9 4V59M55 4V59"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M26 23L11 15M38 23L53 15"/></symbol><symbol id="fx-hipflexor" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="30" cy="14" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M30 42V23"/><path d="M30 42L44 43V58"/><path d="M30 42L20 56L6 56"/><path d="M30 25L37 10"/></symbol><symbol id="fx-hamstring" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="44" cy="34" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 53L36 39"/><path d="M18 53H53"/><path d="M18 53L26 46L31 53"/><path d="M34 41L48 51"/></symbol><symbol id="fx-fig4" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="6" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 53H28"/><path d="M28 53L36 38L46 53"/><path d="M30 52L44 40L34 40"/></symbol><symbol id="fx-calf" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M54 4V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 36L40 23"/><path d="M28 36L16 58"/><path d="M28 36L38 47L36 58"/><path d="M40 25L52 29"/></symbol><symbol id="ex-walkout" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="30" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 50L38 36"/><path d="M14 50L10 58H4"/><path d="M38 37L47 48"/><circle cx="50" cy="53" r="5"/></symbol><symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol><symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/></symbol><symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-cardio" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.7-3.6 3.3-5.4 6.2-5.4s5.5 1.8 6.2 5.4"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2"/><path d="M17.6 15c2 .7 3.3 2.4 3.7 5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4M4 4l16 16"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol></svg><div class="app" id="app"></div><script>'use strict';
 const DOW=['sun','mon','tue','wed','thu','fri','sat'],DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const clk=()=>(window.__BUDDY_TEST__&&typeof window.__BUDDY_TEST__.now==='function')?window.__BUDDY_TEST__.now():Date.now();
 const nowDate=()=>new Date(clk());
@@ -761,15 +733,18 @@ db_incline_press:['Incline DB press 30°','rw','hand',0,'ex-db-incline-press'],d
 db_lateral_raise:['DB lateral raise','rw','hand',0,'ex-db-lateral'],db_row_1arm:['One-arm DB row','rw','total',1,'ex-db-row-1arm'],db_row_chest_supported:['Chest-supported DB row','rw','hand',0,'ex-db-row-incline'],
 db_hammer_curl:['DB hammer curl','rw','hand',0,'ex-db-hammer'],db_goblet_squat:['DB goblet squat','rw','total',0,'ex-goblet'],db_bulgarian_split_squat:['Bulgarian split squat','rw','hand',1,'ex-bulgarian'],
 db_rdl:['DB Romanian deadlift','rw','hand',0,'ex-rdl'],db_reverse_lunge:['DB reverse lunge','rw','hand',1,'ex-lunge'],hip_thrust_bench:['Bench hip thrust','rw','total',0,'ex-hipthrust'],
-hanging_knee_raise:['Hanging knee raise','bw','bw',0,'ex-knee-raise'],deadbug_hold:['Dead bug / hollow hold','hold','bw',0,'ex-deadbug'],plank:['Plank','hold','bw',0,'ex-plank'],
+hanging_knee_raise:['Hanging knee raise','bw','bw',0,'ex-knee-raise'],side_plank:['Side plank','hold','bw',1,'ex-side-plank'],bicycle_crunch:['Bicycle crunches','bw','bw',0,'ex-bicycle-crunch'],lying_leg_raise:['Lying leg raises','bw','bw',0,'ex-lying-leg-raise'],deadbug_hold:['Dead bug / hollow hold','hold','bw',0,'ex-deadbug'],plank:['Plank','hold','bw',0,'ex-plank'],
 ab_roller:['Ab roller','bw','bw',0,'ex-ab-roller'],kneeling_walkout:['Kneeling walkout','bw','bw',0,'ex-walkout'],tm_incline_walk:['Treadmill incline walk','cardio','',0,'ex-treadmill'],tm_intervals:['Treadmill jog/walk intervals','cardio','',0,'ex-treadmill-run']};
 // Ab roller variant labels (display only, Sage §A2). Kept so old ladder logs still render.
 const ABVAR={k_partial_wall:'kneeling partial, wall stop',k_partial:'kneeling partial',k_full:'kneeling full',s_wall:'standing, wall stop',s_full:'standing full'};
+const EX_CUE={hanging_knee_raise:'Control swing · curl pelvis up',side_plank:'Hips stacked · straight line',bicycle_crunch:'Slow twist · elbow to knee',lying_leg_raise:'Lower back flat · slow down',plank:'Squeeze glutes · ribs down'};
 // id:[name,dose,timerSec,svg,perSide]  (section 6). Numbers and cues are Finn's stretch-timings spec (14 Dec 2026): one exact value each, no ranges.
 const FX={wu_arm_circles_passthru:['Arm circles + band pass-throughs','60 s',60,'fx-armcircle',0],wu_wgs:["World's greatest stretch",'5 per side',0,'fx-wgs',1],wu_leg_swings:['Leg swings front / side','10 + 10 per side',0,'fx-legswing',1],
 wu_primer_upper_a:['Scapular pull-ups','2 × 8',0,'fx-scap-pullup',0],wu_primer_upper_b:['Light incline push-ups','2 × 8',0,'ex-pushup-incline',0],wu_primer_lower_a:['Slow bodyweight squats','2 × 8',0,'fx-bwsquat',0],wu_primer_lower_b:['Hip hinges','2 × 8',0,'fx-hinge',0],
 cd_deadhang:['Dead hang','30 s',30,'fx-deadhang',0],cd_hip_flexor:['Kneeling hip flexor stretch','40 s each side',40,'fx-hipflexor',1],cd_hamstring:['Hamstring stretch','40 s each side',40,'fx-hamstring',1],
-cd_figure4:['Figure-four glute stretch','40 s each side',40,'fx-fig4',1],cd_calf:['Calf stretch','30 s each side',30,'fx-calf',1]};
+cd_figure4:['Figure-four glute stretch','40 s each side',40,'fx-fig4',1],cd_calf:['Calf stretch','30 s each side',30,'fx-calf',1],
+wu_wrist_rolls:['Wrist rolls','10 each way',0,'fx-wrist-rolls',0],wu_arm_circles:['Arm circles','10 fwd + 10 back',0,'fx-armcircle',0],wu_mountain_climbers:['Mountain climbers','30 total',0,'fx-mountain-climbers',0],wu_pushups:['Push-ups','1 × 15',0,'ex-pushup-bars',0],
+cd_shoulder_ext:['Shoulder extension stretch','60 s',60,'fx-shoulder-ext',0],cd_cobra:['Cobra / abdominal stretch','40 s',40,'fx-cobra',0],cd_childs_pose:["Child's pose",'45 s',45,'fx-childs-pose',0],cd_spinal_twist:['Supine spinal twist','40 s each side',40,'fx-spinal-twist',1]};
 // Short LCD names (designer review, 14 Dec 2026): every LCD payload uses these instead of auto-shortening, so no name is cut and no
 // trailing "." appears, and a side suffix (" - R", " - L", " - LEFT") always fits. Unknown ids fall back to the full name, cut at a word boundary.
 const LCDN={pullup:'Pull-up',chinup:'Chin-up',dip_parallel:'Parallel bar dip',pushup_deficit:'Deficit push-up',pushup_incline_light:'Incline push-up',body_row:'Body row',
@@ -777,7 +752,7 @@ db_incline_press:'Incline DB press',db_bench_flat:'Flat DB bench',db_ohp_seated:
 db_hammer_curl:'DB hammer curl',db_goblet_squat:'DB goblet squat',db_bulgarian_split_squat:'Bulgarian split squat',db_rdl:'DB Romanian deadlift',db_reverse_lunge:'DB reverse lunge',hip_thrust_bench:'Bench hip thrust',
 hanging_knee_raise:'Hanging knee raise',deadbug_hold:'Dead bug hold',plank:'Plank',ab_roller:'Ab roller',kneeling_walkout:'Kneeling walkout',tm_incline_walk:'Incline walk',tm_intervals:'Jog/walk intervals',
 wu_arm_circles_passthru:'Arm circles',wu_wgs:'WGS',wu_leg_swings:'Leg swings',wu_primer_upper_a:'Scap pull-ups',wu_primer_upper_b:'Incline push-ups',wu_primer_lower_a:'BW squats',wu_primer_lower_b:'Hip hinges',
-cd_deadhang:'Dead hang',cd_hip_flexor:'Hip flexor',cd_hamstring:'Hamstring',cd_figure4:'Figure-four',cd_calf:'Calf stretch'};
+cd_deadhang:'Dead hang',cd_hip_flexor:'Hip flexor',cd_hamstring:'Hamstring',cd_figure4:'Figure-four',cd_calf:'Calf stretch',side_plank:'Side plank',bicycle_crunch:'Bicycle crunches',lying_leg_raise:'Lying leg raises',wu_wrist_rolls:'Wrist rolls',wu_arm_circles:'Arm circles',wu_mountain_climbers:'Mtn climbers',wu_pushups:'Push-ups',cd_shoulder_ext:'Shoulder ext',cd_cobra:'Cobra stretch',cd_childs_pose:"Child's pose",cd_spinal_twist:'Spinal twist'};
 const LCDN_ALT={cd_deadhang:'Lat / chest'};
 const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
 // Guided-item spec (Finn): ty = 'timed' (s = seconds) | 'reps' (check when done) | 'rephold' (guided per-rep hold: reps, hold = [[position label, seconds],...] per rep).
@@ -786,33 +761,34 @@ const ALT={cd_deadhang:['Lat / chest stretch','fx-latstretch']};
 const GX={wu_arm_circles_passthru:{ty:'timed',s:60,cue:'Circles 30 s, then pass-throughs 30 s',half:[30,['Circles 30 s',', then ','pass-throughs 30 s']]},
 wu_wgs:{ty:'rephold',side:1,reps:5,hold:[['Elbow drop',3],['Rotation',3]],cue:'Hold 3 s each position · 5 per side',lcd:'WGS'},
 wu_leg_swings:{ty:'reps',side:1,cue:'10 front + 10 side, hold support',big:'10 + 10'},
-wu_primer_upper_a:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Squeeze at top',1]],cue:'Arms straight · squeeze 1 s at top',lcd:'Scap pull-ups'},
+wu_primer_upper_a:{ty:'reps',reps:8,sets:2,rest:20,cue:'Arms straight · squeeze at top'},
 wu_primer_upper_b:{ty:'reps',reps:8,sets:2,rest:20,cue:'Easy reps · 2 s down'},
 wu_primer_lower_a:{ty:'reps',reps:8,sets:2,rest:20,cue:'3 s down · stand tall'},
-wu_primer_lower_b:{ty:'rephold',reps:8,sets:2,rest:20,hold:[['Pause at bottom',1]],cue:'Hips back · flat back · 1 s pause',lcd:'Hip hinges'},
+wu_primer_lower_b:{ty:'reps',reps:8,sets:2,rest:20,cue:'Hips back · flat back'},
 cd_deadhang:{ty:'timed',s:30,cue:'Relax shoulders · breathe slowly'},
 cd_hip_flexor:{ty:'timed',s:40,side:1,cue:'Squeeze glute · tuck pelvis'},
 cd_hamstring:{ty:'timed',s:40,side:1,cue:'Hinge at hips · soft knee'},
 cd_figure4:{ty:'timed',s:40,side:1,cue:'Ankle over knee · sit back'},
-cd_calf:{ty:'timed',s:30,side:1,cue:'Heel down · lean into wall'}};
+cd_calf:{ty:'timed',s:30,side:1,cue:'Heel down · lean into wall'},
+wu_wrist_rolls:{ty:'reps',cue:'10 circles each way',big:'10 each way'},wu_arm_circles:{ty:'reps',cue:'10 forward + 10 back',big:'10 + 10'},wu_mountain_climbers:{ty:'reps',cue:'Steady pace · hips level',big:'30 total'},wu_pushups:{ty:'reps',reps:15,cue:'Full range · chest to floor',big:'1 × 15'},
+cd_shoulder_ext:{ty:'timed',s:60,cue:'Hands behind · open chest'},cd_cobra:{ty:'timed',s:40,cue:'Hips down · lift chest gently'},cd_childs_pose:{ty:'timed',s:45,cue:'Sit back on heels · breathe slowly'},cd_spinal_twist:{ty:'timed',s:40,side:1,cue:'Shoulders flat · relax into twist'}};
 // the dead hang's alternative (grip fried): its own 40 s per side and cue
 const ALTX={cd_deadhang:{s:40,side:1,cue:'Lean in gently · no pain'}};
-const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',cardio_b:'Cardio B'};
+const SN={upper_a:'Upper A',lower_a:'Lower A',cardio_a:'Cardio A',upper_push:'Upper Push',upper_pull:'Upper Pull',lower_b:'Lower B',abs_core:'Abs & Core',cardio_b:'Cardio B'};
 // R-N2: session label with an own-property lookup; an unknown id falls back to the raw name (as the week sheet)
 // My workouts (PR #19): a name given in My workouts (plan.labels, kept after a delete) wins, so a renamed workout shows
 // its new name on Home and old or deleted ones keep their History label.
 const snm=s=>{const L=typeof DB!=='undefined'&&DB.plan&&DB.plan.labels;if(L&&typeof L==='object'&&typeof L[s]==='string'&&L[s])return L[s];return Object.prototype.hasOwnProperty.call(SN,s)?SN[s]:String(s==null?'':s)};
 const E=(ex,sets,reps,rest_s,o)=>Object.assign({ex,sets,reps,rest_s},o||{});
-const PLAN={schema:2,version:'2026-12-14-w1',effective_from:'2026-12-14',rest_defaults:{'60':60,'90':90},days:{
-mon:{session:'upper_a',type:'upper',exercises:[E('pullup',3,[6,8],90,{load:'bw'}),E('dip_parallel',3,[8,10],90,{load:'bw'}),E('db_incline_press',3,[8,10],60,{weight_kg:15}),E('db_row_1arm',3,[10,10],60,{weight_kg:20,per_side:true})]},
-tue:{session:'lower_a',type:'lower',exercises:[E('db_goblet_squat',4,[10,10],90,{weight_kg:25}),E('db_bulgarian_split_squat',3,[8,10],90,{weight_kg:10,per_side:true}),E('db_rdl',3,[10,10],90,{weight_kg:20}),E('deadbug_hold',3,[30,40],60)]},
+const PLAN={schema:2,version:'2026-12-22-7day',effective_from:'2026-12-22',rest_defaults:{'60':60,'90':90},days:{
+mon:{session:'upper_push',type:'upper',exercises:[E('db_bench_flat',4,[8,10],90,{weight_kg:20}),E('db_ohp_seated',3,[8,10],90,{weight_kg:15}),E('dip_parallel',3,[8,10],90,{load:'bw'}),E('db_lateral_raise',3,[12,15],60,{weight_kg:[5,10]})]},
+tue:{session:'lower_a',type:'lower',exercises:[E('db_goblet_squat',4,[10,10],90,{weight_kg:25}),E('db_bulgarian_split_squat',3,[8,10],90,{weight_kg:10,per_side:true}),E('db_rdl',3,[10,10],90,{weight_kg:20})]},
 wed:{session:'cardio_a',type:'cardio',cardio:{mode:'zone2_walk',duration_min:30,speed_kmh:[5,6],incline_pct:[6,10]}},
-thu:{session:'upper_push',type:'upper',exercises:[E('db_bench_flat',4,[8,10],90,{weight_kg:20}),E('db_ohp_seated',3,[8,10],90,{weight_kg:15}),E('pushup_deficit',3,[8,12],60,{load:'bw'}),E('db_lateral_raise',3,[12,15],60,{weight_kg:[5,10]})]},
-fri:{session:'upper_pull',type:'upper',exercises:[E('chinup',4,[5,7],90,{load:'bw'}),E('db_row_chest_supported',3,[10,12],60,{weight_kg:15}),E('body_row',3,[6,8],60,{load:'bw'}),E('db_hammer_curl',3,[10,12],60,{weight_kg:[10,15],ss:'g1'}),E('hanging_knee_raise',3,[10,12],60,{ss:'g1'})]},
-sat:{session:'lower_b',type:'lower',exercises:[E('db_rdl',4,[8,10],90,{weight_kg:[20,25]}),E('db_reverse_lunge',3,[10,10],90,{weight_kg:15,per_side:true}),E('hip_thrust_bench',3,[12,12],90,{weight_kg:[20,25]}),E('plank',3,[40,40],60)]},
+thu:{session:'upper_pull',type:'upper',exercises:[E('pullup',4,[6,8],90,{load:'bw'}),E('db_row_1arm',3,[10,10],60,{weight_kg:20,per_side:true}),E('db_row_chest_supported',3,[10,12],60,{weight_kg:15}),E('db_hammer_curl',3,[10,12],60,{weight_kg:[10,15]})]},
+fri:{session:'lower_b',type:'lower',exercises:[E('db_rdl',4,[8,10],90,{weight_kg:[20,25]}),E('db_reverse_lunge',3,[10,10],90,{weight_kg:15,per_side:true}),E('hip_thrust_bench',3,[12,12],90,{weight_kg:[20,25]})]},
+sat:{session:'abs_core',type:'core',exercises:[E('hanging_knee_raise',3,[10,10],60,{load:'bw'}),E('side_plank',3,[40,40],60,{per_side:true}),E('bicycle_crunch',3,[20,20],60,{load:'bw'}),E('lying_leg_raise',3,[10,10],60,{load:'bw'}),E('plank',3,[45,45],60)]},
 sun:{session:'cardio_b',type:'cardio',cardio:{mode:'intervals',duration_min:30,speed_kmh:[8,8],incline_pct:[1,1]}}},
-cycle:{start:'2026-12-14',pattern:['prog','prog','prog','deload'],deload:{set_factor:.5,min_sets:1,rir:'2-3',cardio_easy:{mode:'easy_walk',speed_kmh:[5,6],incline_pct:[6,10]}}},
-blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf']}};
+blocks:{warmup:['wu_arm_circles_passthru','wu_wgs','wu_leg_swings'],cooldown:['cd_deadhang','cd_hip_flexor','cd_hamstring','cd_figure4','cd_calf'],core_warmup:['wu_wrist_rolls','wu_arm_circles','wu_mountain_climbers','wu_pushups'],core_cooldown:['cd_shoulder_ext','cd_cobra','cd_childs_pose','cd_hip_flexor','cd_spinal_twist']}};
 const primer=t=>t==='upper'?['wu_primer_upper_a','wu_primer_upper_b']:['wu_primer_lower_a','wu_primer_lower_b'];
 const mid=a=>Array.isArray(a)?Math.round((a[0]+a[1])/2*10)/10:a;
 const wlo=x=>Array.isArray(x)?x[0]:x;
@@ -829,9 +805,17 @@ const isMon=s=>{const n=dnum(s);return Number.isFinite(n)&&monN(n)===n&&dstr(n)=
 const isLR=ex=>!!(CAT[ex]&&CAT[ex][3]===1);
 const exN=x=>CAT[x]?CAT[x][0]:String(x);
 const rng=v=>v==null?'—':Array.isArray(v)?(v[0]===v[1]?''+v[0]:v.join('–')):''+v;
-// Built-in cycle/blocks are filled in memory only (never auto-PUT), so old device plans keep working.
+// Built-in blocks are filled in memory only (never auto-PUT), so old device plans keep working.
 let _pr,_pn;
-const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);['cycle','blocks'].forEach(k=>{if(n[k]===undefined&&PLAN[k])n[k]=PLAN[k]});if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
+const PL=()=>{const p=DB.plan||{};if(p!==_pr){_pr=p;const n=Object.assign({},p);n.blocks=isObj(n.blocks)?Object.assign({},PLAN.blocks,n.blocks):PLAN.blocks;if(!n.days||typeof n.days!=='object'||!Object.keys(n.days).length)n.days=PLAN.days;_pn=n}return _pn};
+// Migrate unmodified pre-7-day default plans to PLAN while preserving any custom edits.
+const OLD_SIG='mon=upper_a:pullup,3,6-8,|dip_parallel,3,8-10,|db_incline_press,3,8-10,15|db_row_1arm,3,10-10,20;tue=lower_a:db_goblet_squat,4,10-10,25|db_bulgarian_split_squat,3,8-10,10|db_rdl,3,10-10,20|deadbug_hold,3,30-40,;wed=cardio_a:zone2_walk,30;thu=upper_push:db_bench_flat,4,8-10,20|db_ohp_seated,3,8-10,15|pushup_deficit,3,8-12,|db_lateral_raise,3,12-15,5-10;fri=upper_pull:chinup,4,5-7,|db_row_chest_supported,3,10-12,15|body_row,3,6-8,|db_hammer_curl,3,10-12,10-15|hanging_knee_raise,3,10-12,;sat=lower_b:db_rdl,4,8-10,20-25|db_reverse_lunge,3,10-10,15|hip_thrust_bench,3,12-12,20-25|plank,3,40-40,;sun=cardio_b:intervals,30';
+function isOldDefaultPlan(p){
+ if(!isObj(p)||!isObj(p.days)||(Array.isArray(p.workouts)&&p.workouts.length)||(isObj(p.labels)&&Object.keys(p.labels).length)||(Array.isArray(p.weeks)&&p.weeks.length))return false;
+ return['mon','tue','wed','thu','fri','sat','sun'].map(k=>{const d=p.days[k];if(!isObj(d))return'';
+  if(d.cardio)return k+'='+d.session+':'+d.cardio.mode+','+d.cardio.duration_min;
+  return k+'='+d.session+':'+(Array.isArray(d.exercises)?d.exercises:[]).map(e=>isObj(e)?[e.ex,e.sets,Array.isArray(e.reps)?e.reps.join('-'):e.reps+'-'+e.reps,e.weight_kg==null?'':Array.isArray(e.weight_kg)?e.weight_kg.join('-'):e.weight_kg].join(','):'').join('|')}).join(';')===OLD_SIG}
+const migratePlan=p=>!isObj(p)||!isObj(p.days)||!Object.keys(p.days).length||isOldDefaultPlan(p)?PLAN:p;
 const normItem=it=>{const n=Object.assign({},it);if(!Number.isInteger(n.sets))n.sets=3;if(!Array.isArray(n.reps))n.reps=Number.isFinite(n.reps)?[n.reps,n.reps]:[8,8];if(!Number.isFinite(n.rest_s))n.rest_s=60;return n};
 // ---- per-side volume (§B): (reps_l+reps_r) × kg × mul; legacy per-side = 2 × reps; holds/BW add 0 ----
 const setVol=(ex,s)=>{const c=CAT[ex],mul=c&&c[2]==='hand'?2:1,w=Number(s&&s.weight_kg),r=Number(s&&s.reps);if(!s||!(Number.isFinite(w)&&w>0))return 0;
@@ -870,7 +854,6 @@ function cleanDay(d,k){if(!isObj(d))return 0;const known=PLAN.days[k]||{};let ba
  if(d.exercises!==undefined){if(!Array.isArray(d.exercises)){d.exercises=[];bad++}
   else{const keep=[];d.exercises.forEach(it=>{if(isObj(it)&&CAT[it.ex])keep.push(fixItem(it));else bad++});d.exercises=keep}}
  return bad?1:0}
-const patOk=p=>Array.isArray(p)&&p.length>=2&&p.length<=8&&p.every(x=>x==='prog'||x==='build'||x==='deload')&&p.some(x=>x!=='deload');
 // Duplicate start: last wins (soft). span clamped 1..12.
 const wkEntries=P=>{const W=Array.isArray(P.weeks)?P.weeks:[],last={};W.forEach((w,i)=>{if(w&&isMon(w.start))last[w.start]=i});return W.map((w,i)=>w&&last[w.start]===i?Object.assign({},w,{span:clamp(parseInt(w.span,10)||1,1,12)}):null).filter(Boolean)};
 function deloadDays(days,C){const dl=(C&&C.deload)||{},f=Number(dl.set_factor)||.5,mn=Number(dl.min_sets)||1,ce=dl.cardio_easy||{};
@@ -900,11 +883,9 @@ function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs
   (Array.isArray(w.ops)?w.ops:[]).forEach(o=>{if(!applyOp(days,o))warn++});
   DOW.forEach(k=>{const d=days[k];if(isObj(d)&&d.cardio!==undefined)d.cardio=normCardio(d.cardio,(PLAN.days[k]||{}).cardio);   // cardio ops copy fields unchecked
    if(isObj(d)&&Array.isArray(d.exercises))d.exercises=d.exercises.filter(isObj).map(fixItem)})});
- const C=P.cycle;let wk=0,of=0,phase='',deload=false,label='';
- if(C&&isMon(C.start)&&ws>=dnum(C.start)){let an=dnum(C.start);W.forEach(w=>{const s=dnum(w.start);if(w.new_block&&s<=ws&&s>an)an=s});
-  const pat=patOk(C.pattern)?C.pattern:['prog','prog','prog','deload'],n=Math.round((ws-an)/7)%pat.length;wk=n+1;of=pat.length;deload=pat[n]==='deload';phase='build'}
+ let wk=0,of=0,phase='',deload=false,label='';
  cov.forEach(w=>{if(typeof w.deload==='boolean')deload=w.deload;if(w.label)label=String(w.label).slice(0,14)});
- if(deload){deloadDays(days,C);phase='deload'}
+ if(deload){deloadDays(days,P.cycle);phase='deload'}
  const r={weekStart:dstr(ws),weekNo:wk,of,phase,label,deload,days,warn,diff:{}};
  DOW.forEach(k=>r.diff[k]=dayDiff(ref[k],days[k]));
  return _pf.m[ds]=r}
@@ -923,8 +904,7 @@ const badCardio=(c,patch)=>{if(c===undefined)return 0;if(!isObj(c))return 1;let 
  return n};
 function validatePlan(p){
  if(p.schema!=null&&p.schema!==1&&p.schema!==2)return{err:'Plan version not supported.'};
- const C=p.cycle;if(C!=null){if(typeof C!=='object'||!isMon(C.start))return{err:'Cycle start must be a Monday date.'};if(!patOk(C.pattern))return{err:"Cycle pattern isn't valid."}}
- const W=p.weeks;if(W==null)return{warn:0,n:0,cyc:C?(C.pattern||[]).length:0};
+ const W=p.weeks;if(W==null)return{warn:0,n:0,cyc:0};
  if(!Array.isArray(W))return{err:'Weeks must be a list.'};if(W.length>26)return{err:'Too many week overrides (max 26).'};
  const seen={};let warn=0;
  for(let i=0;i<W.length;i++){const w=W[i];if(!w||typeof w!=='object'||!isMon(w.start))return{err:'Override '+(i+1)+': start must be a Monday date.'};
@@ -948,7 +928,7 @@ function validatePlan(p){
    const xs=days[k].exercises;if(Array.isArray(xs))warn+=xs.filter(it=>!(isObj(it)&&CAT[it.ex])).length;else if(xs!==undefined)warn++;
    warn+=badCardio(days[k].cardio)});
   (w.ops||[]).forEach(o=>{if(o.op==='cardio')warn+=badCardio(o.cardio&&typeof o.cardio==='object'?o.cardio:o,true);if(!applyOp(days,o))warn++})});
- return{warn,n:W.length,cyc:C?C.pattern.length:0}}
+ return{warn,n:W.length,cyc:0}}
 
 
 // ---------- helpers ----------
@@ -961,7 +941,7 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const pulseEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('pulse-go');void e.offsetWidth;e.classList.add('pulse-go')};
 const rbEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('rb');void e.offsetWidth;e.classList.add('rb')};
-const S={screen:'today',phOpen:{wu:false,main:true,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false,wkn:0};
+const S={screen:'today',phOpen:{wu:false,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h,p:x.p}))):null)}
@@ -1051,7 +1031,7 @@ const api={
       const pR=await api.raw('GET','/api/plan');
       if(gen!==api.prof)return;   // switched profile meanwhile
       if(pR.status===404){const j=await pR.clone().json().catch(()=>({}));if(j&&j.err==='profile_not_found'){pfGone(gen);return}}
-      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();if(p&&p.days&&Object.keys(p.days).length)DB.plan=p;else DB.plan=PLAN}
+      if(pR.ok){DB.planLoaded=true;const et=pR.headers.get('ETag');if(et)DB.etags.plan=et;const p=await pR.json();DB.plan=migratePlan(p)}
       const mR=await api.raw('GET','/api/meta');
       if(mR.ok){const et=mR.headers.get('ETag');if(et)DB.etags.meta=et;DB.meta=await mR.json()}
       const lR=await api.raw('GET','/api/log');
@@ -1192,7 +1172,9 @@ const hudRestEnd=()=>{const w=S.wo;if(S.screen==='rest'&&w&&w.si<w.steps.length-
 const restNext=()=>{const w=S.wo,nx=w.steps[w.si+1];if(!nx)return 'Cool-down';const nm=lcdEx(w.exs[nx.e].ex);
  // after a per-side set the next set opens on the first side of SIDE_ORDER, so the LCD footer names it: "One-arm DB row · R"
  return sideMode(w,w.exs[w.steps[w.si].e])&&sideMode(w,w.exs[nx.e])?nm+' - '+SIDE_ORDER[0]:nm};
-function doneStep(){pulseEl('[data-a="done"]');const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();const t=CAT[pe.ex][1],r={completed:true};
+function doneStep(){pulseEl('[data-a="done"]');const{w,st,pe}=cur();if(sideMode(w,pe))return sideDone();
+ if(isSideHold(pe)&&sideCur(w)===SIDE_ORDER[0]){w.hAuto=!!S.hold;S.hold=null;w.sph='sw';w.swEnd=clk()+SWITCH_S_STRETCH*1000;w.swTot=SWITCH_S_STRETCH;w.swBeeped=0;S.screen='switch';api.buddy({event:'rest_start',s:SWITCH_S_STRETCH,next:switchNext()});save();render();return}
+ w.hAuto=0;const t=CAT[pe.ex][1],r={completed:true};
  if(t==='hold')r.duration_sec=target(pe,st.s);else r.reps=target(pe,st.s);if(t==='rw')r.weight_kg=w.wt[st.e];
  if(isLR(pe.ex)&&r.reps!=null&&(w.lr||{})[pe.ex]!==false){r.reps_l=r.reps;r.reps_r=r.reps}   // L/R mode default (§B)
  finishSet(r)}
@@ -1256,7 +1238,8 @@ const gRunning=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='run';
 const gResting=()=>S.screen==='flex'&&S.wo&&S.wo.gph==='rest';
 const gLcdBusy=()=>gRunning()||gResting();
 const gStep=()=>gSteps(S.wo,S.wo.blk)[S.wo.gi];
-const fxItems=(type,b)=>b==='warmup'?(PL().blocks.warmup.length?PL().blocks.warmup.concat(primer(type)):[]):PL().blocks.cooldown;   // an empty warm-up block stays empty (no primers); cardio days use the lower primers
+const fxItems=(type,b)=>{const bl=PL().blocks||{};if(type==='core')return b==='warmup'?(bl.core_warmup!==undefined?bl.core_warmup:PLAN.blocks.core_warmup):(bl.core_cooldown!==undefined?bl.core_cooldown:PLAN.blocks.core_cooldown);return b==='warmup'?(bl.warmup&&bl.warmup.length?bl.warmup.concat(primer(type)):[]):bl.cooldown||[]};
+const fxMins=()=>10;
 const blockItems=(w,b)=>fxItems(w.type,b);
 function sessionLine(){const w=S.wo,ex=w.exs.map((e,i)=>({ex:e.ex,sets:w.log[i].filter(Boolean)})).filter(e=>e.sets.length);
  const wl=blockItems(w,'warmup'),cl=blockItems(w,'cooldown');
@@ -1282,6 +1265,7 @@ const sideKey=sd=>sd==='L'?'reps_l':'reps_r';
 const otherSide=sd=>SIDE_ORDER[SIDE_ORDER[0]===sd?1:0];
 // Side pages only for per-side rep exercises with L/R logging on; otherwise the single-page flow as before
 const sideMode=(w,pe)=>isLR(pe.ex)&&CAT[pe.ex][1]!=='hold'&&(w.lr||{})[pe.ex]!==false;
+const isSideHold=pe=>isLR(pe.ex)&&CAT[pe.ex][1]==='hold';
 const sideCur=w=>w.sph==null?SIDE_ORDER[0]:w.sph;          // SIDE_ORDER[0] | 'sw' | SIDE_ORDER[1]
 const sideRec=(w,st)=>w.log[st.e][st.s];
 // Start of a set: first side, stepper at the target
@@ -1312,7 +1296,7 @@ function advanceSwitch(auto){const w=S.wo;if(!w||S.screen!=='switch')return;
  if(w.ld)return leadEnd(auto);   // lead-in (not a side switch): hand over to the real timer
  if(S.wo.gsw){S.screen='flex';w.gsw=0;w.gi++;const nx=gStep();if(nx.ty==='reps'){w.gph='ready';if(!auto)api.buddy({event:'rest_end'})}else gBegin(w);save();render();return}   // stretch: Left starts by itself (timed / per-rep holds) or waits for its check (reps), no lead-in (the 5 s switch was its get-into-position time)
  if(!auto)api.buddy({event:'rest_end'});
- w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';save();render()}
+ w.sph=SIDE_ORDER[1];w.sv=w.s1;S.screen='active';{const{st,pe}=cur();if(isSideHold(pe)&&w.hAuto)S.hold=clk()+target(pe,st.s)*1000}save();render()}
 // LCD switch payload "next": "Switch to L|R · <exercise>". The firmware reads the side for the "SWITCH TO LEFT" header and shows
 // "Next: <exercise> · L" while counting and "<exercise> · LEFT" on the GO! frame. Kept within the 24-char LCD name limit.
 const switchNext=()=>{const w=S.wo;let sd,nm;
@@ -1352,6 +1336,8 @@ function leadEnd(auto){const w=S.wo,kind=w.ld;w.ld=null;
 // ---------- views ----------
 const planStr=pe=>{const c=CAT[pe.ex],u=c[1]==='hold'?' s':'',r=pe.reps[0]===pe.reps[1]?pe.reps[0]:pe.reps[0]+'–'+pe.reps[1];
  const w=pe.weight_kg!=null?(Array.isArray(pe.weight_kg)?pe.weight_kg.join('–'):pe.weight_kg)+' kg'+(c[2]==='hand'?'/hand':'')+(c[1]==='rw'&&c[2]==='total'?' total':''):'BW';return pe.sets+' × '+r+u+' · '+w+(pe.per_side?' · each side':'')};
+const homeSub=pe=>{const c=CAT[pe.ex],w=pe.weight_kg!=null?(Array.isArray(pe.weight_kg)?pe.weight_kg.join('–'):pe.weight_kg)+' kg'+(c[2]==='hand'?'/hand':''):'BW';return w+(pe.per_side?' · per side':'')};
+const homePill=pe=>{const c=CAT[pe.ex],u=c[1]==='hold'?'s':'',r=pe.reps[0]===pe.reps[1]?pe.reps[0]:pe.reps[0]+'–'+pe.reps[1];return pe.sets+'×'+r+u};
 // Exercise name with the ab roller variant label (Sage §A2)
 const exLabel=e=>CAT[e.ex][0]+(e.var&&ABVAR[e.var]?' · '+ABVAR[e.var]:'');
 const dayDone=ds=>{const a=sess().find(s=>s.date===ds),c=kind('cardio').find(x=>x.date===ds);return a||c};
@@ -1365,8 +1351,7 @@ function todayKpis(wc){const wd=wc.filter(c=>c.st==='done'||c.st==='part').lengt
 const DNF=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const swSlider=(actName,lbl,al)=>'<div class="swtrack" role="button" tabindex="0" data-a="'+actName+'" data-swipe="1" aria-label="'+al+'"><div class="swfill"></div><div class="swthumb">'+ic('i-arrow',22)+'</div><span class="swlbl">'+lbl+'</span><span class="swchev" aria-hidden="true"><i>›</i><b>›</b></span></div>';
 function vToday(){const now=nowDate(),todayK=DOW[now.getDay()],k=S.day,wk=planFor(iso(now)),day=wk.days[k]||PLAN.days[k]||{session:'rest',type:'rest'},isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],wc=weekCells(),wd=wc.filter(c=>c.st==='done'||c.st==='part').length;
- const wkChip=wk.weekNo?'<button class="chip wk" data-a="wkopen" aria-haspopup="dialog">'+esc(wkTxt(wk))+ic('i-chev',15)+'</button>':'';
- let h='<div class="scr today"><div class="hd pfhd"><div class="pfhl"><div class="cap">'+fd(iso(now))+'</div><div class="pfh2"><h1>Home</h1>'+wkChip+'</div></div>'+pfChip()+'</div>';
+ let h='<div class="scr today"><div class="hd pfhd"><div class="pfhl"><div class="cap">'+fd(iso(now))+'</div><div class="pfh2"><h1>Home</h1></div></div>'+pfChip()+'</div>';
  const rir=wk.deload?'<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>':'';
  if(dr)h+='<div class="banner" role="alert">'+ic('i-alert',24)+'<div class="sp"><b>Unfinished '+esc(snm(dr.wo.session))+'</b><span class="sm">Saved on this phone · '+Math.max(1,Math.round((clk()-dr.at)/60000))+' min ago</span></div><button data-a="resume">Resume</button><button class="g" data-a="discard">Discard</button></div>';
  h+='<div class="g wcard"><div class="row"><h2 class="sp" style="font-size:15px">This <em>Week</em></h2><span class="mut sm" style="font-weight:700">'+wd+' of 5 done</span></div>'+weekHtml(wc)+'</div>';
@@ -1374,26 +1359,26 @@ function vToday(){const now=nowDate(),todayK=DOW[now.getDay()],k=S.day,wk=planFo
  const cell=wc.find(c=>c.k===k),logged=cell&&(cell.st==='done'||cell.st==='part');
  if(isC){const c=day.cardio;h+='<div class="g hero scard'+xf+'"><div class="row"><div class="cap sp">'+esc(snm(day.session))+' · '+DN[DOW.indexOf(k)]+'</div>'+(logged?'<span class="pill ok" style="height:24px;font-size:11.5px;padding:0 9px">Logged</span>':'')+'</div><h2>'+title+'</h2><div class="sm mut" style="margin-top:2px">'+(c.mode==='intervals'?'Jog / walk intervals':c.mode==='easy_walk'?'Easy walk':'Incline walk')+' · '+c.duration_min+' min · '+c.speed_kmh.join('–')+' km/h · '+c.incline_pct.join('–')+' % incline</div><div class="tiles">'+tile(c.mode==='intervals'?'ex-treadmill-run':'ex-treadmill',42)+'</div>'+swSlider('startcardio','Log Cardio','Log cardio')+'</div>'}
  else if(!exs.length){h+='<div class="g hero scard'+xf+'"><div class="cap">REST · '+k.toUpperCase()+'</div><h2>'+title+'</h2><div class="sm mut" style="margin-top:4px">Rest day — recover and get ready for the next session.</div></div>'}
- else{const est=Math.round(exs.reduce((a,e)=>a+e.sets*(e.rest_s+40)/60,0)/5)*5,bs=exs.map(e=>[e,bump(e)]).filter(x=>x[1]),wu=fxItems(day.type,'warmup'),cd=fxItems(day.type,'cooldown'),totSets=exs.reduce((a,e)=>a+e.sets,0),po=S.phOpen||{wu:false,main:true,cd:false};
-  const phRow=(key,num,label,meta,items,lastRow)=>'<button class="phr'+(po[key]?' open':'')+'" data-a="phtg" data-v="'+key+'" aria-expanded="'+!!po[key]+'"'+(lastRow?' style="border-bottom:0"':'')+'><span class="n">'+num+'</span><span class="sp">'+label+'</span><span class="mut sm">'+meta+'</span><span class="chev">'+ic('i-chev',18)+'</span></button><div class="phx'+(po[key]?' open':'')+'"><div>'+items+'</div></div>';
-  const wuLi=wu.map(id=>'<div class="li2"><span>'+esc(FX[id][0])+'</span><small>'+esc(FX[id][1])+'</small></div>').join('');
-  const mainLi=exs.map(e=>'<div class="li2"><span>'+esc(exLabel(e))+(chg.has(e.ex)?' <span class="tag">Changed</span>':'')+'</span><small>'+esc(planStr(e))+'</small></div>').join('');
-  const cdLi=cd.map(id=>'<div class="li2"><span>'+esc(FX[id][0])+'</span><small>'+esc(FX[id][1])+'</small></div>').join('');
-  h+='<div class="g hero scard'+xf+'"><div class="cap">'+esc(snm(day.session))+' · '+DN[DOW.indexOf(k)]+'</div><h2>'+title+'</h2><div class="sm mut">'+exs.length+' exercises · ~'+est+' min + 10 min flexibility</div>'+rir+'<div class="tiles">'+exs.map(e=>tile(CAT[e.ex][4],34)).join('')+'</div>'+(bs.length?'<div style="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap">'+bs.map(x=>'<span class="badge">'+ic('i-bolt',14)+CAT[x[0].ex][0].split(' ').slice(-2).join(' ')+' · '+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span>').join('')+'</div>':'')+'<div class="ph">'+phRow('wu',1,'Warm-up',wu.length+' items · 5 min',wuLi,false)+phRow('main',2,'Plan',exs.length+' exercises · '+totSets+' sets',mainLi,false)+phRow('cd',3,'Cool-down',cd.length+' stretches · 5 min',cdLi,true)+'</div>'+swSlider('start','Start Workout','Start workout')+'</div>'}
+ else{const est=Math.round(exs.reduce((a,e)=>a+e.sets*(e.rest_s+40)/60,0)/5)*5,bs=exs.map(e=>[e,bump(e)]).filter(x=>x[1]),wu=fxItems(day.type,'warmup'),cd=fxItems(day.type,'cooldown'),wuM=fxMins(day.type,'warmup'),cdM=fxMins(day.type,'cooldown'),po=S.phOpen||{wu:false,cd:false};
+  const expBlk=(key,lbl,ids)=>'<div class="phx hp-exp'+(po[key]?' open':'')+'"><div><div class="hp-eb"><div class="hp-eh">'+lbl+'</div>'+ids.map(id=>'<div class="li2"><span>'+esc(FX[id][0])+'</span><small>'+esc(FX[id][1])+'</small></div>').join('')+'</div></div></div>';
+  const rows=exs.map(e=>'<div class="hp-row"><span class="hp-ic">'+ic(CAT[e.ex][4],23,'ic')+'</span><div class="hp-main"><div class="hp-name">'+esc(exLabel(e))+(chg.has(e.ex)?' <span class="tag">Changed</span>':'')+'</div><div class="hp-sub">'+esc(homeSub(e))+'</div></div><span class="hp-pill">'+esc(homePill(e))+'</span></div>').join('');
+  h+='<div class="g hero scard'+xf+'"><div class="cap">'+esc(snm(day.session))+' · '+DN[DOW.indexOf(k)]+'</div><h2>'+title+'</h2><div class="sm mut">'+exs.length+' exercises · ~'+(est+wuM+cdM)+' min</div>'+rir+(bs.length?'<div style="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap">'+bs.map(x=>'<span class="badge">'+ic('i-bolt',14)+CAT[x[0].ex][0].split(' ').slice(-2).join(' ')+' · '+x[1].replace('Ready to bump ','').replace('Ready: ','')+'</span>').join('')+'</div>':'')+'<div class="hp-blocks"><button class="hp-bp'+(po.wu?' open':'')+'" data-a="phtg" data-v="wu" aria-expanded="'+!!po.wu+'"><span>Warm-up</span><small>· '+wuM+' min</small></button><button class="hp-bp'+(po.cd?' open':'')+'" data-a="phtg" data-v="cd" aria-expanded="'+!!po.cd+'"><span>Cool-down</span><small>· '+cdM+' min</small></button></div>'+expBlk('wu','Warm-up · '+wu.length+' items',wu)+expBlk('cd','Cool-down · '+cd.length+' stretches',cd)+'<div class="hp-rows">'+rows+'</div>'+swSlider('start','Start Workout','Start workout')+'</div>'}
  h+=todayKpis(wc);
  return h+'</div>'+tabs()}
 function topBar(){const{w,st,pe}=cur(),n=w.steps.length,d=S.screen==='rest'?w.si+1:w.si,pct=Math.round(d/n*100);
  return '<div class="top dim"><span class="setc" aria-label="Set">'+(st.s+1)+'/'+pe.sets+'</span><div class="pbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i><b>'+pct+'%</b><span class="tile" style="left:max('+pct+'%,84px)">'+ic(CAT[pe.ex][4],16,'ic')+'</span></div><span class="el" id="el">'+mmss(elapsed())+'</span><button class="xb" data-a="quit" aria-label="Close workout">'+ic('i-x',26)+'</button></div>'}
 const wpills=(sel,ix)=>'<div class="wts" role="group" aria-label="Weight in kg">'+[5,10,15,20,25].map(v=>'<button data-a="wt" data-v="'+v+'" data-i="'+ix+'" aria-pressed="'+(sel===v)+'">'+v+'</button>').join('')+'<button data-a="cust" data-i="'+ix+'" aria-label="Custom weight" aria-pressed="'+([5,10,15,20,25].indexOf(sel)<0)+'">…</button></div>'+((S.wo.cust[ix]||[5,10,15,20,25].indexOf(sel)<0)?'<div class="cust"><button data-a="cw" data-v="-0.5" data-i="'+ix+'" aria-label="Minus 0.5 kg">'+ic('i-minus',24)+'</button><span>'+fk(sel)+' kg</span><button data-a="cw" data-v="0.5" data-i="'+ix+'" aria-label="Plus 0.5 kg">'+ic('i-plus',24)+'</button></div>':'');
-function vActive(){if(sideActive())return vSide();const{w,st,pe,ex}=cur(),c=CAT[ex],t=c[1],tg=target(pe,st.s),bp=bump(pe),wk=w.wt[st.e],pb=prevBestTxt(ex);
+function vActive(){if(sideActive())return vSide();const{w,st,pe,ex}=cur(),c=CAT[ex],t=c[1],tg=target(pe,st.s),bp=bump(pe),wk=w.wt[st.e],pb=prevBestTxt(ex),sh=isSideHold(pe),sd=sh?sideCur(w):null,cue=pe.cue||EX_CUE[ex];
  let ss='';if(pe.ss){const o=w.exs.filter(e=>e.ss===pe.ss);ss='<div class="ss"><span class="pill" style="background:var(--glass2)">'+ic('i-bolt',14)+'Superset '+(pe.ex===o[0].ex?'A':'B')+' ⇄ '+(pe.ex===o[0].ex?'B':'A')+'</span></div>'}
  const big=t==='rw'?'<span>'+fk(wk)+'</span><small>kg</small><span style="font-size:36px;color:#5B675F">×</span><span>'+tg+'</span>':t==='hold'?'<span id="hold">'+(S.hold?mmss(Math.max(0,(S.hold-clk())/1000)):tg)+'</span><small>s</small>':'<span>'+tg+'</span><small>x</small>';
  const rg=pe.reps[0]===pe.reps[1]?pe.reps[0]:pe.reps[0]+'–'+pe.reps[1];
- return '<div class="full">'+topBar()+'<div class="stage">'+ss+'<svg class="ic" style="width:auto;height:min(30dvh,250px);aspect-ratio:1"><use href="#'+c[4]+'"/></svg></div>'+
- '<div class="sheet"><div class="row"><h2 class="sp">'+exLabel(pe)+'</h2>'+(pe.per_side?'<span class="badge">Each side</span>':'')+'</div>'+(w.deload?'<div class="sm rir" style="margin-top:6px">RIR 2–3 · stay 2–3 reps from failure</div>':'')+(bp?'<div style="margin-top:6px"><span class="badge">'+ic('i-bolt',14)+bp+'</span></div>':'')+
+ const tb=sh?sideTop('Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[sd],dotsFor(sd,false),Math.round(w.si/w.steps.length*100)):topBar();
+ const stg=sh?sideStage(c[4],sd):'<div class="stage">'+ss+'<svg class="ic" style="width:auto;height:min(30dvh,250px);aspect-ratio:1"><use href="#'+c[4]+'"/></svg></div>';
+ return '<div class="full">'+tb+stg+
+ '<div class="sheet"><div class="row"><h2 class="sp">'+exLabel(pe)+'</h2>'+(pe.per_side&&!sh?'<span class="badge">Each side</span>':'')+'</div>'+(sh?sideBanner(sd):'')+(cue?'<div class="cue">'+esc(cue)+'</div>':'')+(w.deload?'<div class="sm rir" style="margin-top:6px">RIR 2–3 · stay 2–3 reps from failure</div>':'')+(bp?'<div style="margin-top:6px"><span class="badge">'+ic('i-bolt',14)+bp+'</span></div>':'')+
  '<div class="tgt">'+big+'</div><div class="meta"><span>Range '+rg+(t==='hold'?' s':'')+'</span>'+(pb?'<span class="pb">'+ic('i-star',18)+' '+pb+'</span>':'')+'<span>'+ic('i-redo',16)+' '+lastTxt(ex)+'</span>'+(c[2]==='hand'?'<span>per hand</span>':'')+'</div>'+
  (t==='rw'?wpills(wk,st.e):'')+(t==='hold'?'<button class="btn sec2" style="background:var(--d2);margin-bottom:12px;height:48px" data-a="hold">'+(S.hold?'Stop timer':'▶ Start '+tg+' s timer')+'</button>':'')+
- '<button class="btn" data-a="done" aria-label="Complete set">'+ic('i-check',34)+'</button></div></div>'}
+ '<button class="btn" data-a="done" aria-label="'+(sh?'Complete '+SIDE_NAME[sd].toLowerCase()+' side':'Complete set')+'">'+ic('i-check',34)+'</button></div></div>'}
 // Rep choices (Cody, PR #18): 1..30 instead of target-3..target+3, so e.g. 5 reps can be logged on a set whose old range began at 7.
 // If the old top (target max + 3) is above 30, the range extends to it so planned high-rep sets are not capped.
 // A logged or chosen value outside the range (including 0) stays selectable. Hold pickers keep their seconds range.
@@ -1411,7 +1396,7 @@ const lrRows=i=>{const w=S.wo,st=w.steps[i],pe=w.exs[st.e],r=w.log[st.e][st.s],[
  return chip+row('l','Left',r.reps_l)+row('r','Right',r.reps_r)};
 const setTxt=(t,s)=>(t==='hold'?s.duration_sec+'s':lrTxt(s)||s.reps+'x')+(s.clean===false?' <i class="mut">form broke</i>':'');
 function vRest(){const{w,st,pe}=cur(),fin=w.si>=w.steps.length-1,nx=w.steps[w.si+1],npe=nx&&w.exs[nx.e],nex=npe&&npe.ex,pend=w.pend;
- let nxt;if(!nx)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+PL().blocks.cooldown.length+' stretches · 5–10 min</div></div></div>';
+ let nxt;if(!nx)nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin-top:8px">'+tile('fx-hamstring',72)+'<div class="sp"><h1 style="margin:0">Cool-down</h1><div class="mut">'+blockItems(w,'cooldown').length+' stretches · '+fxMins(w.type,'cooldown')+' min</div></div></div>';
  else nxt='<div class="cap">Next:</div><div class="row" style="gap:16px;margin:8px 0 14px">'+tile(CAT[nex][4],72)+'<div class="sp"><h1 style="margin:0;font-size:26px">'+CAT[nex][0]+'</h1><div class="mut">'+(nx.e===st.e?'Set '+(nx.s+1)+' of '+npe.sets:'Set 1 of '+npe.sets)+' · '+(sideMode(w,npe)?'<b style="color:'+(SIDE_ORDER[0]==='R'?'#04392B':'#8A5A00')+'">'+SIDE_NAME[SIDE_ORDER[0]]+'</b> first · ':'')+(npe.reps[0]===npe.reps[1]?npe.reps[0]:npe.reps.join('–'))+(CAT[nex][1]==='hold'?' s':' reps')+'</div></div></div><div class="row" style="gap:20px;font-weight:700"><span>'+ic('i-star',20)+' '+pbTxt(nex)+'</span><span class="mut">'+ic('i-redo',18)+' '+lastTxt(nex)+'</span></div>';
  const prompt=pend.length&&pend.every(i=>sideMode(w,w.exs[w.steps[i].e]))&&!w.rEdit?'':pend.length>1?'How many did you do?':'How '+(CAT[pe.ex][1]==='hold'?'long did you hold the ':'many ')+CAT[pe.ex][0]+(CAT[pe.ex][1]==='hold'?'':' did you do')+'?';
  const sideRest=pend.some(i=>sideMode(w,w.exs[w.steps[i].e]));const rdots={R:'done',L:'done'};
@@ -1532,10 +1517,11 @@ function vSwitch(){const w=S.wo,rem=(w.swEnd-clk())/1000;
   pill=SIDE_NAME[st.side]+' done';extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+(st.ty==='reps'?': do the same, then tap ✓':' starts by itself — no Ready tap')+'</div>';
   dots={R:'todo',L:'todo'};dots[st.side]='done';dots[ns]='cur';pct=Math.round(w.gi/steps.length*100);
   return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),tl,name,sub,pill,extra,rem,w)+'</div>'}
- const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e];
+ const{st,pe,ex}=cur(),ns=SIDE_ORDER[1],wk=w.wt[st.e],sh=isSideHold(pe);
  title='Set '+(st.s+1)+' of '+pe.sets+' · Switch';tl=tile(CAT[ex][4],72);name=exLabel(pe);
- sub='Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[ns]+' · '+w.s1+' reps';
- pill=SIDE_NAME[SIDE_ORDER[0]]+' logged · '+w.s1+(CAT[ex][1]==='rw'?' × '+fk(wk)+' kg':'');
+ sub='Set '+(st.s+1)+' of '+pe.sets+' · '+SIDE_NAME[ns]+' · '+(sh?'Hold '+target(pe,st.s)+' s':w.s1+' reps');
+ pill=sh?SIDE_NAME[SIDE_ORDER[0]]+' done':SIDE_NAME[SIDE_ORDER[0]]+' logged · '+w.s1+(CAT[ex][1]==='rw'?' × '+fk(wk)+' kg':'');
+ if(sh&&w.hAuto)extra='<div class="mut sm" style="margin-top:12px;font-weight:600">'+SIDE_NAME[ns]+' starts by itself — no extra tap</div>';
  dots=dotsFor(null,true);pct=Math.round(w.si/w.steps.length*100);
  return '<div class="full">'+sideTop(title,dots,pct)+switchBody(swHead(ns),'<span class="tile" style="--s:72px"><svg class="ic'+(ns==='L'?' mir':'')+'" width="49" height="49" aria-hidden="true"><use href="#'+CAT[ex][4]+'"/></svg></span>',name,sub,pill,extra,rem,w)+'</div>'}
 const swHead=ns=>'<div class="cap">Switch sides</div><h1 style="margin:2px 0 16px;font-size:34px">Switch to <span class="sw2'+(ns==='R'?' r':'')+'">'+SIDE_NAME[ns].toUpperCase()+'</span></h1>';
@@ -1561,7 +1547,7 @@ function vGuideSideRun(w,b,steps){const st=steps[w.gi],sd=st.side,nx=steps[w.gi+
  '<div class="cdn" id="grest">'+left+'<small>SECONDS LEFT</small></div><div class="pbar2" role="progressbar" aria-valuenow="'+pct+'"><i id="gbar" style="width:'+pct+'%;background:'+col+'"></i></div>'+
  '<div class="hint">'+ic('i-redo',20)+' '+esc(nxt)+'</div></div></div>'}
 // "Get into position" lead-in: the Switch screen's body (ring, Go now only) under a "Get READY" heading, for a main-set hold or a guided stretch
-function vLead(w,rem){const gs=w.ld==='g'?gSteps(w,w.blk)[w.gi]:null,sd=gs&&gs.side;   // per-side lead-in: small side chip in the Switch screen's side style (Sky Blue for Right)
+function vLead(w,rem){const gs=w.ld==='g'?gSteps(w,w.blk)[w.gi]:null,sd=gs?gs.side:(w.ld==='hold'&&isSideHold(cur().pe)?sideCur(w):null);   // per-side lead-in: small side chip in the Switch screen's side style (Sky Blue for Right)
  const hd='<div class="cap">Get into position</div><h1 style="margin:2px 0 16px;font-size:34px">Get <span class="sw2">READY</span>'+(sd?' <span class="sw2'+(sd==='R'?' r':'')+'" style="font-size:15px;vertical-align:middle;padding:3px 8px" role="status" aria-label="'+SIDE_NAME[sd]+' side">'+SIDE_NAME[sd].toUpperCase()+' SIDE</span>':'')+'</h1>',
   extra='<div class="mut sm" style="margin-top:12px;font-weight:600">The '+(gs&&gs.ty==='rephold'?'holds start by themselves':'timer starts by itself')+' — no extra tap</div>';
  if(w.ld==='hold'){const{st,pe,ex}=cur();
@@ -2076,13 +2062,9 @@ function vBackup(){const used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN
  return '<div class="scr">'+hdr('Backup','Data & device')+pfCard()+'<div class="card sec"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">'+esc(pfPoss(pfName()))+' workouts, history and plan. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export '+esc(pfPoss(pfName()))+' data (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
  '<div class="card sec"><h2>Import</h2><p class="mut sm" style="margin:2px 0 12px">Goes into <b style="color:#14201A">'+esc(pfPoss(pfName()))+'</b> profile. Nothing changes until you confirm.</p><label class="btn out sm2" style="cursor:pointer">'+ic('i-up',22)+'Choose backup file<input type="file" accept="application/json,.json" data-c="impfile" class="sr"></label>'+
- (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.cyc?' · '+im.cyc+'-week cycle':'')+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
+ (im?'<div style="margin-top:14px;background:var(--soft);border-radius:16px;padding:12px"><b>'+esc(im.name)+'</b><div class="sm mut">'+(im.n?im.n+' sessions · '+sd(im.from)+' → '+sd(im.to):'Plan only')+' · plan '+esc(im.pv)+(im.nov?' · '+im.nov+' overrides':'')+'</div><div class="seg" style="margin-top:10px"><button data-a="impmode" data-v="merge" aria-pressed="'+(im.mode==='merge')+'">Merge (default)</button><button data-a="impmode" data-v="replace" aria-pressed="'+(im.mode==='replace')+'">Replace all</button></div><button class="btn'+(im.mode==='replace'?' red':'')+'" style="margin-top:12px" data-a="impgo">'+(im.mode==='replace'?'Replace everything…':'Import and merge')+'</button></div>':'')+'</div>'+
  '<div class="card sec"><h2>Device</h2><div class="fld"><label>Alert sound at 0 s</label><button class="chip" data-a="mute" aria-pressed="'+!S.mute+'" style="height:44px;min-width:64px">'+(S.mute?'Muted':'On')+'</button></div>'+(S.status?'<p class="sm mut" style="margin-top:10px">Firmware '+esc(S.status.fw||'—')+' · Wi-Fi '+esc(S.status.rssi)+' dBm · Storage '+Math.round((S.status.fs.used/S.status.fs.total)*100)+'% used</p>':'')+'</div>'+otaCard()+'</div>'+tabs()}
 function modal(){const m=S.modal,w=S.wo;if(!m)return'';
- if(m==='week'){const wk=planFor(dstr(monN(dnum(iso(nowDate())))+7*S.wkn)),ks=['mon','tue','wed','thu','fri','sat','sun'],same=ks.every(k=>!wk.diff[k].length);   // Wren §3.3 read-only preview
-  return sheet('<div class="row"><h2 class="sp" id="wkt">'+esc(wkTxt(wk))+'</h2><button class="xb" data-a="mkeep" aria-label="Close">'+ic('i-x',24)+'</button></div><div class="seg" role="tablist" style="margin:10px 0" aria-label="Week">'+['This week','Next week'].map((l,i)=>'<button role="tab" data-a="wkn" data-v="'+i+'" aria-selected="'+(S.wkn===i)+'" aria-pressed="'+(S.wkn===i)+'">'+l+'</button>').join('')+'</div>'+
-  (same?'<p class="mut">Same as base plan</p>':'')+'<div class="wkl">'+ks.map(k=>{const d=wk.days[k]||{},df=wk.diff[k];return '<div class="wkd"><b>'+DN[DOW.indexOf(k)]+'</b><div class="sp"><div>'+esc((d.session?snm(d.session):'Rest'))+'</div>'+(df.length?df.map(x=>'<div class="sm">'+esc(x.t)+' <span class="tag">Changed</span></div>').join(''):'<div class="sm mut">Same as base</div>')+'</div></div>'}).join('')+'</div><p class="mut sm" style="margin-top:12px">Plan changes come from an imported plan file (Backup).</p>')}
- // Browsed-day start (PR #18): names the selected day's session and says it is logged under today's date. Cancel focused.
  if(m==='askday'){const day=planFor(iso(nowDate())).days[S.day]||PLAN.days[S.day]||{},card=S.ask==='startcardio',dn=DNF[DOW.indexOf(S.day)];
   return sheet('<h2>Are you sure?</h2><p>'+(card?'Log ':'Start ')+esc(dn)+'\u2019s <b>'+esc(snm(day.session))+'</b>? It will be logged under today\u2019s date ('+esc(fd(iso(nowDate())))+').</p>'+
    '<button class="btn" data-a="askgo">'+(card?'Log cardio':'Start workout')+'</button><button class="btn sec" data-a="mkeep" data-af="1">Cancel</button>')}
@@ -2226,7 +2208,7 @@ pick(v,el){const w=S.wo,i=+el.dataset.i,st=w.steps[i],r=w.log[st.e][st.s],sd=el.
  else r.reps=+v;save();render()},
 lrtg(v,el){const w=S.wo,ex=w.exs[w.steps[+el.dataset.i].e].ex;w.lr=w.lr||{};const on=w.lr[ex]!==false;w.lr[ex]=!on;
  w.pend.forEach(j=>{const s=w.steps[j];if(w.exs[s.e].ex!==ex)return;const r=w.log[s.e][s.s];if(on){delete r.reps_l;delete r.reps_r}else{r.reps_l=r.reps;r.reps_r=r.reps;if(w.rt)delete w.rt[j]}});save();render()},
-wkopen(){S.wkn=0;S.modal='week';render()},wkn(v){S.wkn=+v;render()},
+
 wt(v,el){const w=S.wo,ix=String(el.dataset.i).split('.'),e=ix[0];w.wt[e]=+v;if(ix[1]!=null)w.log[e][ix[1]].weight_kg=+v;save();render()},
 cust(v,el){const k=el.dataset.i,w=S.wo;w.cust[k]=!w.cust[k];render()},
 cw(v,el){const w=S.wo,e=String(el.dataset.i).split('.')[0],curW=w.wt[e],n=clamp(+(curW+ +v).toFixed(1),0,100);if(n===curW){rbEl('.cust');return}w.wt[e]=n;w.pend.forEach(i=>{const s=w.steps[i];if(String(s.e)===e)w.log[s.e][s.s].weight_kg=n});save();render()},
@@ -2315,7 +2297,7 @@ function parseImp(txt,name){let j;try{j=JSON.parse(txt)}catch(e){return toast('N
 function applyImp(){const im=S.imp,prevLogs=DB.logs.slice(),prevPlan=DB.plan,prevMeta=DB.meta;
  const lines=im.lines.filter(l=>!isSeed(l));   // an old backup's seed records are never written back
  if(im.mode==='replace'){DB.logs=lines.slice()}else{const m=new Map(DB.logs.map(l=>[l.t+':'+l.id,l]));lines.forEach(l=>m.set(l.t+':'+l.id,l));DB.logs=[...m.values()]}
- const ps=[api.putPlan(im.plan)];if(im.meta)ps.push(api.putMeta(im.meta));
+ const ps=[api.putPlan(migratePlan(im.plan))];if(im.meta)ps.push(api.putMeta(im.meta));
  const byM=monthLogs();Object.entries(byM).forEach(([m,ndjson])=>ps.push(api.putMonth(m,ndjson)));
  const n=im.lines.length,mode=im.mode,warn=im.warn||0;S.imp=null;toast('Importing…');render();
  Promise.all(ps).then(()=>{toast(warn?'Imported · '+warn+' override'+(warn>1?'s':'')+' ignored':'Imported '+n+' log lines ('+mode+')');render()}).catch(err=>{DB.logs=prevLogs;DB.plan=prevPlan;DB.meta=prevMeta;toast('Import failed ('+err.message+') — Buddy kept previous data','t503',5000);api.loadAll();render()})}
@@ -2364,7 +2346,7 @@ function tick(){if(S.modal==='quit'&&S.wo)return;   // quit dialog open: countdo
  if(S.ft){const l=(S.ft.end-n)/1000,b=$('#ft-'+S.ft.key.replace(/\|/g,'\\|'));if(b)b.textContent=mmss(Math.max(0,l));if(l<=0){const f=S.ft,w2=S.wo;beep();w2.ftd=w2.ftd||{};w2.ftd[f.key]=1;const f0=FX[f.id];if(!f0[4]||(w2.ftd[f.id+'|L']&&w2.ftd[f.id+'|R']))w2[f.b][f.id]=true;S.ft=null;save();render()}}}
 setInterval(tick,250);
 // ---------- init ----------
-window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer});
+window.__BUDDY_TEST__=Object.assign(window.__BUDDY_TEST__||{},{tick,render,S,DB,api,act,csv,planFor,validatePlan,migratePlan,isOldDefaultPlan,setVol,volume,PLAN,snm,sha256,otaCheck,gSteps,SIDE_ORDER,sessionLine,hudAscii,best,baseFor,lastFor,target,planW,isSeed,histItem,kind,GX,gSpec,holdPlan,holdState,primer,isSideHold,fxItems,fxMins});
 
 
 
@@ -2553,7 +2535,7 @@ const dname=k=>DNF[DOW.indexOf(k)];
 // "Fri", "Mon and Thu", "Mon, Thu and Sat"
 const joinDays=ks=>{const a=ks.map(dLbl);return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]};
 // short strip label: the built-in "Upper Push" / "Upper Pull" show as Push / Pull, as in the mockup
-const shortN=n=>n==='Upper Push'?'Push':n==='Upper Pull'?'Pull':n;
+const shortN=n=>n==='Upper Push'?'Push':n==='Upper Pull'?'Pull':n==='Abs & Core'?'Core':n;
 // Write the workout list back: plan.workouts, labels, and days[] for the assignments in asg {id:[days]}.
 // Strength days no longer assigned become rest days; cardio days are never touched.
 function wcommit(list,asg){const P=clone(DB.plan||PLAN);if(!isObj(P.days)||!Object.keys(P.days).length)P.days=clone(PLAN.days);
@@ -2575,7 +2557,7 @@ const nameTaken=(n,skip)=>wlist().some(w=>w.id!==skip&&w.name.toLowerCase()===n.
 // ---------- list ----------
 function vWorkouts(){const list=wlist(),days=baseDays(),now=nowDate();
  let h='<div class="scr mw"><div class="hd"><div><div class="cap">'+fd(iso(now))+'</div><h1>My <em>workouts</em></h1></div><div class="pfhr">'+pfChip()+'<button class="newb" data-a="mwnew">'+ic('i-plus',20)+'New</button></div></div>';
- h+='<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">Base plan · every week</span></div><div class="wstrip">'+WDAYS.map(k=>{const d=days[k]||{};
+ h+='<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">Repeats every week</span></div><div class="wstrip">'+WDAYS.map(k=>{const d=days[k]||{};
   if(d.cardio)return '<div class="wdc car"><b>'+dLbl(k)+'</b><small>Cardio</small></div>';
   if(!isStrDay(d))return '<div class="wdc rest"><b>'+dLbl(k)+'</b><small>Rest</small></div>';
   const t=shortN(wlab(d.session));return '<div class="wdc"><b>'+dLbl(k)+'</b><small'+(t.length>7?' class="lng"':'')+'>'+esc(shortN(wlab(d.session)))+'</small></div>'}).join('')+'</div></div>';
@@ -2732,8 +2714,8 @@ Object.assign(act,{
  mwexback(){S.modal='mwex';render()},
  mwback(){weLeave(goList)},
  mwdiscard(){weLeave(goList)},
- mwsave(){if(!weSave())return;S.we=null;goList();toast('Workout saved · base plan, every week')},
- mwleavesave(){const go=S.mwgo;S.mwgo=null;if(!weSave())return;S.we=null;S.modal=null;(go||goList)();toast('Workout saved · base plan, every week')},
+ mwsave(){if(!weSave())return;S.we=null;goList();toast('Workout saved')},
+ mwleavesave(){const go=S.mwgo;S.mwgo=null;if(!weSave())return;S.we=null;S.modal=null;(go||goList)();toast('Workout saved')},
  mwleavedisc(){const go=S.mwgo;S.mwgo=null;S.we=null;S.modal=null;(go||goList)()},
  mwday(k){const e=S.we;if(!e||isCardDay(k))return;const i=e.days.indexOf(k);if(i<0)e.days.push(k);else e.days.splice(i,1);render()},
  mwadd(){S.mwp={q:'',f:'all',swap:null};S.modal='mwpick';render()},
