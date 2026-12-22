@@ -20,7 +20,7 @@ const STUB = [
   "const CM = { zone2_walk: 'Zone 2 walk', intervals: 'Intervals', easy_walk: 'Easy walk' };",
   "const kind = t => { const m = new Map(); DB.logs.forEach(l => { if (l.t === t) m.set(l.id, l) }); return [...m.values()].filter(x => !x.deleted && x.date).sort((a, b) => a.date < b.date ? -1 : 1) };",
   "const sess = () => kind('session').filter(s => s.ex);",
-  "this.T = { DB, PLAN, planFor, validatePlan, migratePlan, isOldDefaultPlan, setVol, wkTxt, clone, snm };"
+  "this.T = { DB, PLAN, planFor, validatePlan, migratePlan, isOldDefaultPlan, setVol, clone, snm };"
 ].join('\n');
 vm.runInContext(fs.readFileSync(D + 'data.js', 'utf8') + fs.readFileSync(D + 'plan.js', 'utf8') + '\n' + STUB, ctx);
 const T = ctx.T, P = T.planFor;
@@ -97,7 +97,7 @@ ok(P('2026-12-15').diff.mon.length === 0, 'normal week = same as base');
     { start: '2027-05-03', ops: [{ op: 'set', day: 'thu', ex: 'pullup', sets: 4 }] }];
   setPlan(p);
   const w = P('2027-01-06');
-  ok(!w.deload && w.weekNo === 0 && T.wkTxt(w) === 'Hotel week del', 'deload:false overrides; label <=14 ' + T.wkTxt(w));
+  ok(!w.deload && w.weekNo === 0 && w.label === 'Hotel week del', 'deload:false overrides; label <=14 ' + w.label);
   ok(ex('2027-01-06', 'thu', 'pullup').sets === 2, 'op set');
   ok(w.days.thu.exercises[1].ex === 'chinup', 'op add after:');
   const sat = w.days.sat.exercises; ok(sat[0].ex === 'deadbug_hold', 'op replace keeps position');

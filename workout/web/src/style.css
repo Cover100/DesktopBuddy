@@ -30,7 +30,6 @@ em{font-style:var(--accstyle);font-weight:var(--accweight);color:var(--acc)}
 .scr{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(18px + var(--st)) 16px calc(124px + var(--sb));scrollbar-width:none;
  -webkit-mask-image:linear-gradient(#000 0,#000 calc(100% - 96px),transparent calc(100% - 36px));
  mask-image:linear-gradient(#000 0,#000 calc(100% - 96px),transparent calc(100% - 36px))}
-.scr.nomask{-webkit-mask-image:none;mask-image:none;padding-bottom:calc(24px + var(--sb))}
 .scr::-webkit-scrollbar,.picker::-webkit-scrollbar{display:none}
 h1{font-size:32px;line-height:1.08;font-weight:800;letter-spacing:-.025em}
 h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
@@ -59,7 +58,6 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .tiles{display:flex;gap:8px;flex-wrap:wrap}
 .g,.card{background:var(--glass);border:1px solid var(--rim);border-top-color:var(--rimtop);border-radius:var(--r);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);padding:16px;box-shadow:var(--cardshadow)}
 .card+.card,.sec{margin-top:12px}
-.dark{background:var(--glass);color:#14201A;border-radius:var(--r)}
 .hero{position:relative;overflow:hidden;padding:16px 18px 16px;box-shadow:var(--cardshadow)}
 .hero>*{position:relative;z-index:1}
 .hero .cap{color:var(--mut)}.hero h2{font-size:26px;margin:3px 0 2px;line-height:1.12}
@@ -86,9 +84,6 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .phx,.hdetw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease}
 .phx.open,.hdetw.open{grid-template-rows:1fr}
 .phx>div,.hdetw>div{overflow:hidden}
-.li{display:flex;align-items:center;gap:10px;min-height:34px;font-size:13.5px;font-weight:600;color:#34433B;padding:3px 0}
-.li small{margin-left:auto;color:var(--mut);font-weight:600;font-size:12px;white-space:nowrap}
-.li .dot2{width:6px;height:6px;border-radius:50%;background:var(--acc);opacity:.85;flex:none}
 
 /* 3-up KPI stat tiles */
 .k3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
@@ -212,7 +207,6 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .cust button{width:48px;height:48px;border-radius:24px;background:var(--glass2);border:1px solid var(--rim);display:inline-flex;align-items:center;justify-content:center}
 .cust span{font-size:18px;font-weight:800;min-width:86px;text-align:center}
 .btn.l{color:#FFFFFF;background:#8A5A00}
-.donebtn{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:28px;background:var(--glass2);border:1px solid var(--rim);color:#14201A}
 
 /* Ring (Hold, Switch, Lead-in) */
 .ring{position:relative;width:168px;height:168px;margin:4px auto 6px}
@@ -248,7 +242,6 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .hsub{text-align:center;font-size:14px;font-weight:600;color:var(--mut);margin:2px 0 2px;min-height:18px}
 .hrep{text-align:center;font-size:17px;font-weight:700;color:#34433B;margin:0 0 8px}.hrep b{color:var(--acc);font-size:24px}
 .hrep.l b{color:var(--left)}
-.fxr{margin-top:2px}.fxr b{font-weight:700;color:#14201A}
 
 /* Chips, Segmented control, Forms, Reports, History */
 .chips{display:flex;gap:8px;flex-wrap:wrap}
@@ -279,7 +272,6 @@ select.in option{background:#14201A;color:#14201A}
 .rpe{display:flex;gap:8px;justify-content:space-between;margin:10px 0}
 .rpe button{flex:1;height:48px;border-radius:16px;background:var(--glass2);border:1px solid var(--rim);font-weight:800;font-size:16px;color:#34433B}
 .rpe button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent}
-.abd{display:flex;gap:6px;margin:10px 0 4px}.abd i{width:12px;height:12px;border-radius:6px;background:rgba(20,32,26,0.182)}.abd i.d{background:var(--acc)}.abd i.c{background:#14201A;box-shadow:inset 0 0 0 3px var(--acc)}
 .banner{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:rgba(138,90,0,.14);border:1px solid rgba(138,90,0,.35);color:#8A5A00;margin-bottom:12px}
 .banner b{display:block;font-size:14px;color:#14201A}.banner span{display:block;color:#8A5A00}
 .banner button{height:38px;padding:0 12px;border-radius:19px;background:var(--left);color:#14201A;font-weight:800;font-size:13px}
@@ -296,7 +288,6 @@ select.in option{background:#14201A;color:#14201A}
 
 /* Pair screen */
 .pin{width:100%;height:60px;border-radius:18px;background:var(--glass2);border:1px solid var(--rimtop);text-align:center;font-size:28px;font-weight:800;letter-spacing:.35em;color:#14201A;margin:12px 0}
-.stnum{width:28px;height:28px;border-radius:50%;background:var(--accsoft);color:var(--acc);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
 
 /* ---------- Micro-interactions (rationale.md §3) ---------- */
 /* 1. Pulse to confirm (Log set / Log side, +5 s, hold end) */
@@ -315,8 +306,6 @@ select.in option{background:#14201A;color:#14201A}
 }
 
 /* Rest screen & post-set rep picker */
-.restn{font-size:88px;line-height:1;font-weight:800;letter-spacing:-.04em;text-align:center;margin:4px 0 6px}
-.restn small{display:block;font-size:12px;letter-spacing:.12em;color:var(--mut);font-weight:700;margin-top:4px}
 .skip{display:flex;align-items:center;justify-content:center;height:44px;margin:0 auto 10px;padding:0 18px;border-radius:22px;background:var(--glass2);border:1px solid var(--rim);color:var(--acc);font-size:13px;font-weight:800;letter-spacing:.08em}
 .pkwrap{position:relative;margin:2px 0 10px}
 .pkmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:48px;border-radius:16px;background:linear-gradient(135deg,var(--acc),var(--acc2));pointer-events:none;z-index:0}
@@ -411,11 +400,9 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .picker.lp button{width:48px;min-width:48px;height:48px}
 
 /* ---------- PR #19: My workouts ---------- */
-.tabs.t5,.tabs:has(button:nth-child(5)){padding:0 6px;gap:2px}
+.tabs:has(button:nth-child(5)){padding:0 6px;gap:2px}
 .tabs:has(button:nth-child(5)) button{width:64px}
 .mw{padding-top:calc(18px + var(--st));-webkit-mask-image:none;mask-image:none}
-.mw .hd{align-items:flex-end;margin-bottom:12px}
-.mw .hd h1{margin-top:3px}
 .newb{display:inline-flex;align-items:center;gap:6px;height:48px;padding:0 16px 0 13px;border-radius:24px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);font-size:14.5px;font-weight:800;white-space:nowrap;margin-bottom:1px}
 .wk2{margin-bottom:10px;padding:8px 10px 9px}
 .wk2 .twh{display:flex;align-items:baseline;justify-content:space-between;padding:0 6px;margin-bottom:7px}
@@ -630,10 +617,6 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pfchip .pfnmx{max-width:84px;overflow:hidden;text-overflow:ellipsis}
 .pfchip svg{color:var(--acc)}
 .pfhr{display:flex;align-items:center;gap:8px}
-.today .hd.pfhd{align-items:flex-end;margin-bottom:10px;gap:10px}
-.pfhl{flex:1;min-width:0}
-.pfh2{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pfhd h1{margin-top:3px}
 .pfprev{display:flex;flex-direction:column;align-items:center;margin:6px 0 2px}
 .pfsws{display:flex;justify-content:center;gap:12px;margin-top:12px}
 .pfsw{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
@@ -657,35 +640,15 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pflnk small{font-weight:600;color:var(--mut);font-size:12.5px;margin-left:auto;margin-right:6px}
 .pflnk.red{color:#B42318}
 .pflnk svg{color:var(--mut)}
-/* Long profile names (Wren design check on PR #21): keep >= 8 px gaps in the headers. */
-/* Home (all widths, Wren re-check): the chip sits on the date row at the top right; "Home" and
-   the week pill get the row below. The chip keeps the usual 84 px name cap and ellipsizes after. */
-.today .hd.pfhd{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:8px;align-items:center}
-.today .hd.pfhd>.pfhl{display:contents}
-.today .pfhd .cap{grid-column:1;grid-row:1;white-space:nowrap}
-.today .pfhd>.pfchip{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-width:100%}
-.today .pfhd .pfh2{grid-column:1/-1;grid-row:2;min-width:0}
 .pfchip .pfnmx{min-width:0}
 .pfchip svg{flex:none}
-/* Workouts: the chip + New sit on the date row (top right), the title gets the row below.
-   The chip keeps as much of the name as fits (up to the usual 84 px) and ellipsizes after that. */
-.mw .hd{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:2px;align-items:center}
-.mw .hd>div:first-child{display:contents}
-.mw .hd .cap{grid-column:1;grid-row:1;white-space:nowrap}
-.mw .hd>.pfhr{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-width:100%}
-.mw .hd h1{grid-column:1/-1;grid-row:2}
 .mw .pfhr .pfchip{flex:0 1 auto;min-width:0}
 .mw .pfhr .newb{flex:none}
-/* The two-row Home header is ~40 px taller; tighten Home's vertical spacing so the stats row
-   still sits above the bottom nav at 360x800 (PR #16 check). */
-.today .hd.pfhd{row-gap:2px;margin-bottom:2px}
-.scr.today{padding-top:calc(12px + var(--st))}
 .today .scard{margin-top:6px}
 .today .k3{margin-top:6px}
 @media (max-width:350px){
 .wdc small{white-space:normal;line-height:1.1;text-align:center;padding:0 1px}
 .wdc small.lng{padding:0 1px}
-.mw .hd .cap{font-size:11px;letter-spacing:.02em}
 .mw .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
 .mw .pfhr .newb{padding:0 12px 0 10px}
 .mw .wr small{white-space:normal}
@@ -718,3 +681,27 @@ select.in option,.ssel option{background:#fff}
 .hero.scard .swthumb{background:#DDF3E4;color:#04392B;box-shadow:none}
 .hero.scard .swchev{color:#BFE8CC}
 .hero.scard .swfill{background:linear-gradient(90deg,rgba(221,243,228,.35),rgba(221,243,228,.05))}
+
+/* Settings tab + one shared header for the 5 main tabs (Cody, 23 Dec 2026).
+   Every tab uses hdr(): date tightly above the bold title on the left, profile chip (+ New on Workouts)
+   on the right, bottom-aligned with the title, so date and title never move when switching tabs. */
+.hd.th{align-items:flex-end;gap:10px}
+.hd.th>.hl{min-width:0}
+.hd.th .cap{white-space:nowrap}
+.hd.th h1{margin-top:0;white-space:nowrap}
+.hd.th>.pfchip,.hd.th>.pfhr{flex:0 1 auto;min-width:0}
+.today .hd.th{margin-bottom:10px}
+.mw .hd.th{margin-bottom:12px}
+.mw .hd.th .cap{font-size:11.5px;letter-spacing:.11em}   /* same date size as the other tabs at 320 px */
+/* Tapping the 5th tab at 320 px let the browser scroll .app sideways by 4 px to reveal the focused button
+   (the pill nav is a little wider than 320 px), shifting the whole page left. clip cannot be scrolled. */
+.app{overflow:clip}
+@media (max-width:350px){
+.mw .hd.th .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
+.mw .hd.th .pfhr .newb{padding:0 12px 0 10px}
+}
+/* Workouts: "Workouts" + chip + New cannot share one row at 320-360 px without cutting the profile name,
+   so the chip sits top right on the date row and + New below it, right-aligned. Date and title stay put. */
+.mw .hd.th{align-items:flex-start}
+.mw .hd.th>.pfhr{flex-direction:column;align-items:flex-end;gap:4px}
+.mw .hd.th .pfhr .newb{margin-bottom:0}

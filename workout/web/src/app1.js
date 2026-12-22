@@ -9,7 +9,7 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
 const pulseEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('pulse-go');void e.offsetWidth;e.classList.add('pulse-go')};
 const rbEl=(sel)=>{const e=$(sel);if(!e)return;e.classList.remove('rb');void e.offsetWidth;e.classList.add('rb')};
-const S={screen:'today',phOpen:{wu:false,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false};
+const S={screen:'today',phOpen:{wu:false,cd:false},day:DOW[nowDate().getDay()],wo:null,modal:null,toast:null,pg:{ex:'pullup',m:'top',b:'wt'},setv:'profile',rp:{v:'charts',r:'12w',tr:'vol',ex:null,exm:{},cm:'min',bm:'weight_kg',sel:{},prAll:false,fl:{t:'all',ex:''},n:20,open:{}},cd:null,imp:null,ft:null,coll:false,q:0,body:null,lastBackup:lsGet('bd_last_backup'),paired:!!lsGet('bd_key'),pair:{pin:'',err:'',tries:5,lock:0},pf:{list:[],cur:null,rem:lsGet('bd_remember')!=='0',gone:null,f:null,sw:null,back:null,max:8},mute:lsGet('bd_mute')==='1',status:null,online:true,bd:null,abOpen:false};
 const DB={plan:PLAN,meta:{schema_version:1,units:'kg',device_name:'Desktop Buddy'},logs:[],etags:{},months:new Map(),logsLoaded:false};
 // ---------- ESP32 device API: single-flight queue + X-Buddy-Key + 503 Retry-After (architecture §11-12) ----------
 function saveQ(){lsSet('bd_q',api.q.length?JSON.stringify(api.q.map(x=>({m:x.m,u:x.u,b:x.b,h:x.h,p:x.p}))):null)}
@@ -152,7 +152,7 @@ function pump(){
     if(!r.ok&&!(r.status===404&&it.m==='DELETE')){toast('Save failed (HTTP '+r.status+') — not saved to Buddy','t503',5000);it.rej(new Error('HTTP '+r.status))}
     else{it.res(true)}
     pump();
-    if(S.screen==='today'||S.screen==='backup'||S.screen==='progress')render();
+    if(S.screen==='today'||S.screen==='settings'||S.screen==='progress')render();
   }).catch(()=>{
     S.online=false;api.busy=false;
     toast('Offline – queued ('+api.q.length+')','t503',4000);
@@ -203,8 +203,10 @@ const target=(pe,s)=>{const t=CAT[pe.ex][1],l=lastFor(pe.ex),[lo,hi]=pe.reps;if(
 // ---------- UI primitives ----------
 let tt;function toast(m,c,ms){S.toast={m,c:c||''};clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},ms||3200);render()}
 const sheet=h=>'<div class="ov" data-a="noop"><div class="md xf" role="dialog" aria-modal="true">'+h+'</div></div>';
-const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Home','i-home'],['workouts','Workouts','i-dumbbell'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['backup','Backup','i-backup']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
-const hdr=(t,sub,r)=>'<div class="hd"><div><div class="cap">'+sub+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
+const tabs=()=>'<nav class="tabs" aria-label="Main">'+[['today','Home','i-home'],['workouts','Workouts','i-dumbbell'],['cardio','Cardio','i-cardio'],['progress','Reports','i-chart'],['settings','Settings','i-gear']].map(([k,l,i])=>'<button data-a="tab" data-v="'+k+'"'+(S.screen===k?' aria-current="page"':'')+'><span class="nc">'+ic(i,22)+'</span><span class="lb">'+l+'</span></button>').join('')+'</nav>';
+// Shared top header for the 5 main tabs (Cardio style): today's date tightly above the bold title on the left,
+// the profile chip (plus + New on Workouts) on the right, bottom-aligned with the title.
+const hdr=(t,r)=>'<div class="hd th"><div class="hl"><div class="cap">'+fd(iso(nowDate()))+'</div><h1>'+t+'</h1></div>'+(r||'')+'</div>';
 // ---------- workout engine ----------
 function startWorkout(){const wk=planFor(iso(nowDate())),day=wk.days[S.day]||PLAN.days[S.day],exs=clone(day.exercises),steps=[];
  for(let i=0;i<exs.length;i++){const e=exs[i];if(e.ss&&exs[i+1]&&exs[i+1].ss===e.ss){const n=Math.max(e.sets,exs[i+1].sets);for(let s=0;s<n;s++){steps.push({e:i,s,rest:0});steps.push({e:i+1,s,rest:exs[i+1].rest_s})}i++}else for(let s=0;s<e.sets;s++)steps.push({e:i,s,rest:e.rest_s})}
