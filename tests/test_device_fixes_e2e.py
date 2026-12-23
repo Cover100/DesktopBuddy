@@ -1,8 +1,8 @@
 """Fixes for Hale's on-device test of 21 Dec 2026, plus the previous best on the exercise screen.
 
 Checked on the mock server with Playwright (skipped where Playwright is not installed):
-1  My workouts at 320 px: week-plan labels do not run into the next day, "Hale test" shows in full in the
-   profile chip, and "not assigned" is not cut off. 360 px keeps the one-line week-plan labels.
+1  My workouts at 320 px: week-plan labels do not run into the next day, the
+   top-right profile pill is gone, and "not assigned" is not cut off. 360 px keeps the one-line week-plan labels.
 2  History: a session saved without RPE / energy shows no "RPE 0" / "Energy 0"; rated sessions still show them.
 3  Per-side rep totals count both sides (L10/R10 x 3 = 60x) and are labelled "Per side".
 4  Warm-up 2 Ready button label, "The holds start by themselves", and the save toast on one line.
@@ -192,8 +192,7 @@ def test_item1_my_workouts_narrow(buddy, browser, width):
         assert gaps and min(gaps) >= 2, f"week-plan labels run together at {width}: {strip}"
         if width == 360:
             assert all(d["lines"] == 1 for d in strip), f"360 px keeps one-line labels: {strip}"
-        nm = pg.locator(".mw .pfchip .pfnmx")
-        assert nm.evaluate("e => e.scrollWidth <= e.clientWidth + 0.5"), "profile chip cuts 'Hale test'"
+        assert pg.locator(".pfchip").count() == 0, "top-right profile pill should be removed"
         row = pg.locator(".wr small", has_text="not assigned").first
         assert row.evaluate("e => e.scrollWidth <= e.clientWidth + 0.5"), "'not assigned' is cut off"
         assert pg.evaluate("document.documentElement.scrollWidth") <= width

@@ -17,7 +17,7 @@ function todayKpis(wc){const wd=wc.filter(c=>c.st==='done'||c.st==='part').lengt
 const DNF=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const swSlider=(actName,lbl,al)=>'<div class="swtrack" role="button" tabindex="0" data-a="'+actName+'" data-swipe="1" aria-label="'+al+'"><div class="swfill"></div><div class="swthumb">'+ic('i-arrow',22)+'</div><span class="swlbl">'+lbl+'</span><span class="swchev" aria-hidden="true"><i>›</i><b>›</b></span></div>';
 function vToday(){const now=nowDate(),todayK=DOW[now.getDay()],k=S.day,wk=planFor(iso(now)),day=wk.days[k]||PLAN.days[k]||{session:'rest',type:'rest'},isC=!!day.cardio,chg=new Set((wk.diff[k]||[]).map(x=>x.ex)),dr=S.draft,exs=day.exercises||[],wc=weekCells(),wd=wc.filter(c=>c.st==='done'||c.st==='part').length;
- let h='<div class="scr today">'+hdr('Home',pfChip());
+ let h='<div class="scr today">'+hdr('Home');
  const rir=wk.deload?'<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>':'';
  if(dr)h+='<div class="banner" role="alert">'+ic('i-alert',24)+'<div class="sp"><b>Unfinished '+esc(snm(dr.wo.session))+'</b><span class="sm">Saved on this phone · '+Math.max(1,Math.round((clk()-dr.at)/60000))+' min ago</span></div><button data-a="resume">Resume</button><button class="g" data-a="discard">Discard</button></div>';
  h+='<div class="g wcard"><div class="row"><h2 class="sp" style="font-size:15px">This <em>Week</em></h2><span class="mut sm" style="font-weight:700">'+wd+' of 5 done</span></div>'+weekHtml(wc)+'</div>';

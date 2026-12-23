@@ -613,10 +613,6 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pfbox{width:26px;height:26px;border-radius:8px;background:rgba(20,32,26,0.156);border:1px solid var(--rim);display:flex;align-items:center;justify-content:center;color:var(--accink)}
 .pfbox.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent}
 .pffoot{margin-top:14px;text-align:center;font-size:12.5px;color:var(--mut);line-height:1.45}
-.pfchip{display:inline-flex;align-items:center;gap:5px;height:48px;padding:0 12px 0 15px;border-radius:24px;background:var(--accsoft);border:1px solid rgba(4,57,43,.32);color:var(--acc);font-size:14px;font-weight:800;white-space:nowrap;flex:none}
-.pfchip .pfnmx{max-width:84px;overflow:hidden;text-overflow:ellipsis}
-.pfchip svg{color:var(--acc)}
-.pfhr{display:flex;align-items:center;gap:8px}
 .pfprev{display:flex;flex-direction:column;align-items:center;margin:6px 0 2px}
 .pfsws{display:flex;justify-content:center;gap:12px;margin-top:12px}
 .pfsw{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
@@ -640,17 +636,11 @@ svg.ch text{font-size:10px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .pflnk small{font-weight:600;color:var(--mut);font-size:12.5px;margin-left:auto;margin-right:6px}
 .pflnk.red{color:#B42318}
 .pflnk svg{color:var(--mut)}
-.pfchip .pfnmx{min-width:0}
-.pfchip svg{flex:none}
-.mw .pfhr .pfchip{flex:0 1 auto;min-width:0}
-.mw .pfhr .newb{flex:none}
 .today .scard{margin-top:6px}
 .today .k3{margin-top:6px}
 @media (max-width:350px){
 .wdc small{white-space:normal;line-height:1.1;text-align:center;padding:0 1px}
 .wdc small.lng{padding:0 1px}
-.mw .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
-.mw .pfhr .newb{padding:0 12px 0 10px}
 .mw .wr small{white-space:normal}
 }
 
@@ -666,7 +656,6 @@ select.in option,.ssel option{background:#fff}
 
 /* simple surfaces, no glows */
 .tabs{box-shadow:0 4px 16px rgba(20,32,26,.08)}
-.pfchip{background:#DDEAF8;color:#1E3A5F;border-color:transparent}
 
 /* hero card: Today's Session, deep forest green */
 .hero.scard{background:#04392B;border-color:#04392B;color:#FFFFFF;box-shadow:0 6px 18px rgba(4,57,43,.16)}
@@ -683,25 +672,15 @@ select.in option,.ssel option{background:#fff}
 .hero.scard .swfill{background:linear-gradient(90deg,rgba(221,243,228,.35),rgba(221,243,228,.05))}
 
 /* Settings tab + one shared header for the 5 main tabs (Cody, 23 Dec 2026).
-   Every tab uses hdr(): date tightly above the bold title on the left, profile chip (+ New on Workouts)
-   on the right, bottom-aligned with the title, so date and title never move when switching tabs. */
+   Every tab uses hdr(): date tightly above the bold title on the left (+ New on the right on Workouts,
+   bottom-aligned with the title), so date and title never move when switching tabs. */
 .hd.th{align-items:flex-end;gap:10px}
 .hd.th>.hl{min-width:0}
 .hd.th .cap{white-space:nowrap}
 .hd.th h1{margin-top:0;white-space:nowrap}
-.hd.th>.pfchip,.hd.th>.pfhr{flex:0 1 auto;min-width:0}
 .today .hd.th{margin-bottom:10px}
 .mw .hd.th{margin-bottom:12px}
 .mw .hd.th .cap{font-size:11.5px;letter-spacing:.11em}   /* same date size as the other tabs at 320 px */
 /* Tapping the 5th tab at 320 px let the browser scroll .app sideways by 4 px to reveal the focused button
    (the pill nav is a little wider than 320 px), shifting the whole page left. clip cannot be scrolled. */
 .app{overflow:clip}
-@media (max-width:350px){
-.mw .hd.th .pfhr .pfchip{padding:0 8px 0 10px;gap:3px}
-.mw .hd.th .pfhr .newb{padding:0 12px 0 10px}
-}
-/* Workouts: "Workouts" + chip + New cannot share one row at 320-360 px without cutting the profile name,
-   so the chip sits top right on the date row and + New below it, right-aligned. Date and title stay put. */
-.mw .hd.th{align-items:flex-start}
-.mw .hd.th>.pfhr{flex-direction:column;align-items:flex-end;gap:4px}
-.mw .hd.th .pfhr .newb{margin-bottom:0}
