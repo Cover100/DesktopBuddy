@@ -212,4 +212,72 @@
       oldMonths.forEach(m => { if (!kept.has(m)) api.putMonth(m, ''); });
     }
   });
+
+  // ---------- v2.0.1: Form branding for save / failure toasts ----------
+  // The shared SPA says "Saved to Buddy · …", "not saved to Buddy", "Buddy kept previous data".
+  // Rewrite only the toast text in the standalone bundle (workout/web/src stays untouched).
+  const formToastText = m => (typeof m === 'string' ? m.replace(/\bBuddy\b/g, 'Form') : m);
+  const sharedToast = toast;
+  toast = function(m, c, ms) { return sharedToast(formToastText(m), c, ms); };
+
+  // ---------- v2.0.1: horizontal swipe to switch between the 5 top-level tabs ----------
+  const SWIPE_TABS = ['today', 'workouts', 'cardio', 'progress', 'settings'];
+  const SWIPE_MIN_DX = 60;      // px
+  const SWIPE_DOMINANCE = 1.5;  // |dx| must exceed |dy| * 1.5
+  let swipeStart = null;
+
+  function swipeBlockedTarget(t) {
+    if (!(t instanceof Element)) return true;
+    // Slide-to-start control on Home (Start Workout / Log Cardio)
+    if (t.closest('[data-swipe], .swtrack')) return true;
+    // Text entry
+    if (t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+    // Horizontally scrollable ancestors (e.g. horizontal pickers)
+    for (let el = t; el && el !== document.body; el = el.parentElement) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+    }
+    return false;
+  }
+
+  function swipeAllowed() {
+    if (SWIPE_TABS.indexOf(S.screen) < 0) return false;          // active workout / editor / other views
+    if (S.modal) return false;                                   // bottom-sheet modals
+    if (document.querySelector('.ov, .bsheet, .dlg, .pfpick')) return false; // any open dialog / picker
+    return !!document.querySelector('.tabs');
+  }
+
+  document.addEventListener('touchstart', e => {
+    swipeStart = null;
+    if (e.touches.length !== 1) return;                          // ignore multi-touch
+    if (!swipeAllowed() || swipeBlockedTarget(e.target)) return;
+    const t = e.touches[0];
+    swipeStart = { x: t.clientX, y: t.clientY, screen: S.screen };
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchmove', e => {
+    if (swipeStart && e.touches.length > 1) swipeStart = null;   // pinch / second finger cancels
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true, capture: true });
+
+  document.addEventListener('touchend', e => {
+    const st = swipeStart;
+    swipeStart = null;
+    if (!st || !e.changedTouches.length) return;
+    if (!swipeAllowed() || S.screen !== st.screen) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (Math.abs(dx) <= SWIPE_MIN_DX || Math.abs(dx) <= Math.abs(dy) * SWIPE_DOMINANCE) return;
+    const i = SWIPE_TABS.indexOf(S.screen);
+    const j = dx < 0 ? i + 1 : i - 1;                            // swipe left -> next tab; clamped, no wrap
+    if (j < 0 || j >= SWIPE_TABS.length) return;
+    act.tab(SWIPE_TABS[j]);
+    const app = document.getElementById('app');
+    if (app) {
+      app.classList.remove('fs-swipe-next', 'fs-swipe-prev');
+      void app.offsetWidth;
+      app.classList.add(dx < 0 ? 'fs-swipe-next' : 'fs-swipe-prev');
+    }
+  }, { passive: true, capture: true });
 })();

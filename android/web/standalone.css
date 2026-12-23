@@ -200,3 +200,106 @@
   font-weight: 600;
   margin-top: 2px;
 }
+
+/* 3. v2.0.1 — Single source of truth for system insets.
+   MainActivity already insets the WebView with native top/bottom spacer views
+   (status bar + cutout above, max(nav bar, keyboard) below), so the CSS
+   safe-area variables from the shared stylesheet must contribute 0 here.
+   Otherwise env(safe-area-inset-*) is added a second time inside the WebView
+   (the ~50-65 px white void under the tab labels on the S22 Ultra, plus the
+   extra pale-mint gap above the date eyebrow). */
+:root {
+  --sb: 0px;
+  --st: 0px;
+}
+
+/* Docked bar: 6 px above + 52 px tab + 9 px below the labels = 67 px, flush
+   on the native bottom spacer (which ends exactly at the system nav bar). */
+.tabs,
+.tabs:has(button:nth-child(5)) {
+  height: 67px;
+  padding: 6px 6px 9px;
+}
+
+/* Scrolled content ends crisply at the docked bar hairline */
+.scr {
+  padding-bottom: 85px;
+}
+
+/* Bottom sheets sit inside the already-inset WebView */
+.md.fs-sheet,
+.bsheet {
+  padding-bottom: 22px;
+}
+
+/* 4. v2.0.1 — Responsive layout across phone sizes */
+html,
+body {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+.app {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 480px;
+}
+
+/* Wider screens / tablets: clean centered full-height container (no phone-frame
+   mock with rounded corners and a 32 px vertical gap from the shared CSS). */
+@media (min-width: 431px) {
+  body {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    background: #E4EBE5;
+  }
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 480px;
+    border-radius: 0;
+    box-shadow: 0 0 0 1px #E2EAE4;
+  }
+}
+
+/* Compact widths */
+@media (max-width: 340px) {
+  .scr {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .tabs .nc {
+    width: 46px;
+  }
+}
+
+/* Short screens: slightly tighter top spacing */
+@media (max-height: 680px) {
+  .scr {
+    padding-top: 12px;
+  }
+}
+
+/* Light swipe transition between top-level tabs */
+@keyframes fs-swipe-next {
+  from { opacity: .35; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fs-swipe-prev {
+  from { opacity: .35; transform: translateX(-18px); }
+  to { opacity: 1; transform: none; }
+}
+.app.fs-swipe-next > .scr {
+  animation: fs-swipe-next .18s ease-out;
+}
+.app.fs-swipe-prev > .scr {
+  animation: fs-swipe-prev .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.fs-swipe-next > .scr,
+  .app.fs-swipe-prev > .scr {
+    animation: none;
+  }
+}
