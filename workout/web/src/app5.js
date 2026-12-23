@@ -53,8 +53,8 @@ const wclean=s=>String(s||'').trim().replace(/\s+/g,' ').slice(0,40);
 const nameTaken=(n,skip)=>wlist().some(w=>w.id!==skip&&w.name.toLowerCase()===n.toLowerCase());
 
 // ---------- list ----------
-function vWorkouts(){const list=wlist(),days=baseDays(),now=nowDate();
- let h='<div class="scr mw"><div class="hd"><div><div class="cap">'+fd(iso(now))+'</div><h1>My <em>workouts</em></h1></div><div class="pfhr">'+pfChip()+'<button class="newb" data-a="mwnew">'+ic('i-plus',20)+'New</button></div></div>';
+function vWorkouts(){const list=wlist(),days=baseDays();
+ let h='<div class="scr mw">'+hdr('Workouts','<div class="pfhr">'+pfChip()+'<button class="newb" data-a="mwnew">'+ic('i-plus',20)+'New</button></div>');
  h+='<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">Repeats every week</span></div><div class="wstrip">'+WDAYS.map(k=>{const d=days[k]||{};
   if(d.cardio)return '<div class="wdc car"><b>'+dLbl(k)+'</b><small>Cardio</small></div>';
   if(!isStrDay(d))return '<div class="wdc rest"><b>'+dLbl(k)+'</b><small>Rest</small></div>';

@@ -94,7 +94,6 @@ function planFor(ds){const P=PL();if(_pf.p!==P||_pf.l!==DB.logs||_pf.n!==DB.logs
  const r={weekStart:dstr(ws),weekNo:wk,of,phase,label,deload,days,warn,diff:{}};
  DOW.forEach(k=>r.diff[k]=dayDiff(ref[k],days[k]));
  return _pf.m[ds]=r}
-const wkTxt=wk=>wk.weekNo?'Week '+wk.weekNo+' of '+wk.of+' · '+(wk.label||(wk.deload?'Deload':'Build')):(wk.label||(wk.deload?'Deload':'Base plan'));
 // ---- plan validation before import / PUT (§C4). Hard errors reject; soft ones are counted. ----
 const badItem=it=>{const I=Number.isInteger,rg=(v,a,b)=>typeof v==='number'&&v>=a&&v<=b;
  if(it.sets!==undefined&&!(I(it.sets)&&it.sets>=1&&it.sets<=10))return'sets';

@@ -373,7 +373,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__BUDDY_TEST__ = Object.assign(window.__BUDDY_TEST__ || {}, { now: () => 1797386400000 });' });
     await send('Page.navigate', { url: baseUrl + '/' }); await sleep(600);
     await step('pair', "const pin = $('#pin'); pin.value = '482913'; pin.dispatchEvent(new Event('input', { bubbles: true })); $('#pairgo').click();{let c=false;for(let j=0;j<60;j++){const b=document.querySelector('[data-a=pfpick][data-v=p1]');if(b){b.click();c=true;break}await new Promise(r=>setTimeout(r,50))}} for (let i = 0; i < 60 && !T.DB.logsLoaded; i++) await wait(50); return T.DB.logsLoaded ? 'ok' : 'not-loaded';");
-    await step('backup', "T.act.tab('backup'); for (let i = 0; i < 40 && !(S.status && S.status.ota); i++) await wait(50); T.render(); return $('#ota') && /Firmware update/.test($('#ota').textContent) && $('#ota .pill.ok').textContent === 'app0' ? 'ok' : 'no-card';");
+    await step('backup', "T.act.tab('settings'); T.act.setv('backup'); for (let i = 0; i < 40 && !(S.status && S.status.ota); i++) await wait(50); T.render(); return $('#ota') && /Firmware update/.test($('#ota').textContent) && $('#ota .pill.ok').textContent === 'app0' ? 'ok' : 'no-card';");
     await shot('spa-ota-card-idle-360x800');
     // wrong image: caught in the browser before arming
     await pick(bad);

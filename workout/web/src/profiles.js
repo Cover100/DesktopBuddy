@@ -70,7 +70,7 @@ function vProfiles(){PF.sheet=0;const only=PF.list.length===1&&PF.list[0].origin
  (PF.gone?'<div class="pfnote amber" role="alert">'+ic('i-alert',18)+'<span><b>'+esc(PF.gone)+(PF.gone==='That'?'':'’s')+' profile was deleted.</b> Choose another profile or add a new one.</span></div>':'')+
  (PF.err?'<div class="pfnote amber" role="alert">'+ic('i-alert',18)+'<span>Can’t reach Buddy. Retrying…</span></div>':'')+
  '<div class="pflist">'+PF.list.map((p,i)=>pfRow(p,{sug:only&&i===0,tag:only&&i===0})).join('')+pfAddRow()+'</div>'+
- (only?'<div class="pfnote">'+ic('i-info',18)+'<span>Everything already saved on this Buddy is kept in <b>'+esc(PF.list[0].name)+'</b>. You can rename it from Backup.</span></div>':'')+
+ (only?'<div class="pfnote">'+ic('i-info',18)+'<span>Everything already saved on this Buddy is kept in <b>'+esc(PF.list[0].name)+'</b>. You can rename it from Settings.</span></div>':'')+
  '<button class="pfrem" role="checkbox" aria-checked="'+PF.rem+'" data-a="pfrem"><span class="pfbox'+(PF.rem?' on':'')+'">'+(PF.rem?ic('i-check',18):'')+'</span>Remember my choice on this device</button>'+
  '<p class="pffoot">Each profile keeps its own workouts, history, plan and My workouts.</p></div>'}
 const pfChip=()=>{const p=pfCur();return p?'<button class="pfchip" data-a="pfswitch" aria-haspopup="dialog" aria-label="Profile '+esc(p.name)+'. Switch profile"><span class="pfnmx">'+esc(p.name)+'</span>'+ic('i-chev',16)+'</button>':''};

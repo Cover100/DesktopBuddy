@@ -553,7 +553,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "return 'ok';"].join('\n'));
     // restore after delete: an old backup (with the seed in it) brings 14 Dec back; the seed stays out
     await step('restore', [
-      "A.tab('backup'); await wait(50);",
+      "A.tab('settings'); A.setv('backup'); await wait(50);",
       "const NL = String.fromCharCode(10);",
       "const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ schema: 1, plan: T.DB.plan, logs: { '2026-12': " + JSON.stringify(SEED_STR) + " + NL + " + JSON.stringify(REAL14_STR) + " + NL } })], 'buddy-backup-20261214.json'));",
       "const inp = document.querySelector('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(250);",

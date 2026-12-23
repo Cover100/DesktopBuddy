@@ -578,7 +578,7 @@ T.act.mend(); T.act.finish();
 await wait(250);
 T.act.tab('cardio'); T.act.csave();
 await wait(250);
-T.act.tab('backup');
+T.act.tab('settings'); T.act.setv('backup');
 await wait(100);
 if (document.querySelector('#bdcard')) return 'bdcard-still-present';
 if (/Buddy screen|Rest countdown on Buddy|Cheer animations|Workout reminder 4/.test(document.body.innerText)) return 'buddy-hud-controls-visible';
@@ -723,7 +723,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       "try { A.tab('progress'); } catch (e) { return name + '-reports-threw ' + e.message; }" +
       "S.day = day; A.tab('today'); if (over()) return name + '-overflow'; }" +
       "await put(P0); T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); S.day = 'tue'; S.cd = null; S.screen = 'today'; T.render(); return 'ok';");
-    await step('import', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); A.tab('backup'); await wait(50);" +
+    await step('import', "T.now = () => Date.UTC(2026, 11, 15, 7, 0, 0); A.tab('settings'); A.setv('backup'); await wait(50);" +
       "const put = async o => { const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(o)], 'p.json')); const inp = $('[data-c=impfile]'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await wait(150); };" +
       "const p = JSON.parse(JSON.stringify(T.DB.plan)); p.cycle = { start: '2026-12-14', pattern: ['prog', 'prog', 'prog', 'deload'] }; p.weeks = [{ start: '2027-01-18', label: 'Hotel week', ops: [{ op: 'remove', day: 'thu', ex: 'pullup' }, { op: 'set', day: 'thu', ex: 'mystery', sets: 2 }] }];" +
       "await put({ schema: 1, plan: p, logs: { '2026-12': JSON.stringify({ t: 'milestone', id: 'ab_roller-20261215-L0', date: '2026-12-15', ex: 'ab_roller', level: 0, src: 'start' }) } });" +
@@ -1341,7 +1341,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       let h = txt();
       if (!/Ab roller/.test(h) || !/Kneeling walkout/.test(h)) return 'history-old-ladder-missing ' + h.slice(0, 400);
       if (!/form broke/.test(h)) return 'history-form-broke-missing';
-      A.tab('backup'); await wait(50);
+      A.tab('settings'); A.setv('backup'); await wait(50);
       const p = JSON.parse(JSON.stringify(T.DB.plan));
       p.milestones = { ab_roller: { v: 1, slots: { tue: 'deadbug_hold', sat: 'plank' }, rest_s: 75, pass: { sessions: 2 }, levels: [{ n: 0, name: 'Kneeling walkout', items: [{ ex: 'kneeling_walkout', sets: 3, reps: [6, 6] }] }] } };
       const logs = [
@@ -2095,7 +2095,7 @@ let clock = Date.UTC(2026, 11, 18, 5, 0, 0);
 T.now = () => clock;
 
 // 1. Global header & bottom nav: Home heading + house icon, no buddy.local across all 4 tabs
-for (const tab of ['today', 'cardio', 'progress', 'backup']) {
+for (const tab of ['today', 'cardio', 'progress', 'settings']) {
   A.tab(tab); await wait(50);
   if (/buddy\.local/i.test(document.body.innerText)) return 'buddy-local-on-' + tab;
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth) return 'overflow-' + tab;
@@ -2986,7 +2986,7 @@ T.now = () => Date.UTC(2026, 11, 18, 2, 0, 0);
 // ---- AC1: five-tab nav ----
 A.tab('today'); await wait(50);
 { const tabs = qa('.tabs button'); const labels = tabs.map(b => b.querySelector('.lb').textContent).join('|');
-  if (labels !== 'Home|Workouts|Cardio|Reports|Backup') return 'ac1-labels-' + labels;
+  if (labels !== 'Home|Workouts|Cardio|Reports|Settings') return 'ac1-labels-' + labels;
   for (const b of tabs) { const r = b.getBoundingClientRect(); if (r.width < 48 || r.height < 48) return 'ac1-small-' + r.width + 'x' + r.height; }
   if (!q('.tabs [data-v=workouts] use[href="#i-dumbbell"]')) return 'ac1-no-dumbbell'; }
 
@@ -3144,7 +3144,7 @@ if (JSON.stringify(D.logs) !== histBefore) return 'ac7-history-changed';
 
 // ---- AC9: plan import unchanged: an old plan file (no workouts) replaces custom workouts and maps days again ----
 { const v = T.validatePlan(T.PLAN); if (v.err) return 'ac9-validate-' + v.err; }
-A.tab('backup'); await wait(40);
+A.tab('settings'); A.setv('backup'); await wait(40);
 if (!q('[data-c=impfile]')) return 'ac9-no-import';
 return 'ok';
 '''

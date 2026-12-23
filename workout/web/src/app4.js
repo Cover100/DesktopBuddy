@@ -2,7 +2,7 @@
 // ---------- render ----------
 const APP=$('#app');let lastKey='';
 function render(){const sc=APP.querySelector('.scr,.rb'),st=sc&&sc.scrollTop,pk=[...APP.querySelectorAll('.picker')].map(p=>p.scrollLeft),key=S.screen+(S.wo?S.wo.si:'');
- const m={pair:vPair,profiles:vProfiles,today:vToday,cardio:vCardio,progress:vProgress,backup:vBackup,workouts:vWorkouts,wedit:vWEdit,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
+ const m={pair:vPair,profiles:vProfiles,today:vToday,cardio:vCardio,progress:vProgress,settings:vSettings,workouts:vWorkouts,wedit:vWEdit,flex:vFlex,active:vActive,rest:vRest,switch:vSwitch,final:vFinal,result:vResult}[S.screen];
  if((S.modal==='hmenu'||S.modal==='hdel')&&!histItem(S.hk)){S.modal=null;S.hk=null}   // N4: target row gone -> close the menu/dialog
  const mdH=mwModal();
  const fEl=document.activeElement,fA=fEl&&fEl!==document.body&&APP.contains(fEl)?fEl.dataset.a:null,fK=fA?fEl.dataset.k:null;   // N4: keep focus across re-renders
@@ -85,6 +85,7 @@ cstep(v,el){const f=el.dataset.f,x=+S.cd[f]||0,nx=+Math.max(0,x+ +v).toFixed(1);
 csave(){pulseEl('[data-a="csave"]');const c=S.cd,nd=nowDate(),dk=DOW[nd.getDay()],day=planFor(iso(nd)).days[dk]||PLAN.days[dk],ln={t:'cardio',id:cardioId(iso(nd).replace(/-/g,'')+'-'+day.session),date:iso(nd),session:day.session,mode:c.mode,duration_min:+c.duration_min,speed_kmh:+c.speed_kmh,incline_pct:+c.incline_pct};if(c.distance_km!=='')ln.distance_km=+c.distance_km;api.post(ln).then(()=>{toast('Cardio saved');api.react({event:'workout_done',session:ln.session})}).catch(err=>{DB.logs=DB.logs.filter(x=>x!==ln);toast('Cardio save failed ('+err.message+')','t503',5000);render()});toast('Saving…')},
 pgm(v){S.pg.m=v;render()},pgb(v){S.pg.b=v;render()},
 rpv(v){S.rp.v=v;render()},
+setv(v){S.setv=v==='backup'?'backup':'profile';render()},
 rpr(v){S.rp.r=v;S.rp.sel={};render()},
 rptr(v){S.rp.tr=v;delete S.rp.sel.tr;render()},
 rpexm(v,el){const ex=(el&&el.dataset.ex)||S.rp.ex||'pullup';S.rp.ex=ex;S.rp.exm[ex]=v;delete S.rp.sel.ex;render()},

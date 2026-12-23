@@ -3,7 +3,7 @@
 Home (all widths): the profile chip sits on the date row at the top right, at least 8 px
 from the date, and the week pill stays on the "Home" row below. "Sam B" and "Alexandra"
 show in full at 360 px; 16-character names keep a readable part of the name.
-Workouts: the New button stays fully on screen and at least 8 px from the chip.
+Workouts: the New button stays fully on screen, sits below the profile chip and shares its right edge.
 Checked for short, "Sam B", medium, 16-character and wide 16-character names at 360 and 320 px,
 and tapping the chip must still open the Switch profile sheet.
 """
@@ -146,7 +146,11 @@ def test_workouts_new_button_fully_visible_and_8px_from_chip(buddy, browser, who
     try:
         m = pg.evaluate(MEASURE)
         assert m["newFull"], f"{NAMES[who]} at {width}px: New not fully visible {m}"
-        assert m["gap"] >= MIN_GAP - 0.01, f"{NAMES[who]} at {width}px: chip/New gap {m['gap']:.1f}px {m}"
+        # Settings + unified headers: on Workouts the chip sits on the date row and + New below it,
+        # right-aligned, so the gap between them is vertical.
+        vgap = m["newb"][1] - m["chip"][3]
+        assert vgap >= 0, f"{NAMES[who]} at {width}px: New should sit below the chip {m}"
+        assert abs(m["newb"][2] - m["chip"][2]) <= 0.5, f"{NAMES[who]} at {width}px: New and chip should share the right edge {m}"
         if m["dateGap"] is not None:
             assert m["dateGap"] >= MIN_GAP - 0.01, f"chip overlaps the date: {m}"
         assert m["scrollW"] <= width
