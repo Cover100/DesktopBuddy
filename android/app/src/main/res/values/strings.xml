@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Buddy</string>
+    <string name="shortcut_server_short">Server</string>
+    <string name="shortcut_server_long">Server address</string>
+
+    <string name="offline_title">Can\'t reach Buddy</string>
+    <string name="offline_body">Make sure your phone is on the same Wi-Fi as Buddy, or switch to its LAN IP address below.</string>
+    <string name="offline_retry">Retry</string>
+    <string name="offline_use_fallback">Use 192.168.50.126</string>
+    <string name="offline_discovered_fmt">Connect to Buddy (%1$s)</string>
+    <string name="offline_searching_mdns">Searching local network for Buddy…</string>
+    <string name="offline_server_label">Server address</string>
+    <string name="offline_server_hint">http://buddy.local or 192.168.50.126</string>
+    <string name="offline_save_connect">Save &amp; Connect</string>
+    <string name="offline_reset_default">Reset to buddy.local</string>
+    <string name="offline_invalid_url">Enter a valid http:// or https:// host or IP address.</string>
+    <string name="offline_current_url_fmt">Trying %1$s</string>
+
+    <string name="dialog_server_title">Buddy server address</string>
+    <string name="dialog_cancel">Cancel</string>
+
+    <string name="download_saved_fmt">Saved to Downloads: %1$s</string>
+    <string name="download_failed">Download failed. Please try again.</string>
+    <string name="file_picker_unavailable">No file picker available on this device.</string>
+</resources>

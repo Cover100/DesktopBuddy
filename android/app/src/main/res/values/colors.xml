@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="buddy_bg">#F3F7F3</color>
+    <color name="buddy_card">#FFFFFF</color>
+    <color name="buddy_card_border">#E2EAE4</color>
+    <color name="buddy_emerald">#04392B</color>
+    <color name="buddy_emerald_pressed">#032B20</color>
+    <color name="buddy_mint_soft">#E6F3EA</color>
+    <color name="buddy_text_primary">#14201A</color>
+    <color name="buddy_text_muted">#5B675F</color>
+    <color name="buddy_input_bg">#F8FBF8</color>
+    <color name="buddy_input_border">#D5E0D8</color>
+    <color name="buddy_error_text">#9B2C2C</color>
+</resources>
