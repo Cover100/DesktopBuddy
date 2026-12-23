@@ -887,6 +887,109 @@ select.in option,.ssel option{background:#fff}
   font-weight: 600;
   margin-top: 2px;
 }
+
+/* 3. v2.0.1 — Single source of truth for system insets.
+   MainActivity already insets the WebView with native top/bottom spacer views
+   (status bar + cutout above, max(nav bar, keyboard) below), so the CSS
+   safe-area variables from the shared stylesheet must contribute 0 here.
+   Otherwise env(safe-area-inset-*) is added a second time inside the WebView
+   (the ~50-65 px white void under the tab labels on the S22 Ultra, plus the
+   extra pale-mint gap above the date eyebrow). */
+:root {
+  --sb: 0px;
+  --st: 0px;
+}
+
+/* Docked bar: 6 px above + 52 px tab + 9 px below the labels = 67 px, flush
+   on the native bottom spacer (which ends exactly at the system nav bar). */
+.tabs,
+.tabs:has(button:nth-child(5)) {
+  height: 67px;
+  padding: 6px 6px 9px;
+}
+
+/* Scrolled content ends crisply at the docked bar hairline */
+.scr {
+  padding-bottom: 85px;
+}
+
+/* Bottom sheets sit inside the already-inset WebView */
+.md.fs-sheet,
+.bsheet {
+  padding-bottom: 22px;
+}
+
+/* 4. v2.0.1 — Responsive layout across phone sizes */
+html,
+body {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+.app {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 480px;
+}
+
+/* Wider screens / tablets: clean centered full-height container (no phone-frame
+   mock with rounded corners and a 32 px vertical gap from the shared CSS). */
+@media (min-width: 431px) {
+  body {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    background: #E4EBE5;
+  }
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 480px;
+    border-radius: 0;
+    box-shadow: 0 0 0 1px #E2EAE4;
+  }
+}
+
+/* Compact widths */
+@media (max-width: 340px) {
+  .scr {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .tabs .nc {
+    width: 46px;
+  }
+}
+
+/* Short screens: slightly tighter top spacing */
+@media (max-height: 680px) {
+  .scr {
+    padding-top: 12px;
+  }
+}
+
+/* Light swipe transition between top-level tabs */
+@keyframes fs-swipe-next {
+  from { opacity: .35; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fs-swipe-prev {
+  from { opacity: .35; transform: translateX(-18px); }
+  to { opacity: 1; transform: none; }
+}
+.app.fs-swipe-next > .scr {
+  animation: fs-swipe-next .18s ease-out;
+}
+.app.fs-swipe-prev > .scr {
+  animation: fs-swipe-prev .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.fs-swipe-next > .scr,
+  .app.fs-swipe-prev > .scr {
+    animation: none;
+  }
+}
 </style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ex-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M22 6L26 15L28 24M42 6L38 15L36 24"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-chinup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M27 6L21 15L27 24M37 6L43 15L37 24"/><circle cx="32" cy="13" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 26V42"/><path d="M32 42L28 58M32 42L36 58"/></symbol><symbol id="ex-dip" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 30H20M44 30H60"/><path d="M26 22L19 24L13 29M38 22L45 24L51 29"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 23V42"/><path d="M32 42L27 52L22 58M32 42L37 52L42 58"/></symbol><symbol id="ex-pushup-bars" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="3" opacity=".55" d="M36 48H52M38 48V59M50 48V59"/><path stroke-width="7" d="M8 55L44 33"/><circle cx="51" cy="29" r="4.5" fill="currentColor" stroke="none"/><path d="M44 33V48"/><path d="M8 55L6 58"/></symbol><symbol id="ex-pushup-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M46 38H60M48 38V59M58 38V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 55L42 31"/><circle cx="49" cy="27" r="4.5" fill="currentColor" stroke="none"/><path d="M42 31L48 36"/></symbol><symbol id="ex-bodyrow" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M26 20H60M28 20V59M58 20V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><path stroke-width="7" d="M8 54L36 35"/><circle cx="41" cy="32" r="4.5" fill="currentColor" stroke="none"/><path d="M36 35L40 20"/></symbol><symbol id="ex-db-incline-press" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 47H27L51 30M10 47V59M24 47V59M45 34V59"/><circle cx="47" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 43L41 29"/><path d="M20 43L10 49L12 58"/><path d="M41 29V15"/><path stroke="#7C8A80" stroke-width="6" d="M36 12h10"/></symbol><symbol id="ex-db-bench" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H46M8 47V59M42 47V59"/><circle cx="46" cy="40" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 41H38"/><path d="M14 41L10 50L16 58"/><path d="M34 40V18"/><path stroke="#7C8A80" stroke-width="6" d="M29 16h10"/></symbol><symbol id="ex-db-ohp" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M14 46H32M16 46V59"/><circle cx="24" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M24 21V40"/><path d="M24 40H40V58"/><path d="M24 24L34 18V7"/><path stroke="#7C8A80" stroke-width="6" d="M29 5h10"/></symbol><symbol id="ex-db-lateral" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 24M38 21L52 24"/><path stroke="#7C8A80" stroke-width="6" d="M9 18v12"/><path stroke="#7C8A80" stroke-width="6" d="M55 18v12"/></symbol><symbol id="ex-db-row-1arm" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M4 47H32M7 47V59M29 47V59"/><circle cx="16" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M44 31L24 26"/><path d="M28 28V45"/><path d="M36 29L42 36L38 41"/><path stroke="#7C8A80" stroke-width="6" d="M33 44h10"/><path d="M44 31L50 45L48 58"/></symbol><symbol id="ex-db-row-incline" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 57L42 43M14 57V59"/><circle cx="45" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M39 38L21 47"/><path d="M31 42L29 52"/><path stroke="#7C8A80" stroke-width="6" d="M24 55h10"/><path d="M21 47L15 58"/></symbol><symbol id="ex-db-hammer" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M27 21L25 36"/><path stroke="#7C8A80" stroke-width="6" d="M25 37v10"/><path d="M37 21L38 33L42 22"/><path stroke="#7C8A80" stroke-width="6" d="M43 13v10"/></symbol><symbol id="ex-goblet" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V34"/><path d="M30 34L18 44L24 58M34 34L46 44L40 58"/><path d="M27 22L23 29L32 27M37 22L41 29L32 27"/><path stroke="#7C8A80" stroke-width="6" d="M25 27h14"/></symbol><symbol id="ex-bulgarian" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 41H18M5 41V59M16 41V59"/><circle cx="34" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M34 19V36"/><path d="M34 36L26 49L13 39"/><path d="M34 36L47 44L43 58"/><path d="M34 22L36 36"/><path stroke="#7C8A80" stroke-width="6" d="M32 38h8"/></symbol><symbol id="ex-rdl" viewBox="0 0 64 64"><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30V46"/><path stroke="#7C8A80" stroke-width="6" d="M35 49h10"/></symbol><symbol id="ex-lunge" viewBox="0 0 64 64"><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V36"/><path d="M32 36L45 41L45 58"/><path d="M32 36L22 49L11 55"/><path d="M32 22L33 35"/><path stroke="#7C8A80" stroke-width="6" d="M29 38h8"/></symbol><symbol id="ex-hipthrust" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 40H20M6 40V59M17 40V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 37L36 35"/><path d="M36 35L50 42V58"/><path stroke="#7C8A80" stroke-width="6" d="M28 27h12"/></symbol><symbol id="ex-knee-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M12 5H52"/><path d="M40 5L36 23"/><circle cx="32" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M33 25L31 40"/><path d="M31 40L47 36L45 52"/><path d="M31 40L44 31"/></symbol><symbol id="ex-deadbug" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="7" cy="49" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M13 51H30"/><path d="M16 48V28M21 48L26 36"/><path d="M30 51L34 38L47 38"/><path d="M30 51H56"/></symbol><symbol id="ex-side-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M10 56L44 37"/><path d="M44 15V56H37"/></symbol><symbol id="ex-bicycle-crunch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="14" cy="42" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M19 46L33 52"/><path d="M17 44L28 38"/><path d="M33 52L40 40L32 39"/><path d="M33 52L56 46"/></symbol><symbol id="ex-lying-leg-raise" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="10" cy="51" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M16 53H34"/><path d="M20 55H36"/><path d="M34 53L50 20"/><path d="M34 53L54 25"/></symbol><symbol id="fx-wrist-rolls" viewBox="0 0 64 64"><circle cx="32" cy="12" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 22V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M27 25L18 33L28 33M37 25L46 33L36 33"/><circle cx="32" cy="33" r="6" stroke-width="2.5" opacity=".65"/></symbol><symbol id="fx-mountain-climbers" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="51" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M12 52L44 36"/><path d="M44 36V58"/><path d="M26 45L36 48L32 58"/><path d="M12 52L8 58"/></symbol><symbol id="fx-shoulder-ext" viewBox="0 0 64 64"><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V39"/><path d="M32 39L28 58M32 39L36 58"/><path d="M30 24L18 34L22 42M34 24L22 36"/></symbol><symbol id="fx-cobra" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="48" cy="22" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M10 56H30L44 30"/><path d="M42 35V57"/></symbol><symbol id="fx-childs-pose" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="34" cy="47" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M12 56L22 44L32 49"/><path d="M12 56H24"/><path d="M32 49L56 56"/></symbol><symbol id="fx-spinal-twist" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="12" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 52H36"/><path d="M24 52L18 38M24 52L30 40"/><path d="M36 52H56"/><path d="M36 52L44 36L52 44"/></symbol><symbol id="ex-plank" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="53" cy="41" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="7" d="M7 52L46 44"/><path d="M46 44V54H55"/><path d="M7 52V58"/></symbol><symbol id="ex-ab-roller" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="32" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 50L40 36"/><path d="M12 50L8 58"/><path d="M38 38L50 50"/><circle cx="52" cy="52" r="6"/></symbol><symbol id="ex-treadmill" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 57L52 53M52 53V20M46 20H60"/><circle cx="26" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L27 38"/><path d="M27 38L35 47L33 52M27 38L18 47L12 53"/><path d="M26 22L34 30M26 22L18 30"/></symbol><symbol id="ex-treadmill-run" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M6 58H54M2 20H12M0 28H8"/><circle cx="30" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M26 20L31 38"/><path d="M31 38L42 44L36 56M31 38L22 48L10 52"/><path d="M27 22L36 28L42 22M27 22L18 28L12 36"/></symbol><symbol id="fx-armcircle" viewBox="0 0 64 64"><circle cx="32" cy="10" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 20V38"/><path d="M32 38L28 58M32 38L36 58"/><path d="M26 21L12 18M38 21L52 18"/><circle cx="9" cy="14" r="6" stroke-width="2.5" opacity=".6"/><circle cx="55" cy="14" r="6" stroke-width="2.5" opacity=".6"/></symbol><symbol id="fx-wgs" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="37" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 41L34 26"/><path d="M28 41L8 54"/><path d="M28 41L42 43V57"/><path d="M34 28L45 56"/><path d="M34 28L25 9"/></symbol><symbol id="fx-legswing" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6V59"/><circle cx="32" cy="9" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 19V38"/><path d="M32 38L30 58"/><path d="M32 38L54 31"/><path d="M32 22L12 26"/></symbol><symbol id="fx-scap-pullup" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M23 6L27 20M41 6L37 20"/><circle cx="32" cy="25" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 33V46"/><path d="M32 46L28 58M32 46L36 58"/><path stroke-width="3" d="M54 30V20M50 24L54 20L58 24"/></symbol><symbol id="fx-bwsquat" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="38" cy="15" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M22 40L34 22"/><path d="M22 40L40 44L37 58"/><path d="M34 24L48 27"/></symbol><symbol id="fx-hinge" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="50" cy="26" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M20 35L42 28"/><path d="M20 35L23 47L21 58"/><path d="M40 30L46 38"/></symbol><symbol id="fx-deadhang" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M8 6H56"/><path d="M24 6L28 24M40 6L36 24"/><circle cx="32" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 28V44"/><path d="M32 44L29 59M32 44L35 59"/></symbol><symbol id="fx-latstretch" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M9 4V59M55 4V59"/><circle cx="32" cy="11" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M32 21V40"/><path d="M32 40L28 58M32 40L36 58"/><path d="M26 23L11 15M38 23L53 15"/></symbol><symbol id="fx-hipflexor" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="30" cy="14" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M30 42V23"/><path d="M30 42L44 43V58"/><path d="M30 42L20 56L6 56"/><path d="M30 25L37 10"/></symbol><symbol id="fx-hamstring" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="44" cy="34" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M18 53L36 39"/><path d="M18 53H53"/><path d="M18 53L26 46L31 53"/><path d="M34 41L48 51"/></symbol><symbol id="fx-fig4" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="6" cy="50" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M12 53H28"/><path d="M28 53L36 38L46 53"/><path d="M30 52L44 40L34 40"/></symbol><symbol id="fx-calf" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M54 4V59"/><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="16" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M28 36L40 23"/><path d="M28 36L16 58"/><path d="M28 36L38 47L36 58"/><path d="M40 25L52 29"/></symbol><symbol id="ex-walkout" viewBox="0 0 64 64"><path stroke-width="3" opacity=".55" d="M3 59H61"/><circle cx="46" cy="30" r="4.5" fill="currentColor" stroke="none"/><path stroke-width="8" d="M14 50L38 36"/><path d="M14 50L10 58H4"/><path d="M38 37L47 48"/><circle cx="50" cy="53" r="5"/></symbol><symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol><symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/></symbol><symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3.5v3M15 3.5v3M9 15l2 2 4-4"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-cardio" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.7-3.6 3.3-5.4 6.2-5.4s5.5 1.8 6.2 5.4"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2"/><path d="M17.6 15c2 .7 3.3 2.4 3.7 5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.5v.1"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-bellx" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4M4 4l16 16"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol></svg><div class="app" id="app"></div><script>// ---------- Form Standalone Local Storage Backend (100% offline on-device) ----------
 (function(){
   'use strict';
@@ -3509,6 +3612,74 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
       oldMonths.forEach(m => { if (!kept.has(m)) api.putMonth(m, ''); });
     }
   });
+
+  // ---------- v2.0.1: Form branding for save / failure toasts ----------
+  // The shared SPA says "Saved to Buddy · …", "not saved to Buddy", "Buddy kept previous data".
+  // Rewrite only the toast text in the standalone bundle (workout/web/src stays untouched).
+  const formToastText = m => (typeof m === 'string' ? m.replace(/\bBuddy\b/g, 'Form') : m);
+  const sharedToast = toast;
+  toast = function(m, c, ms) { return sharedToast(formToastText(m), c, ms); };
+
+  // ---------- v2.0.1: horizontal swipe to switch between the 5 top-level tabs ----------
+  const SWIPE_TABS = ['today', 'workouts', 'cardio', 'progress', 'settings'];
+  const SWIPE_MIN_DX = 60;      // px
+  const SWIPE_DOMINANCE = 1.5;  // |dx| must exceed |dy| * 1.5
+  let swipeStart = null;
+
+  function swipeBlockedTarget(t) {
+    if (!(t instanceof Element)) return true;
+    // Slide-to-start control on Home (Start Workout / Log Cardio)
+    if (t.closest('[data-swipe], .swtrack')) return true;
+    // Text entry
+    if (t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+    // Horizontally scrollable ancestors (e.g. horizontal pickers)
+    for (let el = t; el && el !== document.body; el = el.parentElement) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+    }
+    return false;
+  }
+
+  function swipeAllowed() {
+    if (SWIPE_TABS.indexOf(S.screen) < 0) return false;          // active workout / editor / other views
+    if (S.modal) return false;                                   // bottom-sheet modals
+    if (document.querySelector('.ov, .bsheet, .dlg, .pfpick')) return false; // any open dialog / picker
+    return !!document.querySelector('.tabs');
+  }
+
+  document.addEventListener('touchstart', e => {
+    swipeStart = null;
+    if (e.touches.length !== 1) return;                          // ignore multi-touch
+    if (!swipeAllowed() || swipeBlockedTarget(e.target)) return;
+    const t = e.touches[0];
+    swipeStart = { x: t.clientX, y: t.clientY, screen: S.screen };
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchmove', e => {
+    if (swipeStart && e.touches.length > 1) swipeStart = null;   // pinch / second finger cancels
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true, capture: true });
+
+  document.addEventListener('touchend', e => {
+    const st = swipeStart;
+    swipeStart = null;
+    if (!st || !e.changedTouches.length) return;
+    if (!swipeAllowed() || S.screen !== st.screen) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (Math.abs(dx) <= SWIPE_MIN_DX || Math.abs(dx) <= Math.abs(dy) * SWIPE_DOMINANCE) return;
+    const i = SWIPE_TABS.indexOf(S.screen);
+    const j = dx < 0 ? i + 1 : i - 1;                            // swipe left -> next tab; clamped, no wrap
+    if (j < 0 || j >= SWIPE_TABS.length) return;
+    act.tab(SWIPE_TABS[j]);
+    const app = document.getElementById('app');
+    if (app) {
+      app.classList.remove('fs-swipe-next', 'fs-swipe-prev');
+      void app.offsetWidth;
+      app.classList.add(dx < 0 ? 'fs-swipe-next' : 'fs-swipe-prev');
+    }
+  }, { passive: true, capture: true });
 })();
 
 (function init(){

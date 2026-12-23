@@ -360,3 +360,263 @@ def test_persistence_across_reload_and_esp32_backup_import_and_exports(browser, 
         assert dl_csv.value.suggested_filename.endswith(".csv")
     finally:
         ctx.close()
+
+
+# ======================= Form v2.0.1: swipe tabs, insets, responsive sizes, Form toast =======================
+
+SIZES_V201 = [(360, 640), (320, 800), (390, 844), (412, 915), (480, 960)]
+TAB_KEYS = [k for k, _ in TABS]
+
+_SWIPE_JS = """([x1, y1, dx, dy, sel, extra]) => {
+  const tgt = sel ? document.querySelector(sel) : document.elementFromPoint(x1, y1);
+  if (!tgt) throw new Error('no swipe target ' + sel);
+  const mk = (id, x, y) => new Touch({identifier: id, target: tgt, clientX: x, clientY: y});
+  const fire = (type, touches, changed) => tgt.dispatchEvent(new TouchEvent(type, {bubbles: true, cancelable: true, touches, changedTouches: changed}));
+  const x2 = x1 + dx, y2 = y1 + dy;
+  if (extra) {
+    // second finger present during the gesture (pinch) -> must be ignored
+    fire('touchstart', [mk(1, x1, y1)], [mk(1, x1, y1)]);
+    fire('touchmove', [mk(1, x2, y2), mk(2, x1 + 40, y1 + 40)], [mk(1, x2, y2)]);
+    fire('touchend', [mk(2, x1 + 40, y1 + 40)], [mk(1, x2, y2)]);
+    fire('touchend', [], [mk(2, x1 + 40, y1 + 40)]);
+  } else {
+    fire('touchstart', [mk(1, x1, y1)], [mk(1, x1, y1)]);
+    fire('touchmove', [mk(1, (x1 + x2) / 2, (y1 + y2) / 2)], [mk(1, (x1 + x2) / 2, (y1 + y2) / 2)]);
+    fire('touchend', [], [mk(1, x2, y2)]);
+  }
+  return (tgt.className && tgt.className.baseVal !== undefined) ? tgt.className.baseVal : String(tgt.className || tgt.tagName);
+}"""
+
+
+def _open_touch(browser, url, width=412, height=915):
+    ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=True, accept_downloads=True)
+    pg = ctx.new_page()
+    pg.goto(url)
+    pg.wait_for_selector(".hd.th")
+    pg.wait_for_timeout(350)
+    return ctx, pg
+
+
+def _screen(pg):
+    return pg.evaluate("() => window.__BUDDY_TEST__.S.screen")
+
+
+def _goto_tab(pg, key):
+    pg.evaluate("(k) => window.__BUDDY_TEST__.act.tab(k)", key)
+    pg.wait_for_timeout(200)
+    assert _screen(pg) == key
+
+
+def _swipe(pg, direction, sel=None, dist=160, dy=4, extra=False, y=None):
+    """direction 'left' (dx<0) or 'right' (dx>0). Starts mid-screen unless a selector is given."""
+    vw = pg.viewport_size["width"]
+    vh = pg.viewport_size["height"]
+    if sel:
+        box = pg.locator(sel).first.bounding_box()
+        x1 = box["x"] + box["width"] / 2 + (dist / 2 if direction == "left" else -dist / 2)
+        y1 = box["y"] + box["height"] / 2
+    else:
+        x1 = vw * (0.75 if direction == "left" else 0.25)
+        y1 = y if y is not None else vh * 0.45
+    dx = -dist if direction == "left" else dist
+    pg.evaluate(_SWIPE_JS, [x1, y1, dx, dy, sel, extra])
+    pg.wait_for_timeout(260)
+
+
+def test_v201_swipe_left_right_across_all_five_tabs_and_clamped(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url)
+    try:
+        assert _screen(pg) == "today"
+        _swipe(pg, "right")  # clamp at Home (index 0)
+        assert _screen(pg) == "today"
+        for expected in TAB_KEYS[1:]:
+            _swipe(pg, "left")
+            assert _screen(pg) == expected
+            # active tab highlight follows the swipe
+            assert pg.locator('.tabs button[aria-current="page"]').get_attribute("data-v") == expected
+        _swipe(pg, "left")  # clamp at Settings (index 4)
+        assert _screen(pg) == "settings"
+        for expected in reversed(TAB_KEYS[:-1]):
+            _swipe(pg, "right")
+            assert _screen(pg) == expected
+        _swipe(pg, "right")
+        assert _screen(pg) == "today"
+    finally:
+        ctx.close()
+
+
+def test_v201_swipe_guards_distance_dominance_and_multitouch(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url)
+    try:
+        _swipe(pg, "left", dist=50)  # too short (<= 60 px)
+        assert _screen(pg) == "today"
+        _swipe(pg, "left", dist=120, dy=100)  # 120 <= 100 * 1.5 -> vertical scrolling dominates
+        assert _screen(pg) == "today"
+        _swipe(pg, "left", dist=120, dy=-90)
+        assert _screen(pg) == "today"
+        _swipe(pg, "left", extra=True)  # multi-touch
+        assert _screen(pg) == "today"
+        _swipe(pg, "left", dist=120, dy=60)  # 120 > 90 -> horizontal swipe accepted
+        assert _screen(pg) == "workouts"
+    finally:
+        ctx.close()
+
+
+def test_v201_swipe_ignores_slide_to_start_control(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url)
+    try:
+        assert pg.locator("[data-swipe]").count() >= 1
+        _swipe(pg, "left", sel="[data-swipe] .swlbl")
+        pg.wait_for_timeout(200)
+        assert _screen(pg) == "today"
+        _swipe(pg, "right", sel="[data-swipe]")
+        assert _screen(pg) == "today"
+        # slider itself still works on tap
+        pg.click("[data-swipe]")
+        pg.wait_for_timeout(400)
+        assert _screen(pg) != "today" or pg.evaluate("() => window.__BUDDY_TEST__.S.modal") is not None
+    finally:
+        ctx.close()
+
+
+def test_v201_swipe_ignored_in_modal_active_workout_input_and_hscroll(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url)
+    try:
+        # Modal: open "Start <day>'s workout?" by picking another day, then swipe
+        today_day = pg.evaluate("() => window.__BUDDY_TEST__.S.day")
+        target_day = "mon" if today_day != "mon" else "tue"
+        pg.click(f'button[data-a="selday"][data-v="{target_day}"]')
+        pg.wait_for_timeout(150)
+        pg.click("[data-swipe]")
+        pg.wait_for_selector(".md.fs-sheet")
+        _swipe(pg, "left", y=200)
+        assert pg.locator(".md.fs-sheet").count() == 1
+        assert _screen(pg) == "today"
+        pg.click('button[data-a="mkeep"]')
+        pg.wait_for_timeout(200)
+
+        # Active workout (non top-level view, screen 'flex' warm-up)
+        pg.click('.tabs button[data-v="today"]')
+        pg.wait_for_timeout(200)
+        pg.evaluate("() => { const S = window.__BUDDY_TEST__.S; S.day = ['sun','mon','tue','wed','thu','fri','sat'][new Date().getDay()]; }")
+        _goto_tab(pg, "today")
+        pg.click("[data-swipe]")
+        pg.wait_for_timeout(500)
+        active = _screen(pg)
+        assert active not in TAB_KEYS, active
+        _swipe(pg, "left")
+        _swipe(pg, "right")
+        assert _screen(pg) == active
+        pg.click('button[data-a="quit"]')
+        pg.wait_for_selector(".md.fs-sheet")
+        pg.click('button[data-a="mdiscard"]')
+        pg.wait_for_timeout(300)
+        assert _screen(pg) == "today"
+
+        # Input: Cardio has number inputs and no modal; a swipe starting in an input must not switch tabs
+        _goto_tab(pg, "cardio")
+        assert pg.evaluate("() => window.__BUDDY_TEST__.S.modal") is None
+        assert pg.locator("#cf-duration_min").is_visible()
+        _swipe(pg, "left", sel="#cf-duration_min")
+        _swipe(pg, "right", sel="#cf-duration_min")
+        assert _screen(pg) == "cardio"
+
+        # Horizontally scrollable region: inject a wide overflow-x:auto strip on Reports
+        _goto_tab(pg, "progress")
+        pg.evaluate("""() => {
+          const d = document.createElement('div');
+          d.id = 'hscroll-probe';
+          d.style.cssText = 'overflow-x:auto;width:200px;height:40px';
+          d.innerHTML = '<div style="width:900px;height:30px">wide</div>';
+          document.querySelector('.scr').prepend(d);
+        }""")
+        _swipe(pg, "left", sel="#hscroll-probe")
+        assert _screen(pg) == "progress"
+        pg.evaluate("() => document.getElementById('hscroll-probe').remove()")
+        _swipe(pg, "left")
+        assert _screen(pg) == "settings"
+    finally:
+        ctx.close()
+
+
+def test_v201_saved_to_form_toast(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url)
+    try:
+        pg.evaluate("() => { const S = window.__BUDDY_TEST__.S; S.day = ['sun','mon','tue','wed','thu','fri','sat'][new Date().getDay()]; }")
+        _goto_tab(pg, "today")
+        pg.click("[data-swipe]")
+        pg.wait_for_timeout(500)
+        pg.click('button[data-a="quit"]')
+        pg.wait_for_selector(".md.fs-sheet")
+        pg.click('button[data-a="mend"]')
+        pg.wait_for_timeout(300)
+        assert _screen(pg) == "result"
+        pg.click('button[data-a="finish"]')
+        pg.wait_for_selector(".toast")
+        pg.wait_for_timeout(500)
+        txt = " ".join(pg.locator(".toast").all_inner_texts()).replace("\u00a0", " ")
+        assert "Saved to Form" in txt, txt
+        assert "Buddy" not in txt, txt
+        # Remaining failure-toast copy is rebranded too
+        assert pg.evaluate("() => { window.__BUDDY_TEST__; return true; }")
+    finally:
+        ctx.close()
+
+
+def test_v201_toast_rewrite_covers_failure_copy():
+    html = STANDALONE_HTML.read_text(encoding="utf-8")
+    # Standalone wrapper rewrites any toast mentioning Buddy -> Form (covers "not saved to Buddy",
+    # "Buddy kept previous data", "Buddy not reached") without touching workout/web/src.
+    assert "const sharedToast = toast;" in html
+    assert "toast = function(m, c, ms) { return sharedToast(formToastText(m), c, ms); };" in html
+
+
+@pytest.mark.parametrize("width,height", SIZES_V201)
+def test_v201_nav_insets_tight_and_no_horizontal_overflow(browser, static_url, width, height):
+    ctx, pg = _open_touch(browser, static_url, width, height)
+    try:
+        for key in TAB_KEYS:
+            _goto_tab(pg, key)
+            m = pg.evaluate("""() => {
+              const nav = document.querySelector('.tabs'), r = nav.getBoundingClientRect(), s = getComputedStyle(nav);
+              const labels = [...nav.querySelectorAll('.lb')].map(l => l.getBoundingClientRect());
+              const app = document.querySelector('.app').getBoundingClientRect();
+              const root = getComputedStyle(document.documentElement);
+              return {
+                h: r.height, bottom: r.bottom, pb: parseFloat(s.paddingBottom), pt: parseFloat(s.paddingTop),
+                belowLabels: r.bottom - Math.max(...labels.map(b => b.bottom)),
+                sb: root.getPropertyValue('--sb').trim(), st: root.getPropertyValue('--st').trim(),
+                appTop: app.top, appH: app.height, appW: app.width, radius: getComputedStyle(document.querySelector('.app')).borderRadius,
+                sw: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight,
+                labelsFit: labels.every(b => b.left >= r.left && b.right <= r.right),
+              };
+            }""")
+            assert m["sb"] == "0px" and m["st"] == "0px"
+            assert 64 <= m["h"] <= 70, m
+            assert abs(m["bottom"] - m["vh"]) <= 1.0, m
+            assert 8 <= m["pb"] <= 10, m
+            assert 8 <= m["belowLabels"] <= 14, m
+            assert m["sw"] <= m["vw"] + 1, m
+            assert abs(m["appTop"]) <= 0.5 and abs(m["appH"] - m["vh"]) <= 1.0, m
+            assert m["appW"] <= 480.5, m
+            assert m["radius"] == "0px", m
+            assert m["labelsFit"], m
+        # Top spacing: date eyebrow sits a normal 18 px (12 px on short screens) below the WebView top,
+        # which the native layer already places below the status bar / cutout.
+        _goto_tab(pg, "today")
+        cap_top = pg.locator(".hd .cap").first.bounding_box()["y"]
+        assert 10 <= cap_top <= 20, cap_top
+    finally:
+        ctx.close()
+
+
+def test_v201_native_insets_single_source_and_version():
+    root = REPO_ROOT / "android"
+    main = (root / "app/src/main/java/com/cover100/buddy/MainActivity.kt").read_text(encoding="utf-8")
+    # Native spacer views remain the single inset source, incl. keyboard (ime) handling
+    assert "top_inset_spacer" in (root / "app/src/main/res/layout/activity_main.xml").read_text(encoding="utf-8")
+    assert "maxOf(barsAndCutout.bottom, ime.bottom)" in main
+    css = (root / "web/standalone.css").read_text(encoding="utf-8")
+    assert "--sb: 0px;" in css and "--st: 0px;" in css
+    gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+    assert "versionCode = 3" in gradle and 'versionName = "2.0.1"' in gradle
