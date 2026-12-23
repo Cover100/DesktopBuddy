@@ -3,9 +3,10 @@
 - The 5th bottom-nav tab is "Settings" (gear icon) with a Profile | Backup switcher like Reports Charts | History.
   It opens on Profile (profile card); Backup shows LittleFS storage, Export, Import, the Device card and Firmware update.
 - Home, Workouts, Cardio, Reports and Settings share one header: today's date above the bold title on the left,
-  the profile chip on the right. The date and <h1> must sit at the same position (within 1 px) on all 5 tabs,
+  and nothing on the right except "+ New" on Workouts. The top-right profile pill was removed (Cody, 23 Dec 2026),
+  so no .pfchip may appear on any tab. The date and <h1> must sit at the same position (0 px jump) on all 5 tabs,
   at 360x800 and 320x800, with "Cody" and with "Hale test". No horizontal overflow.
-- The Workouts title is plain "Workouts".
+- The Workouts title is plain bold "Workouts" (no <em>, font-style normal) and "+ New" is right-aligned on its own.
 """
 from __future__ import annotations
 
@@ -30,14 +31,16 @@ except ImportError:          # skipped where Playwright is not installed
 KEY = "k" * 32
 SPA = REPO_ROOT / "workout" / "web" / "dist" / "index.html"
 TABS = [("today", "Home"), ("workouts", "Workouts"), ("cardio", "Cardio"), ("progress", "Reports"), ("settings", "Settings")]
-TOL = 1.0
+TOL = 0.01   # 0 px jump (sub-pixel rounding only)
 
 MEASURE = r"""() => {
   const q = s => document.querySelector(s);
   const box = e => { const r = e.getBoundingClientRect(); return {top: r.top, left: r.left, right: r.right, bottom: r.bottom}; };
-  const n = q('.pfchip .pfnmx');
-  return {cap: box(q('.hd .cap')), capT: q('.hd .cap').textContent, h1: box(q('.hd h1')), h1T: q('.hd h1').textContent.trim(),
-    chip: q('.pfchip') ? box(q('.pfchip')) : null, nameCut: n ? n.scrollWidth > n.clientWidth + 0.5 : null,
+  const h1 = q('.hd h1'), nb = q('.hd .newb'), hd = q('.hd.th');
+  return {cap: box(q('.hd .cap')), capT: q('.hd .cap').textContent, h1: box(h1), h1T: h1.textContent.trim(),
+    h1em: !!h1.querySelector('em, i'), h1style: getComputedStyle(h1).fontStyle, h1weight: getComputedStyle(h1).fontWeight,
+    chips: document.querySelectorAll('.pfchip, .pfhr, .pfnmx').length,
+    newb: nb ? box(nb) : null, hd: box(hd), newT: nb ? nb.textContent.trim() : null, newCut: nb ? nb.scrollWidth > nb.clientWidth + 0.5 : null,
     nav: [...document.querySelectorAll('.tabs button')].map(b => b.dataset.v + ':' + b.querySelector('.lb').textContent).join('|'),
     gear: !!q('.tabs [data-v=settings] use[href="#i-gear"]'),
     sw: document.documentElement.scrollWidth, appSL: q('.app').scrollLeft, appSW: q('.app').scrollWidth, vw: innerWidth};
@@ -80,7 +83,7 @@ def _open(browser, url, pid, name, width):
     pg.add_init_script("localStorage.setItem('bd_key',%s);localStorage.setItem('bd_profiles_seen','1');localStorage.setItem('bd_profile',%s);"
                        % (json.dumps(KEY), json.dumps(json.dumps({"id": pid, "name": name}))))
     pg.goto(url + "/")
-    pg.wait_for_selector(".pfchip")
+    pg.wait_for_selector(".hd.th")
     pg.wait_for_timeout(500)
     return ctx, pg
 
@@ -98,11 +101,19 @@ def test_five_tabs_share_header_position(buddy, browser, name, width):
             m = pg.evaluate(MEASURE)
             seen[tab] = m
             assert m["h1T"] == title, f"{tab}: title {m['h1T']!r}"
-            assert m["chip"] is not None, f"{tab}: profile chip missing"
+            assert m["chips"] == 0, f"{tab}: profile pill should be gone {m}"
             assert m["appSL"] == 0, f"{tab}: page scrolled sideways by {m['appSL']}px {m}"
             assert m["sw"] <= width, f"{tab}: horizontal overflow {m}"
-            if tab == "workouts" or name == "Cody" or width == 360:
-                assert not m["nameCut"], f"{tab}: profile name {name!r} cut in the chip {m}"
+            if tab == "workouts":
+                assert m["h1em"] is False and m["h1style"] == "normal", f"Workouts title should be plain (not italic) {m}"
+                assert int(m["h1weight"]) >= 700, f"Workouts title should be bold {m}"
+                assert m["newb"] is not None and m["newT"] == "New" and not m["newCut"], f"Workouts + New missing/cut {m}"
+                assert abs(m["newb"]["right"] - m["hd"]["right"]) <= 0.5, f"Workouts + New should be right-aligned {m}"
+                assert m["newb"]["top"] >= m["hd"]["top"] - 0.5 and m["newb"]["bottom"] <= m["hd"]["bottom"] + 0.5, \
+                    f"Workouts + New should sit on the header row beside the title {m}"
+                assert m["newb"]["left"] - m["h1"]["right"] >= 8, f"Workouts + New too close to the title {m}"
+            else:
+                assert m["newb"] is None, f"{tab}: unexpected + New in header"
         ref = seen["cardio"]
         for tab, m in seen.items():
             for part in ("cap", "h1"):
@@ -140,7 +151,7 @@ def test_settings_profile_and_backup_subtabs(buddy, browser, width):
         assert pg.locator("[data-c=impfile]").count() == 1
         assert pg.locator("#ota").count() == 1, "Firmware update (OTA) card missing"
         assert pg.locator(".scr .pfcard").count() == 0
-        assert pg.evaluate("document.querySelector('.hd h1').getBoundingClientRect().top") == pytest.approx(33.5, abs=TOL)
+        assert pg.evaluate("document.querySelector('.hd h1').getBoundingClientRect().top") == pytest.approx(33.5, abs=1.0)
 
         pg.click('[data-a=setv][data-v=profile]')
         pg.wait_for_timeout(300)

@@ -473,7 +473,7 @@ function vHistory(){
 
 function vProgress(){
   const R=S.rp;
-  return '<div class="scr rp">'+hdr('Reports',pfChip())+
+  return '<div class="scr rp">'+hdr('Reports')+
     '<div class="rsticky"><div class="seg" role="tablist" aria-label="Reports view"><button data-a="rpv" data-v="charts" aria-pressed="'+(R.v==='charts')+'">Charts</button><button data-a="rpv" data-v="history" aria-pressed="'+(R.v==='history')+'">History</button></div></div>'+
     (R.v==='charts'?vCharts():vHistory())+'</div>'+tabs();
 }
@@ -483,7 +483,7 @@ const CM={zone2_walk:'Zone 2 walk',intervals:'Intervals',easy_walk:'Easy walk'};
 function vCardio(){initCd();const c=S.cd,f=(k,l,u,st)=>'<div class="crow"><label for="cf-'+k+'">'+l+'</label><button class="pm" data-a="cstep" data-f="'+k+'" data-v="-'+st+'" aria-label="Decrease '+l+'">'+ic('i-minus',20)+'</button><input class="in" id="cf-'+k+'" data-i="cd" data-f="'+k+'" inputmode="decimal" value="'+esc(c[k])+'"><button class="pm" data-a="cstep" data-f="'+k+'" data-v="'+st+'" aria-label="Increase '+l+'">'+ic('i-plus',20)+'</button><span class="unit">'+u+'</span></div>';
  const hist=kind('cardio').slice(-5).reverse();
  const estDist=(c.speed_kmh*c.duration_min/60).toFixed(1);
- return '<div class="scr">'+hdr('Cardio',pfChip())+'<div class="g ccard"><div class="cseg" role="group" aria-label="Mode">'+Object.keys(CM).map(k=>'<button data-a="cmode" data-v="'+k+'" aria-pressed="'+(c.mode===k)+'">'+CM[k]+'</button>').join('')+'</div>'+
+ return '<div class="scr">'+hdr('Cardio')+'<div class="g ccard"><div class="cseg" role="group" aria-label="Mode">'+Object.keys(CM).map(k=>'<button data-a="cmode" data-v="'+k+'" aria-pressed="'+(c.mode===k)+'">'+CM[k]+'</button>').join('')+'</div>'+
  (c.mode==='intervals'?'<p class="mut sm" style="margin-top:10px">5 min warm-up · 10 × (1 min jog / 1 min walk) · 5 min cool-down. Speed = jog speed.</p>':'')+
  '<div class="cgrid">'+f('duration_min','Duration','min',5)+f('speed_kmh','Speed','km/h',.1)+f('incline_pct','Incline','%',1)+
  '<div class="crow"><label for="cf-d">Distance<small>Optional · auto</small></label><span></span><input class="in'+(c.distance_km===''?' est':'')+'" id="cf-d" data-i="cd" data-f="distance_km" inputmode="decimal" placeholder="≈ '+estDist+'" value="'+esc(c.distance_km)+'"><span></span><span class="unit">km</span></div></div>'+
@@ -503,7 +503,7 @@ function vPair(){const P=S.pair,locked=P.lock>clk(),st=(n,t,s)=>'<div class="row
 // Settings tab: Profile | Backup switcher (same segmented control as Reports Charts | History).
 // Profile (default) holds the profile card; Backup holds storage, export, import, the Device card and OTA.
 function vSettings(){const v=S.setv==='backup'?'backup':'profile',used=JSON.stringify(DB.logs).length+JSON.stringify(PLAN).length,tot=6291456,pc=used/tot*100,im=S.imp;
- return '<div class="scr st">'+hdr('Settings',pfChip())+
+ return '<div class="scr st">'+hdr('Settings')+
   '<div class="rsticky"><div class="seg" role="tablist" aria-label="Settings view"><button data-a="setv" data-v="profile" aria-pressed="'+(v==='profile')+'">Profile</button><button data-a="setv" data-v="backup" aria-pressed="'+(v==='backup')+'">Backup</button></div></div>'+
   (v==='profile'?pfCard():'<div class="card sec"><div class="row"><h2 class="sp">LittleFS storage</h2><span class="pill '+(pc>=80?'bad':'ok')+'">'+(pc<1?'<1':Math.round(pc))+'%</span></div><div class="meter" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><i style="width:'+Math.max(1,pc)+'%"></i></div><div class="sm mut">'+Math.round(used/1024)+' KB of 6,144 KB used · warns at 80 %</div></div>'+
  '<div class="card sec"><h2>Export</h2><p class="mut sm" style="margin:2px 0 12px">'+esc(pfPoss(pfName()))+' workouts, history and plan. '+(S.lastBackup?'Last: '+esc(S.lastBackup):'No backup downloaded yet.')+'</p><button class="btn" data-a="xfull">'+ic('i-backup',22)+'Export '+esc(pfPoss(pfName()))+' data (JSON)</button><div class="g2" style="margin-top:10px"><button class="btn sec sm2" data-a="xplan">Plan only</button><button class="btn sec sm2" data-a="xcsv">CSV · sessions</button></div><button class="btn sec sm2" style="margin-top:10px" data-a="xbody">CSV · body stats</button></div>'+
