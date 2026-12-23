@@ -48,7 +48,7 @@ object DownloadHelper {
     fun decodeDataUrlBytes(parsed: ParsedDataUrl): ByteArray? {
         return try {
             if (parsed.isBase64) {
-                Base64.getMimeDecoder().decode(parsed.payload)
+                Base64.getDecoder().decode(parsed.payload.replace(Regex("\\s+"), ""))
             } else {
                 URLDecoder.decode(parsed.payload, StandardCharsets.UTF_8.name())
                     .toByteArray(StandardCharsets.UTF_8)
@@ -64,7 +64,7 @@ object DownloadHelper {
         val parsed = parseDataUrl(trimmed)
         if (parsed != null) return decodeDataUrlBytes(parsed)
         return try {
-            Base64.getMimeDecoder().decode(trimmed)
+            Base64.getDecoder().decode(trimmed.replace(Regex("\\s+"), ""))
         } catch (_: Exception) {
             null
         }
@@ -114,7 +114,7 @@ object DownloadHelper {
 
         val ext = extensionForMime(mimeType)
         if (base.isEmpty()) {
-            return "buddy-export.$ext"
+            return "form-export.$ext"
         }
         return if (base.contains('.')) base else "$base.$ext"
     }

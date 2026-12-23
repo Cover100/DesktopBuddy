@@ -3,7 +3,7 @@
     <style name="Theme.Buddy" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/buddy_bg</item>
         <item name="android:statusBarColor">@color/buddy_bg</item>
-        <item name="android:navigationBarColor">@color/buddy_bg</item>
+        <item name="android:navigationBarColor">@color/buddy_card</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
