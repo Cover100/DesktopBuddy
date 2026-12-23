@@ -1,0 +1,202 @@
+/* ---------- Form Standalone Overrides: Option 1 Docked Clean Bar & Option 1 Modern Bottom Sheet ---------- */
+
+/* 1. Option 1 — Docked Clean Bottom Tab Bar */
+.tabs,
+.tabs:has(button:nth-child(5)) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
+  height: calc(64px + var(--sb));
+  padding: 6px 6px calc(6px + var(--sb));
+  border-radius: 0;
+  background: #FFFFFF;
+  border: 0;
+  border-top: 1px solid #E2EAE4;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
+  z-index: 20;
+}
+
+.tabs button,
+.tabs:has(button:nth-child(5)) button {
+  width: 100%;
+  height: 52px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  color: #5B675F;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  background: transparent;
+}
+
+.tabs .nc {
+  width: 52px;
+  height: 28px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.tabs button[aria-current="page"] {
+  color: #04392B;
+  font-weight: 700;
+}
+
+.tabs button[aria-current="page"] .nc {
+  background: #DDF3E4;
+  color: #04392B;
+  width: 52px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+.tabs button[aria-current="page"] .lb {
+  display: block;
+}
+
+.tabs .lb {
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* Clean bottom clearance above docked bar so scrolled content ends crisply at the hairline */
+.scr {
+  padding-bottom: calc(82px + var(--sb));
+}
+
+/* 2. Option 1 — Modern Bottom Sheet (consistent across all dialogs & sheets) */
+.ov,
+.ov.mwov,
+.ov.mwov.ctr {
+  background: rgba(4, 38, 28, 0.38);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.md.fs-sheet,
+.bsheet {
+  width: 100%;
+  max-width: 480px;
+  background: #FFFFFF;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  padding: 10px 20px calc(22px + var(--sb));
+  box-shadow: 0 -8px 32px rgba(4, 30, 22, 0.14);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.md.fs-sheet .grab,
+.bsheet .grab {
+  width: 36px;
+  height: 4px;
+  border-radius: 99px;
+  background: #D4DDD7;
+  margin: 0 auto 14px;
+}
+
+.md.fs-sheet h2 {
+  font-size: 19px;
+  font-weight: 800;
+  color: #14201A;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin: 0 0 6px;
+  font-style: normal;
+}
+
+.md.fs-sheet h2 em {
+  font-style: normal;
+}
+
+.md.fs-sheet p {
+  font-size: 14px;
+  color: #5B675F;
+  line-height: 1.45;
+  margin: 0 0 18px;
+}
+
+.fs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fs-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fs-pri,
+.fs-sec,
+.fs-del {
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  transition: opacity .14s ease, transform .12s ease;
+}
+
+.fs-pri {
+  height: 48px;
+  border-radius: 14px;
+  background: #04392B;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.fs-pri:active,
+.fs-sec:active,
+.fs-del:active {
+  opacity: .84;
+}
+
+.fs-pri[disabled] {
+  opacity: .42;
+  cursor: default;
+}
+
+.fs-sec {
+  height: 48px;
+  border-radius: 14px;
+  background: #EEF3EF;
+  color: #14201A;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fs-del {
+  height: 42px;
+  border-radius: 12px;
+  background: transparent;
+  color: #C62828;
+  font-size: 14.5px;
+  font-weight: 600;
+  margin-top: 2px;
+}

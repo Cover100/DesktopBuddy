@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <!-- Buddy is hosted locally on the user's LAN ESP32 over HTTP (buddy.local or LAN IP). -->
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>
