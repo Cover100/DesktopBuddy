@@ -280,4 +280,300 @@
       app.classList.add(dx < 0 ? 'fs-swipe-next' : 'fs-swipe-prev');
     }
   }, { passive: true, capture: true });
+
+  // ---------- v2.0.3: Option 1 Dark Emerald Completed Card + Same-Day Lockout ----------
+  const todayIsoStr = () => iso(nowDate());
+  const sessForDate = ds => sess().filter(s => s && s.date === ds).pop() || null;
+  const cardioForDate = ds => kind('cardio').filter(c => c && c.date === ds).pop() || null;
+  const todaySess = () => sessForDate(todayIsoStr());
+  const todayCardio = () => cardioForDate(todayIsoStr());
+  const todayIsCardioDay = () => {
+    const now = nowDate(), tk = DOW[now.getDay()];
+    const day = planFor(iso(now)).days[tk] || PLAN.days[tk] || {};
+    return !!day.cardio;
+  };
+  const todayWorkoutLocked = () => !!todaySess();
+  const todayCardioLocked = () => todayIsCardioDay() && !!todayCardio();
+
+  function fmtClockTime(isoStr, addSec) {
+    if (!isoStr || typeof isoStr !== 'string') return '';
+    const m = isoStr.match(/T(\d{2}):(\d{2})/) || isoStr.match(/^(\d{2}):(\d{2})/);
+    if (!m) return '';
+    const baseMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    const deltaMin = Number.isFinite(Number(addSec)) && Number(addSec) > 0 ? Math.round(Number(addSec) / 60) : 0;
+    const total = ((baseMin + deltaMin) % 1440 + 1440) % 1440;
+    const h24 = Math.floor(total / 60), mm = total % 60;
+    const h12 = h24 % 12 || 12;
+    return h12 + ':' + p2(mm) + ' ' + (h24 >= 12 ? 'PM' : 'AM');
+  }
+
+  function fmtLoggedWeight(cat, w) {
+    if (!cat || cat[1] === 'bw' || cat[1] === 'hold' || w == null || !(Number(w) > 0)) return 'BW';
+    return fk(Number(w)) + ' kg' + (cat[3] ? '/side' : (cat[2] === 'hand' ? '/hand' : ''));
+  }
+
+  function fmtLoggedExRow(e) {
+    const cat = CAT[e.ex];
+    const name = cat ? exLabel(e) : e.ex;
+    const ico = cat ? cat[4] : 'ex-dumbbell';
+    const isHold = !!(cat && cat[1] === 'hold');
+    const rawSets = Array.isArray(e.sets) ? e.sets.filter(Boolean) : [];
+    const doneSets = rawSets.filter(s => s.completed !== false);
+    const sets = doneSets.length ? doneSets : rawSets;
+
+    const ws = sets.map(s => Number(s.weight_kg)).filter(v => Number.isFinite(v) && v > 0);
+    const uniqW = [...new Set(ws.map(v => fk(v)))];
+    let wStr = 'BW';
+    if (uniqW.length === 1) {
+      wStr = fmtLoggedWeight(cat, ws[0]);
+    } else if (uniqW.length > 1) {
+      const unit = cat && cat[3] ? '/side' : (cat && cat[2] === 'hand' ? '/hand' : '');
+      wStr = fk(Math.min(...ws)) + '–' + fk(Math.max(...ws)) + ' kg' + unit;
+    }
+
+    const repTokens = sets.map(s => {
+      if (isHold) return Number.isFinite(Number(s.duration_sec)) ? Math.round(Number(s.duration_sec)) + 's' : '–';
+      if (s.reps_l != null || s.reps_r != null) {
+        const rl = s.reps_l != null ? Math.round(Number(s.reps_l)) : null;
+        const rr = s.reps_r != null ? Math.round(Number(s.reps_r)) : null;
+        if (rl != null && rr != null && rl === rr) return String(rl);
+        return (rl != null ? rl : '–') + '/' + (rr != null ? rr : '–');
+      }
+      return Number.isFinite(Number(s.reps)) ? String(Math.round(Number(s.reps))) : '–';
+    });
+    const sub = repTokens.length ? (wStr + ' · ' + repTokens.join(', ')) : wStr;
+
+    const n = sets.length;
+    const vals = [];
+    sets.forEach(s => {
+      if (isHold) {
+        if (Number.isFinite(Number(s.duration_sec))) vals.push(Number(s.duration_sec));
+      } else if (s.reps_l != null || s.reps_r != null) {
+        if (Number.isFinite(Number(s.reps_l))) vals.push(Number(s.reps_l));
+        if (Number.isFinite(Number(s.reps_r))) vals.push(Number(s.reps_r));
+      } else if (Number.isFinite(Number(s.reps))) {
+        vals.push(Number(s.reps));
+      }
+    });
+    let pillTxt = 'Done';
+    if (n > 0 && vals.length) {
+      const mn = Math.round(Math.min(...vals)), mx = Math.round(Math.max(...vals));
+      const u = isHold ? 's' : '';
+      pillTxt = mn === mx ? (n + '×' + mn + u) : (n + '×' + mn + '–' + mx + u);
+    } else if (n > 0) {
+      pillTxt = n + ' set' + (n === 1 ? '' : 's');
+    }
+
+    return '<div class="hp-row">' +
+      '<span class="hp-ic">' + ic(ico, 23, 'ic') + '</span>' +
+      '<div class="hp-main">' +
+        '<div class="hp-name">' + esc(name) + '</div>' +
+        '<div class="hp-sub">' + esc(sub) + '</div>' +
+      '</div>' +
+      '<span class="hp-pill fs-done-pill">' + ic('i-check', 12) + esc(pillTxt) + '</span>' +
+    '</div>';
+  }
+
+  function lockedFooter(msg) {
+    return '<div class="fs-done-foot" role="status">' +
+      '<span class="fs-done-msg">' + ic('i-check', 16) + '<span>' + esc(msg) + '</span></span>' +
+      '<button type="button" class="fs-done-rep" data-a="tab" data-v="progress">Reports <span aria-hidden="true">›</span></button>' +
+    '</div>';
+  }
+
+  function renderCompletedStrengthCard(log, day, k, title, isToday, xf) {
+    const exList = Array.isArray(log.ex) ? log.ex : [];
+    const nEx = exList.length;
+    const durM = Number.isFinite(Number(log.duration_min)) && Number(log.duration_min) > 0
+      ? Math.round(Number(log.duration_min))
+      : (Number.isFinite(Number(log.duration_sec)) && Number(log.duration_sec) > 0 ? Math.max(1, Math.round(Number(log.duration_sec) / 60)) : null);
+    const loggedAt = log.logged_at
+      ? fmtClockTime(log.logged_at, 0)
+      : (log.started_at ? fmtClockTime(log.started_at, Number(log.duration_sec) || (durM ? durM * 60 : 0)) : '');
+    const subParts = [
+      nEx + ' exercise' + (nEx === 1 ? '' : 's'),
+      durM ? durM + ' min' : '',
+      loggedAt ? 'Logged ' + loggedAt : ''
+    ].filter(Boolean);
+
+    const wuDone = !!(log.warmup && (log.warmup.status === 'done' || (log.warmup.status === 'part' && log.warmup.items && log.warmup.items.length)));
+    const cdDone = !!(log.cooldown && (log.cooldown.status === 'done' || (log.cooldown.status === 'part' && log.cooldown.items && log.cooldown.items.length)));
+    const wuM = log.warmup && Number(log.warmup.duration_min) > 0 ? Math.round(Number(log.warmup.duration_min)) : fxMins(day.type, 'warmup');
+    const cdM = log.cooldown && Number(log.cooldown.duration_min) > 0 ? Math.round(Number(log.cooldown.duration_min)) : fxMins(day.type, 'cooldown');
+
+    const footMsg = isToday ? 'Done for today' : ('Completed · ' + fd(log.date));
+    const sessLabel = snm(log.session || day.session) || 'Workout';
+
+    return '<div class="g hero scard fs-done-card' + xf + '">' +
+      '<div class="fs-done-hd">' +
+        '<div class="cap">' + esc(sessLabel) + ' · ' + DN[DOW.indexOf(k)] + '</div>' +
+        '<span class="fs-done-badge">' + ic('i-check', 13) + 'Completed</span>' +
+      '</div>' +
+      '<h2>' + title + '</h2>' +
+      '<div class="sm mut fs-done-sub">' + esc(subParts.join(' · ')) + '</div>' +
+      '<div class="hp-blocks fs-done-mob">' +
+        '<div class="hp-bp fs-mob-chip' + (wuDone ? ' done' : ' skip') + '">' + (wuDone ? ic('i-check', 13) : '') + '<span>Warm-up</span><small>· ' + (wuDone ? wuM + ' min' : 'skipped') + '</small></div>' +
+        '<div class="hp-bp fs-mob-chip' + (cdDone ? ' done' : ' skip') + '">' + (cdDone ? ic('i-check', 13) : '') + '<span>Cool-down</span><small>· ' + (cdDone ? cdM + ' min' : 'skipped') + '</small></div>' +
+      '</div>' +
+      '<div class="hp-rows fs-done-rows">' + exList.map(fmtLoggedExRow).join('') + '</div>' +
+      lockedFooter(footMsg) +
+    '</div>';
+  }
+
+  function renderCompletedCardioCard(cLog, day, k, title, isToday, xf) {
+    const modeLabel = CM[cLog.mode] || (cLog.mode === 'intervals' ? 'Jog / walk intervals' : cLog.mode === 'easy_walk' ? 'Easy walk' : 'Zone 2 walk');
+    const durM = Number.isFinite(Number(cLog.duration_min)) && Number(cLog.duration_min) > 0 ? Math.round(Number(cLog.duration_min)) : 30;
+    const distStr = Number.isFinite(Number(cLog.distance_km)) && Number(cLog.distance_km) > 0 ? Number(cLog.distance_km).toFixed(1) + ' km' : '';
+    const speedStr = Number.isFinite(Number(cLog.speed_kmh)) && Number(cLog.speed_kmh) > 0 ? fk(Number(cLog.speed_kmh)) + ' km/h' : '';
+    const incStr = Number.isFinite(Number(cLog.incline_pct)) ? fk(Number(cLog.incline_pct)) + '% incline' : '';
+    const subParts = [modeLabel, durM + ' min', distStr].filter(Boolean);
+    const rowSub = [speedStr, incStr, distStr].filter(Boolean).join(' · ') || 'Logged cardio';
+    const footMsg = isToday ? 'Done for today' : ('Completed · ' + fd(cLog.date));
+    const sessLabel = snm(cLog.session || day.session) || 'Cardio';
+
+    return '<div class="g hero scard fs-done-card fs-done-cardio' + xf + '">' +
+      '<div class="fs-done-hd">' +
+        '<div class="cap">' + esc(sessLabel) + ' · ' + DN[DOW.indexOf(k)] + '</div>' +
+        '<span class="fs-done-badge">' + ic('i-check', 13) + 'Completed</span>' +
+      '</div>' +
+      '<h2>' + title + '</h2>' +
+      '<div class="sm mut fs-done-sub">' + esc(subParts.join(' · ')) + '</div>' +
+      '<div class="hp-rows fs-done-rows">' +
+        '<div class="hp-row">' +
+          '<span class="hp-ic">' + ic(cLog.mode === 'intervals' ? 'ex-treadmill-run' : 'ex-treadmill', 23, 'ic') + '</span>' +
+          '<div class="hp-main">' +
+            '<div class="hp-name">' + esc(modeLabel) + '</div>' +
+            '<div class="hp-sub">' + esc(rowSub) + '</div>' +
+          '</div>' +
+          '<span class="hp-pill fs-done-pill">' + ic('i-check', 12) + esc(durM + ' min') + '</span>' +
+        '</div>' +
+      '</div>' +
+      lockedFooter(footMsg) +
+    '</div>';
+  }
+
+  // Override vToday: Option 1 Dark Emerald Completed Card + locked footer when completed
+  window.vToday = function() {
+    const now = nowDate(), todayK = DOW[now.getDay()], k = S.day;
+    const wk = planFor(iso(now)), day = wk.days[k] || PLAN.days[k] || { session: 'rest', type: 'rest' };
+    const isC = !!day.cardio, chg = new Set((wk.diff[k] || []).map(x => x.ex));
+    const dr = todayWorkoutLocked() ? null : S.draft;
+    const exs = day.exercises || [], wc = weekCells();
+    const wd = wc.filter(c => c.st === 'done' || c.st === 'part').length;
+    const cell = wc.find(c => c.k === k);
+    const isToday = k === todayK;
+    const selDs = isToday ? todayIsoStr() : (cell ? cell.ds : null);
+    const daySess = selDs ? sessForDate(selDs) : null;
+    const dayCardio = selDs ? cardioForDate(selDs) : null;
+
+    let h = '<div class="scr today">' + hdr('Home');
+    const rir = wk.deload ? '<div class="sm rir">RIR 2–3 · stay 2–3 reps from failure</div>' : '';
+    if (dr) {
+      h += '<div class="banner" role="alert">' + ic('i-alert', 24) + '<div class="sp"><b>Unfinished ' + esc(snm(dr.wo.session)) + '</b><span class="sm">Saved on this phone · ' + Math.max(1, Math.round((clk() - dr.at) / 60000)) + ' min ago</span></div><button data-a="resume">Resume</button><button class="g" data-a="discard">Discard</button></div>';
+    }
+    h += '<div class="g wcard"><div class="row"><h2 class="sp" style="font-size:15px">This <em>Week</em></h2><span class="mut sm" style="font-weight:700">' + wd + ' of 5 done</span></div>' + weekHtml(wc) + '</div>';
+
+    const title = (isToday ? 'Today' : DNF[DOW.indexOf(k)]) + '’s <em>Session</em>';
+    const xf = S._daySwap ? ' xf' : '';
+    S._daySwap = 0;
+
+    if (daySess) {
+      h += renderCompletedStrengthCard(daySess, day, k, title, isToday, xf);
+    } else if (isC && dayCardio) {
+      h += renderCompletedCardioCard(dayCardio, day, k, title, isToday, xf);
+    } else if (isC) {
+      const c = day.cardio;
+      const logged = cell && (cell.st === 'done' || cell.st === 'part');
+      const foot = todayCardioLocked() ? lockedFooter('Today’s cardio done') : swSlider('startcardio', 'Log Cardio', 'Log cardio');
+      h += '<div class="g hero scard' + xf + '"><div class="row"><div class="cap sp">' + esc(snm(day.session)) + ' · ' + DN[DOW.indexOf(k)] + '</div>' + (logged ? '<span class="pill ok" style="height:24px;font-size:11.5px;padding:0 9px">Logged</span>' : '') + '</div><h2>' + title + '</h2><div class="sm mut" style="margin-top:2px">' + (c.mode === 'intervals' ? 'Jog / walk intervals' : c.mode === 'easy_walk' ? 'Easy walk' : 'Incline walk') + ' · ' + c.duration_min + ' min · ' + c.speed_kmh.join('–') + ' km/h · ' + c.incline_pct.join('–') + ' % incline</div><div class="tiles">' + tile(c.mode === 'intervals' ? 'ex-treadmill-run' : 'ex-treadmill', 42) + '</div>' + foot + '</div>';
+    } else if (!exs.length) {
+      h += '<div class="g hero scard' + xf + '"><div class="cap">REST · ' + k.toUpperCase() + '</div><h2>' + title + '</h2><div class="sm mut" style="margin-top:4px">Rest day — recover and get ready for the next session.</div></div>';
+    } else {
+      const est = Math.round(exs.reduce((a, e) => a + e.sets * (e.rest_s + 40) / 60, 0) / 5) * 5;
+      const bs = exs.map(e => [e, bump(e)]).filter(x => x[1]);
+      const wu = fxItems(day.type, 'warmup'), cd = fxItems(day.type, 'cooldown');
+      const wuM = fxMins(day.type, 'warmup'), cdM = fxMins(day.type, 'cooldown');
+      const po = S.phOpen || { wu: false, cd: false };
+      const expBlk = (key, lbl, ids) => '<div class="phx hp-exp' + (po[key] ? ' open' : '') + '"><div><div class="hp-eb"><div class="hp-eh">' + lbl + '</div>' + ids.map(id => '<div class="li2"><span>' + esc(FX[id][0]) + '</span><small>' + esc(FX[id][1]) + '</small></div>').join('') + '</div></div></div>';
+      const rows = exs.map(e => '<div class="hp-row"><span class="hp-ic">' + ic(CAT[e.ex][4], 23, 'ic') + '</span><div class="hp-main"><div class="hp-name">' + esc(exLabel(e)) + (chg.has(e.ex) ? ' <span class="tag">Changed</span>' : '') + '</div><div class="hp-sub">' + esc(homeSub(e)) + '</div></div><span class="hp-pill">' + esc(homePill(e)) + '</span></div>').join('');
+      const foot = todayWorkoutLocked() ? lockedFooter('Today’s workout done') : swSlider('start', 'Start Workout', 'Start workout');
+      h += '<div class="g hero scard' + xf + '"><div class="cap">' + esc(snm(day.session)) + ' · ' + DN[DOW.indexOf(k)] + '</div><h2>' + title + '</h2><div class="sm mut">' + exs.length + ' exercises · ~' + (est + wuM + cdM) + ' min</div>' + rir + (bs.length ? '<div style="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap">' + bs.map(x => '<span class="badge">' + ic('i-bolt', 14) + CAT[x[0].ex][0].split(' ').slice(-2).join(' ') + ' · ' + x[1].replace('Ready to bump ', '').replace('Ready: ', '') + '</span>').join('') + '</div>' : '') + '<div class="hp-blocks"><button class="hp-bp' + (po.wu ? ' open' : '') + '" data-a="phtg" data-v="wu" aria-expanded="' + !!po.wu + '"><span>Warm-up</span><small>· ' + wuM + ' min</small></button><button class="hp-bp' + (po.cd ? ' open' : '') + '" data-a="phtg" data-v="cd" aria-expanded="' + !!po.cd + '"><span>Cool-down</span><small>· ' + cdM + ' min</small></button></div>' + expBlk('wu', 'Warm-up · ' + wu.length + ' items', wu) + expBlk('cd', 'Cool-down · ' + cd.length + ' stretches', cd) + '<div class="hp-rows">' + rows + '</div>' + foot + '</div>';
+    }
+
+    h += todayKpis(wc);
+    return h + '</div>' + tabs();
+  };
+
+  // Override vWorkouts: show clear completed-today indicator on today's day chip & assigned workout
+  window.vWorkouts = function() {
+    const list = wlist(), days = baseDays();
+    const todayK = DOW[nowDate().getDay()];
+    const strDone = todayWorkoutLocked(), cardDone = todayCardioLocked();
+    const anyDone = strDone || cardDone;
+    let h = '<div class="scr mw">' + hdr('Workouts', '<button class="newb" data-a="mwnew">' + ic('i-plus', 20) + 'New</button>');
+    h += '<div class="g wk2"><div class="twh"><h2>Week <em>plan</em></h2><span class="cnt">' + (anyDone ? 'Today completed' : 'Repeats every week') + '</span></div><div class="wstrip">' + WDAYS.map(k => {
+      const d = days[k] || {};
+      const isTDone = k === todayK && ((d.cardio && cardDone) || (!d.cardio && strDone));
+      if (isTDone) return '<div class="wdc fs-wdc-done" aria-label="' + dname(k) + ', completed today"><b>' + dLbl(k) + '</b><small>' + ic('i-check', 10) + ' Done</small></div>';
+      if (d.cardio) return '<div class="wdc car"><b>' + dLbl(k) + '</b><small>Cardio</small></div>';
+      if (!isStrDay(d)) return '<div class="wdc rest"><b>' + dLbl(k) + '</b><small>Rest</small></div>';
+      const t = shortN(wlab(d.session));
+      return '<div class="wdc"><b>' + dLbl(k) + '</b><small' + (t.length > 7 ? ' class="lng"' : '') + '>' + esc(t) + '</small></div>';
+    }).join('') + '</div></div>';
+    h += '<div class="lsth"><h2>Strength <em>workouts</em></h2><span class="cnt">' + list.length + ' workout' + (list.length === 1 ? '' : 's') + '</span></div><div class="g wlist">';
+    h += list.length ? list.map(w => {
+      const ds = wdays(w.id, w), ex = w.exercises[0];
+      const doneToday = strDone && ds.includes(todayK);
+      return '<div class="wr" data-a="mwopen" data-v="' + esc(w.id) + '" role="button" tabindex="0"><span class="tile" style="--s:36px">' + ic(ex && CAT[ex.ex] ? CAT[ex.ex][4] : 'ex-dumbbell', 24, 'ic') + '</span><div><b class="nm">' + esc(w.name) + '</b><small>' + (w.exercises.length ? exCount(w.exercises) : 'No exercises') + (ds.length ? '' : ' · not assigned') + '</small></div>' +
+        (doneToday ? '<span class="dp fs-wk-done">' + ic('i-check', 12) + 'Done today</span>' : (ds.length ? '<span class="dp">' + ds.map(dLbl).join(' · ') + '</span>' : '<span></span>')) +
+        '<button class="more" data-a="mwmenu" data-v="' + esc(w.id) + '" aria-label="More for ' + esc(w.name) + '">' + ic('i-more', 20) + '</button></div>';
+    }).join('') : '<p class="lnote">No strength workouts yet. Tap + New to create one.</p>';
+    h += '</div><div class="lsth sec2"><h2>Cardio <em>days</em></h2><span class="cnt">Read-only</span></div><div class="g wlist">';
+    h += WDAYS.filter(isCardDay).map(k => {
+      const d = days[k], c = d.cardio || {};
+      const doneToday = cardDone && k === todayK;
+      return '<div class="wr ro"><span class="tile" style="--s:36px">' + ic(c.mode === 'intervals' ? 'ex-treadmill-run' : 'ex-treadmill', 24, 'ic') + '</span><div><b class="nm">' + esc(snm(d.session)) + '</b><small>' + esc(c.mode === 'intervals' ? 'Intervals' : c.mode === 'easy_walk' ? 'Easy walk' : 'Zone 2 walk') + ' · ' + (+c.duration_min || 30) + ' min</small></div>' +
+        (doneToday ? '<span class="dp fs-wk-done">' + ic('i-check', 12) + 'Done today</span>' : '<span class="dp car">' + ic('i-lock', 12) + dLbl(k) + '</span>') +
+        '<span class="more" aria-label="' + esc(snm(d.session)) + ' is read-only">' + ic('i-lock', 20) + '</span></div>';
+    }).join('');
+    return h + '</div></div>' + tabs();
+  };
+
+  // Belt-and-suspenders lockout across ALL workout start entry points
+  const LOCK_MSG = 'Today’s workout is already completed';
+  const LOCK_CARDIO_MSG = 'Today’s cardio is already completed';
+  const origStartWorkout = startWorkout;
+  window.startWorkout = function() {
+    if (todayWorkoutLocked()) { toast(LOCK_MSG); return; }
+    return origStartWorkout.apply(this, arguments);
+  };
+  const origActStart = act.start;
+  const origActStartCardio = act.startcardio;
+  const origActSliderGo = act.sliderGo;
+  const origActAskGo = act.askgo;
+  const origActResume = act.resume;
+  Object.assign(act, {
+    start() {
+      if (todayWorkoutLocked()) { toast(LOCK_MSG); render(); return; }
+      return origActStart.apply(this, arguments);
+    },
+    startcardio() {
+      if (todayCardioLocked()) { toast(LOCK_CARDIO_MSG); render(); return; }
+      return origActStartCardio.apply(this, arguments);
+    },
+    sliderGo(a) {
+      if (a === 'start' && todayWorkoutLocked()) { toast(LOCK_MSG); render(); return; }
+      if (a === 'startcardio' && todayCardioLocked()) { toast(LOCK_CARDIO_MSG); render(); return; }
+      return origActSliderGo.apply(this, arguments);
+    },
+    askgo() {
+      if (S.ask === 'start' && todayWorkoutLocked()) { S.modal = null; S.ask = null; toast(LOCK_MSG); render(); return; }
+      if (S.ask === 'startcardio' && todayCardioLocked()) { S.modal = null; S.ask = null; toast(LOCK_CARDIO_MSG); render(); return; }
+      return origActAskGo.apply(this, arguments);
+    },
+    resume() {
+      if (todayWorkoutLocked()) { S.draft = null; save(); toast(LOCK_MSG); render(); return; }
+      return origActResume.apply(this, arguments);
+    }
+  });
 })();
