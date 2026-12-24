@@ -625,7 +625,7 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 8" in gradle and 'versionName = "2.2.1"' in gradle
+    assert "versionCode = 9" in gradle and 'versionName = "2.2.2"' in gradle
 
 
 # ======================= Form v2.0.2: web-style active tab badge =======================
@@ -2001,5 +2001,228 @@ def test_v221_profile_isolation_of_perset_targets(browser, static_url):
         assert _v221_active(pg)["tgt"] == "8x"
         _v221_done(pg)
         assert _v221_picked(pg)[0]["v"] == "8"
+    finally:
+        ctx.close()
+
+
+
+# ---------- v2.2.2: YTD (year to date) Reports time range ----------
+
+_V222_SEED = """([now, logs]) => {
+  const T = window.__BUDDY_TEST__;
+  T.now = () => new Date(now[0], now[1] - 1, now[2], 10, 0, 0).getTime();
+  T.DB.logs = logs;
+  T.S.screen = 'progress'; T.S.rp.v = 'overview'; T.S.rp.r = '12w'; T.S.rp.tr = 'vol'; T.S.modal = null;
+  T.render();
+}"""
+
+
+def _v222_sess(date, ex, sets, sid=None):
+    return {"t": "session", "id": sid or f"{date.replace('-', '')}-s", "date": date, "day": "thu", "session": "upper_pull",
+            "duration_min": 40, "duration_sec": 2400, "warmup": {"status": "done"}, "cooldown": {"status": "done"},
+            "ex": [{"ex": ex, "sets": sets}]}
+
+
+def _v222_cardio(date, mins):
+    return {"t": "cardio", "id": f"{date.replace('-', '')}-cardio_a", "date": date, "session": "cardio_a",
+            "mode": "zone2_walk", "duration_min": mins, "speed_kmh": 5.5, "incline_pct": 8}
+
+
+def _v222_body(date, kg):
+    return {"t": "body", "id": f"{date.replace('-', '')}-body", "date": date, "weight_kg": kg}
+
+
+def _v222_rw(w, reps=10, n=3):
+    return [{"reps": reps, "weight_kg": w, "completed": True} for _ in range(n)]
+
+
+def _v222_seed(pg, now, logs):
+    pg.evaluate(_V222_SEED, [list(now), logs])
+    pg.wait_for_timeout(120)
+
+
+def _v222_pick(pg, key):
+    pg.click("button.fs-tf-pill")
+    pg.wait_for_selector(".fs-tf-list")
+    pg.click(f'.fs-tf-opt[data-v="{key}"]')
+    pg.wait_for_timeout(100)
+
+
+def _v222_sub(pg, v):
+    pg.click(f'.fs-rp-seg button[data-v="{v}"]')
+    pg.wait_for_timeout(100)
+
+
+def _v222_metric(pg, v):
+    pg.click(f'.fs-tr-seg button[data-v="{v}"]')
+    pg.wait_for_timeout(80)
+
+
+def _v222_bad(pg):
+    """Visible 'NaN'/'Infinity' text or SVG attributes on the Reports screen."""
+    return pg.evaluate("""() => {
+      const scr = document.querySelector('.scr.rp');
+      const bad = [];
+      const txt = scr ? scr.innerText : '';
+      if (/NaN|Infinity/.test(txt)) bad.push('text:' + txt.match(/.{0,30}(NaN|Infinity).{0,30}/)[0]);
+      document.querySelectorAll('.scr.rp svg, .scr.rp svg *').forEach(el => {
+        for (const a of el.attributes) if (/NaN|Infinity|undefined/.test(a.value)) bad.push(el.tagName + '[' + a.name + '=' + a.value + ']');
+      });
+      return bad;
+    }""")
+
+
+def _v222_hist_ids(pg):
+    return pg.evaluate("""() => [...document.querySelectorAll('button[data-a="rphsheet"]')].map(b => b.dataset.v)""")
+
+
+def _v222_errors(pg):
+    errs = []
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    return errs
+
+
+def test_v222_ytd_picker_pill_and_subtitle(browser, static_url):
+    """Picker lists 4W, 12W, 6M, YTD, All; selecting YTD shows 'YTD' pill and '1 Jan – 24 Dec' subtitle."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _v222_seed(pg, (2026, 12, 24), [_v222_sess("2026-03-02", "db_bench_flat", _v222_rw(20))])
+        pg.click("button.fs-tf-pill")
+        pg.wait_for_selector(".fs-tf-list")
+        labels = pg.evaluate("() => [...document.querySelectorAll('.fs-tf-opt')].map(b => [b.dataset.v, b.querySelector('b').textContent, b.querySelector('small').textContent])")
+        assert [l[0] for l in labels] == ["4w", "12w", "6m", "ytd", "all"]
+        assert [l[1] for l in labels] == ["4W", "12W", "6M", "YTD", "All"]
+        assert "Year to date" in labels[3][2]
+        pg.click('.fs-tf-opt[data-v="ytd"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator(".fs-tf-pill").text_content().strip() == "YTD"
+        assert pg.locator(".fs-tr-rng").inner_text().strip() == "1 Jan – 24 Dec"
+        assert pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+    finally:
+        ctx.close()
+
+
+def test_v222_ytd_excludes_prior_year_dec31_across_all_subtabs(browser, static_url):
+    """YTD excludes prior-year 31 Dec strength/cardio/body logs (and future dates) on Overview, Exercises, History."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    errs = _v222_errors(pg)
+    try:
+        logs = [
+            _v222_sess("2025-12-31", "db_bench_flat", _v222_rw(25)),
+            _v222_cardio("2025-12-31", 50),
+            _v222_body("2025-12-31", 80.0),
+            _v222_sess("2026-01-01", "db_bench_flat", _v222_rw(20)),
+            _v222_cardio("2026-06-10", 30),
+            _v222_body("2026-02-01", 75.0),
+            _v222_sess("2026-12-24", "db_bench_flat", _v222_rw(22)),
+            _v222_body("2026-12-20", 74.0),
+            _v222_sess("2026-12-26", "db_bench_flat", _v222_rw(30), sid="20261226-future"),
+        ]
+        _v222_seed(pg, (2026, 12, 24), logs)
+        _v222_pick(pg, "ytd")
+        assert pg.locator(".fs-tf-pill").text_content().strip() == "YTD"
+
+        # Volume (both hands) = 2*20*30 + 2*22*30 = 2520 kg (2025 750 kg and future 900 kg excluded); 3 sessions; 30 cardio min
+        assert pg.locator(".fs-tr-val b").inner_text().strip() == "2,520 kg"
+        _v222_metric(pg, "sess")
+        assert pg.locator(".fs-tr-val b").inner_text().strip() == "3 sessions"
+        _v222_metric(pg, "cardio")
+        assert pg.locator(".fs-tr-val b").inner_text().strip() == "30 min"
+        _v222_metric(pg, "vol")
+        assert "NaN" not in pg.locator(".fs-rp-k3").inner_text()
+        hi = pg.locator(".fs-hi-card").inner_text()
+        assert "22 kg" in hi and "25 kg" not in hi and "30 kg" not in hi, hi
+        assert "74 kg" in hi and "80 kg" not in hi, hi
+        assert "1 kg in YTD" in hi, hi
+        assert _v222_bad(pg) == []
+
+        _v222_sub(pg, "exercises")
+        ex_txt = pg.locator(".scr.rp").inner_text()
+        assert "31 Dec" not in ex_txt and "25 kg × 10" not in ex_txt, ex_txt
+        assert "22 kg × 10" in ex_txt, ex_txt
+        assert _v222_bad(pg) == []
+
+        _v222_sub(pg, "history")
+        ids = _v222_hist_ids(pg)
+        assert not any("20251231" in i for i in ids), ids
+        assert not any("20261226" in i for i in ids), ids
+        assert "session:20260101-s" in ids, ids
+        assert len(ids) == 5, ids
+
+        # All still shows the prior-year 31 Dec entries
+        _v222_pick(pg, "all")
+        ids_all = _v222_hist_ids(pg)
+        assert any("20251231" in i for i in ids_all), ids_all
+        assert errs == []
+    finally:
+        ctx.close()
+
+
+def _v222_walk_tabs(pg):
+    out = {}
+    _v222_sub(pg, "overview")
+    for m in ("vol", "sess", "cardio"):
+        _v222_metric(pg, m)
+        out[m] = {"bad": _v222_bad(pg), "val": pg.locator(".fs-tr-val b").inner_text().strip(),
+                  "rng": pg.locator(".fs-tr-rng").inner_text().strip(),
+                  "empty": pg.locator(".fs-ov-empty").count(), "svg": pg.locator(".fs-ov-ch").count()}
+    out["k3"] = pg.locator(".fs-rp-k3").inner_text()
+    out["hi"] = pg.locator(".fs-hi-card").inner_text()
+    _v222_sub(pg, "exercises")
+    # Progression + Personal records cards only (the plan's 'Ready to bump' card is not range-scoped)
+    out["ex"] = {"bad": _v222_bad(pg), "txt": pg.evaluate("""() => [...document.querySelectorAll('.scr.rp .card')].filter(c => /Exercise progression|Personal records/.test((c.querySelector('h2')||{}).textContent||'')).map(c => c.innerText).join(' | ')""")}
+    assert out["ex"]["txt"].count("Personal records") == 1
+    _v222_sub(pg, "history")
+    out["hist"] = {"bad": _v222_bad(pg), "txt": pg.locator(".scr.rp").inner_text(), "ids": _v222_hist_ids(pg)}
+    return out
+
+
+_V222_PRIOR = [
+    _v222_sess("2026-12-31", "db_bench_flat", _v222_rw(25)),
+    _v222_cardio("2026-12-31", 50),
+    _v222_body("2026-12-31", 80.0),
+]
+
+
+@pytest.mark.parametrize("today", [(2027, 1, 1), (2027, 1, 2)])
+def test_v222_ytd_new_year_week1_zero_workouts(browser, static_url, today):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    errs = _v222_errors(pg)
+    try:
+        _v222_seed(pg, today, list(_V222_PRIOR))
+        _v222_pick(pg, "ytd")
+        o = _v222_walk_tabs(pg)
+        for m in ("vol", "sess", "cardio"):
+            assert o[m]["bad"] == [] and o[m]["empty"] == 1 and o[m]["svg"] == 0, o[m]
+            assert o[m]["rng"].startswith("1 Jan – "), o[m]
+        assert o["vol"]["val"] == "0 kg" and o["sess"]["val"] == "0 sessions" and o["cardio"]["val"] == "0 min"
+        assert "NaN" not in o["k3"] and "0.0" in o["k3"], o["k3"]
+        assert "No PRs yet" in o["hi"] and "Log body weight" in o["hi"] and "80 kg" not in o["hi"], o["hi"]
+        assert o["ex"]["bad"] == [] and "No records set this year yet." in o["ex"]["txt"] and "25 kg" not in o["ex"]["txt"], o["ex"]
+        assert o["hist"]["bad"] == [] and o["hist"]["ids"] == [] and "No sessions in this range" in o["hist"]["txt"], o["hist"]
+        assert errs == []
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("today", [(2027, 1, 1), (2027, 1, 2)])
+def test_v222_ytd_new_year_week1_one_workout(browser, static_url, today):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    errs = _v222_errors(pg)
+    try:
+        logs = list(_V222_PRIOR) + [_v222_sess("2027-01-01", "db_bench_flat", _v222_rw(20)), _v222_body("2027-01-01", 79.0)]
+        _v222_seed(pg, today, logs)
+        _v222_pick(pg, "ytd")
+        o = _v222_walk_tabs(pg)
+        assert o["vol"]["val"] == "1,200 kg" and o["sess"]["val"] == "1 session" and o["cardio"]["val"] == "0 min", o
+        for m in ("vol", "sess"):
+            assert o[m]["bad"] == [] and o[m]["svg"] == 1, o[m]
+        assert o["cardio"]["bad"] == [] and o["cardio"]["empty"] == 1, o["cardio"]
+        assert "NaN" not in o["k3"] and "1.0" in o["k3"], o["k3"]
+        assert "20 kg" in o["hi"] and "25 kg" not in o["hi"] and "79 kg" in o["hi"] and "80 kg" not in o["hi"], o["hi"]
+        assert o["ex"]["bad"] == [] and "20 kg × 10" in o["ex"]["txt"] and "25 kg × 10" not in o["ex"]["txt"], o["ex"]
+        assert o["hist"]["bad"] == [] and sorted(i.split(":")[1][:8] for i in o["hist"]["ids"]) == ["20270101", "20270101"], o["hist"]
+        assert errs == []
     finally:
         ctx.close()
