@@ -1564,3 +1564,124 @@ def test_v220_flex_top_bar_step_counter_and_skip(browser, static_url):
         assert "skipped" in pg.locator('.fs-done-mob').inner_text().lower()
     finally:
         ctx.close()
+
+
+def _seed_perside_session(pg, sid, sets, notes=""):
+    pg.evaluate("""([sid, sets, notes]) => {
+      const T = window.__BUDDY_TEST__;
+      T.now = () => new Date(2026, 11, 24, 10, 0, 0).getTime();
+      T.api.post({
+        t: 'session', id: sid, date: '2026-12-24', day: 'thu', session: 'upper_pull',
+        started_at: '2026-12-24T08:00:00+10:00', duration_min: 40, duration_sec: 2400,
+        effort_rpe: 3, energy: 3, notes,
+        warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+        ex: [{ ex: 'db_row_1arm', sets }]
+      });
+      T.S.screen = 'progress'; T.S.rp.v = 'history'; T.render();
+    }""", [sid, sets, notes])
+    pg.wait_for_timeout(150)
+
+
+def _open_hedit(pg, sid):
+    pg.click(f'button[data-a="rphsheet"][data-v="session:{sid}"]')
+    pg.wait_for_timeout(120)
+    pg.click('button[data-a="heditopen"]')
+    pg.wait_for_timeout(120)
+
+
+def _perside_sets(pg, sid):
+    return pg.evaluate("sid => { const r = window.__BUDDY_TEST__.DB.logs.find(l => l.id === sid); return r ? r.ex[0].sets.map(s => [s.reps_l ?? null, s.reps_r ?? null, s.reps ?? null]) : null; }", sid)
+
+
+def test_v220_history_edit_perside_lr_preserved_and_editable(browser, static_url):
+    """PR #37 blocker: per-side sets keep independent L/R reps when only notes change,
+    and editing L/R directly persists both sides with reps = min(L, R)."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        sid = "20261224-upper_pull"
+        _seed_perside_session(pg, sid, [
+            {"reps_l": 10, "reps_r": 8, "reps": 8, "weight_kg": 20, "completed": True},
+            {"reps_l": 12, "reps_r": 11, "reps": 11, "weight_kg": 20, "completed": True},
+        ])
+        _open_hedit(pg, sid)
+        assert pg.input_value('input[data-he="rl"][data-si="0"]') == "10"
+        assert pg.input_value('input[data-he="rr"][data-si="0"]') == "8"
+        assert pg.locator('input[data-he="r"]').count() == 0
+        pg.fill('textarea[data-he="notes"]', 'Notes only')
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+        assert _perside_sets(pg, sid) == [[10, 8, 8], [12, 11, 11]]
+
+        pg.reload(); pg.wait_for_selector('.tabs'); pg.wait_for_timeout(250)
+        assert _perside_sets(pg, sid) == [[10, 8, 8], [12, 11, 11]]
+        assert pg.evaluate("sid => window.__BUDDY_TEST__.DB.logs.find(l => l.id === sid).notes", sid) == "Notes only"
+
+        # Edit L/R directly: set 1 -> L9/R13 => reps 9; set 2 -> L14/R14
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.screen = 'progress'; T.S.rp.v = 'history'; T.render(); }")
+        pg.wait_for_timeout(120)
+        _open_hedit(pg, sid)
+        pg.fill('input[data-he="rl"][data-si="0"]', '9')
+        pg.fill('input[data-he="rr"][data-si="0"]', '13')
+        pg.fill('input[data-he="rl"][data-si="1"]', '14')
+        pg.fill('input[data-he="rr"][data-si="1"]', '14')
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+        assert _perside_sets(pg, sid) == [[9, 13, 9], [14, 14, 14]]
+        pg.reload(); pg.wait_for_selector('.tabs'); pg.wait_for_timeout(250)
+        assert _perside_sets(pg, sid) == [[9, 13, 9], [14, 14, 14]]
+        # Volume uses L + R per set: (9+13+14+14) * 20 kg = 1000
+        assert pg.evaluate("sid => window.__BUDDY_TEST__.volume(window.__BUDDY_TEST__.DB.logs.find(l => l.id === sid))", sid) == 1000
+    finally:
+        ctx.close()
+
+
+def test_v220_history_edit_legacy_perside_without_reps_and_blank_rejected(browser, static_url):
+    """Legacy per-side record (reps_l/reps_r, no reps) opens pre-filled and saves; clearing a
+    reps or L/R input is rejected with a validation error instead of saving 0."""
+    ctx, pg = _open_touch(browser, static_url, 360, 640)
+    try:
+        sid = "20261224-upper_pull"
+        _seed_perside_session(pg, sid, [
+            {"reps_l": 10, "reps_r": 8, "weight_kg": 20, "completed": True},
+            {"reps_l": 11, "reps_r": 9, "weight_kg": 20, "completed": True},
+        ])
+        _open_hedit(pg, sid)
+        assert pg.input_value('input[data-he="rl"][data-si="0"]') == "10"
+        assert pg.input_value('input[data-he="rr"][data-si="1"]') == "9"
+        ov = pg.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert ov <= 1, ov
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+        assert _perside_sets(pg, sid) == [[10, 8, 8], [11, 9, 9]]
+
+        # Clear right reps of set 1 -> rejected, sheet stays open, data unchanged
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.screen = 'progress'; T.S.rp.v = 'history'; T.render(); }")
+        _open_hedit(pg, sid)
+        pg.fill('input[data-he="rr"][data-si="0"]', '')
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+        assert pg.locator('button[data-a="heditsave"]').is_visible()
+        assert "reps" in pg.evaluate("() => (window.__BUDDY_TEST__.S.toast || {}).m || ''").lower()
+        assert _perside_sets(pg, sid) == [[10, 8, 8], [11, 9, 9]]
+        pg.click('button[data-a="heditcancel"]')
+        pg.wait_for_timeout(120)
+
+        # Non-per-side exercise: clear reps -> rejected instead of saving 0
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.api.post({ t: 'session', id: '20261223-upper_push', date: '2026-12-23', day: 'thu', session: 'upper_push',
+            started_at: '2026-12-23T08:00:00+10:00', duration_min: 30, duration_sec: 1800,
+            warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+            ex: [{ ex: 'db_bench_flat', sets: [{ weight_kg: 20, reps: 10, completed: true }] }] });
+          T.S.modal = null; T.S.screen = 'progress'; T.S.rp.v = 'history'; T.render();
+        }""")
+        pg.wait_for_timeout(150)
+        _open_hedit(pg, "20261223-upper_push")
+        pg.fill('input[data-he="r"][data-si="0"]', '')
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+        assert pg.locator('button[data-a="heditsave"]').is_visible()
+        bench = pg.evaluate("() => window.__BUDDY_TEST__.DB.logs.find(l => l.id === '20261223-upper_push').ex[0].sets[0].reps")
+        assert bench == 10, bench
+    finally:
+        ctx.close()

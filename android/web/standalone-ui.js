@@ -1365,10 +1365,19 @@
       (e.sets || []).forEach((st, si) => {
         const wVal = st.weight_kg != null ? st.weight_kg : '';
         const rVal = isHold ? (st.duration_sec != null ? st.duration_sec : '') : (st.reps != null ? st.reps : '');
-        exHtml += '<div class="fs-he-set">' +
+        const lr = isSideSet(e, st);
+        const repInput = (key, side, val) =>
+          '<label class="fs-he-num' + (side ? ' fs-he-side' : '') + '">' +
+          (side ? '<small class="fs-he-sd">' + side + '</small>' : '') +
+          '<input type="number" inputmode="numeric" step="1" min="0" max="999" data-he="' + key + '" data-ei="' + ei + '" data-si="' + si + '" aria-label="' + esc(name) + ' set ' + (si + 1) + (side ? ' ' + (side === 'L' ? 'left' : 'right') + ' reps' : isHold ? ' seconds' : ' reps') + '" value="' + esc(val) + '">' +
+          (side ? '' : '<small>' + (isHold ? 'sec' : 'reps') + '</small>') + '</label>';
+        exHtml += '<div class="fs-he-set' + (lr ? ' fs-he-lr' : '') + '">' +
           '<span class="fs-he-slbl">Set ' + (si + 1) + '</span>' +
           (isRw ? '<label class="fs-he-num"><input type="number" inputmode="decimal" step="0.5" min="0" max="500" data-he="w" data-ei="' + ei + '" data-si="' + si + '" aria-label="' + esc(name) + ' set ' + (si + 1) + ' weight kg" value="' + esc(wVal) + '"><small>kg</small></label>' : '') +
-          '<label class="fs-he-num"><input type="number" inputmode="numeric" step="1" min="0" max="999" data-he="' + (isHold ? 'd' : 'r') + '" data-ei="' + ei + '" data-si="' + si + '" aria-label="' + esc(name) + ' set ' + (si + 1) + (isHold ? ' seconds' : ' reps') + '" value="' + esc(rVal) + '"><small>' + (isHold ? 'sec' : 'reps') + '</small></label>' +
+          (lr
+            ? repInput('rl', 'L', st.reps_l != null ? st.reps_l : (st.reps != null ? st.reps : '')) +
+              repInput('rr', 'R', st.reps_r != null ? st.reps_r : (st.reps != null ? st.reps : ''))
+            : repInput(isHold ? 'd' : 'r', '', rVal)) +
         '</div>';
       });
       exHtml += '</div>';
@@ -1418,7 +1427,25 @@
     if (k === 'w') st.weight_kg = el.value;
     else if (k === 'd') st.duration_sec = el.value;
     else if (k === 'r') st.reps = el.value;
+    else if (k === 'rl') st.reps_l = el.value;
+    else if (k === 'rr') st.reps_r = el.value;
   });
+
+  // Per-side set (History Edit): logged L/R reps, or a per-side exercise logged as a single reps value
+  function isSideSet(e, st) {
+    const cat = CAT[e.ex];
+    if (cat && cat[1] === 'hold') return false;
+    return st.reps_l != null || st.reps_r != null || isLR(e.ex);
+  }
+
+  // Strict whole-number check: blank / whitespace / non-integer / out of 0–999 -> null
+  function parseRepCount(raw) {
+    if (raw == null) return null;
+    const s = String(raw).trim();
+    if (!/^\d+$/.test(s)) return null;
+    const n = Number(s);
+    return n >= 0 && n <= 999 ? n : null;
+  }
 
   // --- #5 Post-Workout Summary — Option 1: Emerald Hero Recap ---
   function prevBestExcluding(exId, excludeId) {
@@ -2027,15 +2054,18 @@
             const dv = Number(st.duration_sec);
             if (!Number.isFinite(dv) || dv < 0 || dv > 999) { toast('Enter valid seconds (0–999)'); return; }
             sCopy.duration_sec = Math.round(dv);
+          } else if (isSideSet(e, st)) {
+            // Per-side: keep L and R independent; reps = lower of the two
+            const l = parseRepCount(st.reps_l != null ? st.reps_l : st.reps);
+            const r = parseRepCount(st.reps_r != null ? st.reps_r : st.reps);
+            if (l == null || r == null) { toast('Enter valid left and right reps (0–999)'); return; }
+            sCopy.reps_l = l;
+            sCopy.reps_r = r;
+            sCopy.reps = Math.min(l, r);
           } else {
-            const rv = Number(st.reps);
-            if (!Number.isFinite(rv) || rv < 0 || rv > 999) { toast('Enter valid reps (0–999)'); return; }
-            const rInt = Math.round(rv);
+            const rInt = parseRepCount(st.reps);
+            if (rInt == null) { toast('Enter valid reps (0–999)'); return; }
             sCopy.reps = rInt;
-            if (sCopy.reps_l != null || sCopy.reps_r != null) {
-              sCopy.reps_l = rInt;
-              sCopy.reps_r = rInt;
-            }
           }
           cleanSets.push(sCopy);
         }

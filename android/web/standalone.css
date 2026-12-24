@@ -1511,3 +1511,26 @@ body {
     font-size: 12px;
   }
 }
+
+/* ---------- v2.2.0 History Edit: per-side L / R reps inputs ---------- */
+.fs-he-num.fs-he-side {
+  padding: 4px 8px;
+}
+.fs-he-sd {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #04392B;
+  flex: none;
+}
+@media (max-width: 370px) {
+  .fs-he-set.fs-he-lr {
+    gap: 6px;
+  }
+  .fs-he-set.fs-he-lr .fs-he-slbl {
+    min-width: 34px;
+  }
+  .fs-he-set.fs-he-lr .fs-he-num {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+}
