@@ -748,15 +748,18 @@ select.in option,.ssel option{background:#fff}
 }
 
 .tabs button[aria-current="page"] .nc {
-  background: #DDF3E4;
-  color: #04392B;
-  width: 52px;
-  height: 28px;
-  border-radius: 14px;
+  /* v2.0.2: same active look as the web version (workout/web/src/style.css):
+     solid dark-emerald 48x48 circle (--acc #04392B) with a white icon (--accink). */
+  background: #04392B;
+  color: #FFFFFF;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
 }
 
+/* v2.0.2: like the web version, the active tab shows only its badge (no label) */
 .tabs button[aria-current="page"] .lb {
-  display: block;
+  display: none;
 }
 
 .tabs .lb {
@@ -959,6 +962,10 @@ body {
   }
   .tabs .nc {
     width: 46px;
+  }
+  /* keep the active badge a true 48x48 circle on narrow screens */
+  .tabs button[aria-current="page"] .nc {
+    width: 48px;
   }
 }
 
