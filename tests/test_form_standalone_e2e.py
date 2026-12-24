@@ -145,11 +145,11 @@ def test_option1_docked_nav_and_zero_header_jump(browser, static_url, width):
             assert m["navBg"] == "rgb(255, 255, 255)"
             assert m["navBorderTop"] == "1px"
             assert m["navRadius"] == "0px"
-            # Pale-mint active pill & all 5 labels visible (including Home!)
-            assert m["actPillBg"] == "rgb(221, 243, 228)"
-            assert m["actLbVisible"] is True
+            # v2.0.2: active tab = dark-emerald badge with no label; the other 4 labels stay visible
+            assert m["actPillBg"] == "rgb(4, 57, 43)"
+            assert m["actLbVisible"] is False
             assert len(m["labels"]) == 5
-            assert all(x["visible"] for x in m["labels"])
+            assert sum(x["visible"] for x in m["labels"]) == 4
 
             if ref is None:
                 ref = (m["cap"]["top"], m["h1"]["top"], m["h1"]["left"])
@@ -619,4 +619,66 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 3" in gradle and 'versionName = "2.0.1"' in gradle
+    assert "versionCode = 4" in gradle and 'versionName = "2.0.2"' in gradle
+
+
+# ======================= Form v2.0.2: web-style active tab badge =======================
+
+@pytest.mark.parametrize("width,height", [(412, 915), (360, 640), (320, 800), (480, 960)])
+def test_v202_active_tab_matches_web_badge(browser, static_url, width, height):
+    """Selected tab = solid #04392B 48x48 circle with a white icon and no label (as on the web
+    version); the other 4 tabs keep icon + label. Docked bar stays 67 px and flush."""
+    ctx, pg = _open_touch(browser, static_url, width, height)
+    try:
+        for key in TAB_KEYS:
+            _goto_tab(pg, key)
+            pg.wait_for_timeout(250)  # let the .18s badge transition settle
+            m = pg.evaluate("""() => {
+              const nav = document.querySelector('.tabs'), nr = nav.getBoundingClientRect();
+              const btns = [...nav.querySelectorAll('button')].map(b => {
+                const nc = b.querySelector('.nc'), lb = b.querySelector('.lb'), svg = nc.querySelector('svg');
+                const r = nc.getBoundingClientRect(), s = getComputedStyle(nc);
+                return {
+                  key: b.dataset.v, on: b.getAttribute('aria-current') === 'page',
+                  bg: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius,
+                  w: r.width, h: r.height, cx: r.left + r.width / 2,
+                  bcx: (() => { const q = b.getBoundingClientRect(); return q.left + q.width / 2; })(),
+                  top: r.top, bottom: r.bottom,
+                  icon: svg ? svg.getBoundingClientRect().width : 0,
+                  iconColor: svg ? getComputedStyle(svg).color : null,
+                  labelShown: getComputedStyle(lb).display !== 'none' && lb.getBoundingClientRect().height > 0,
+                  label: lb.textContent.trim(),
+                };
+              });
+              const root = getComputedStyle(document.documentElement);
+              return {btns, navTop: nr.top, navBottom: nr.bottom, navH: nr.height,
+                navBg: getComputedStyle(nav).backgroundColor, hair: getComputedStyle(nav).borderTopWidth,
+                hairColor: getComputedStyle(nav).borderTopColor,
+                sb: root.getPropertyValue('--sb').trim(), st: root.getPropertyValue('--st').trim(),
+                sw: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight};
+            }""")
+            assert m["sb"] == "0px" and m["st"] == "0px", m
+            assert m["navH"] == pytest.approx(67, abs=0.5), m
+            assert abs(m["navBottom"] - m["vh"]) <= 1.0, m
+            assert m["navBg"] == "rgb(255, 255, 255)" and m["hair"] == "1px", m
+            assert m["hairColor"] == "rgb(226, 234, 228)", m
+            assert m["sw"] <= m["vw"] + 1, m
+            on = [b for b in m["btns"] if b["on"]]
+            off = [b for b in m["btns"] if not b["on"]]
+            assert len(on) == 1 and on[0]["key"] == key and len(off) == 4, m
+            a = on[0]
+            assert a["bg"] == "rgb(4, 57, 43)", a            # #04392B dark emerald
+            assert a["color"] == "rgb(255, 255, 255)", a     # white icon
+            assert a["iconColor"] in (None, "rgb(255, 255, 255)"), a
+            assert a["w"] == pytest.approx(48, abs=0.5) and a["h"] == pytest.approx(48, abs=0.5), a
+            assert a["radius"] in ("50%", "24px"), a
+            assert a["labelShown"] is False, a
+            assert a["cx"] == pytest.approx(a["bcx"], abs=0.5), a   # badge centred in its slot
+            assert a["top"] >= m["navTop"] + 1 and a["bottom"] <= m["navBottom"] - 1, a  # inside the bar
+            assert a["icon"] > 0, a
+            for b in off:
+                assert b["labelShown"] is True, b
+                assert b["bg"] in ("rgba(0, 0, 0, 0)", "transparent"), b
+            assert [b["label"] for b in m["btns"]] == [l for _, l in TABS]
+    finally:
+        ctx.close()
