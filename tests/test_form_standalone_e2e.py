@@ -717,7 +717,7 @@ def test_v203_completed_home_option1_card_and_reports_link(browser, static_url):
     ctx, pg = _open_touch(browser, static_url, 412, 915)
     try:
         _seed_completed_thu_session(pg)
-        info = pg.evaluate("""() => {
+        info = pg.evaluate(r"""() => {
           const card = document.querySelector('.fs-done-card');
           const badge = card.querySelector('.fs-done-badge');
           const chips = [...card.querySelectorAll('.fs-mob-chip')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
@@ -890,5 +890,82 @@ def test_v203_completed_card_multi_viewport_no_overflow(browser, static_url, wid
         assert m["navH"] == pytest.approx(67, abs=0.5), m
         assert abs(m["navBottom"] - m["vh"]) <= 1.0, m
         assert m["cardW"] <= m["vw"], m
+    finally:
+        ctx.close()
+
+
+def _seed_leftover_draft(pg):
+    """Put a leftover unfinished strength workout draft (from an earlier session) into state."""
+    pg.evaluate("""() => {
+      const T = window.__BUDDY_TEST__;
+      const nd = new Date(T.now ? T.now() : Date.now());
+      T.S.draft = { wo: { id: '20261222-lower_a', day: 'tue', session: 'lower_a', type: 'lower', exs: [], steps: [], si: 0, log: {}, t0: nd.getTime() },
+                    screen: 'active', at: nd.getTime() - 60000, p: 'p1' };
+      T.S.screen = 'today';
+      T.render();
+    }""")
+
+
+def test_v203_completed_cardio_hides_draft_banner_and_blocks_resume(browser, static_url):
+    """Leftover unfinished strength draft + today's cardio completed -> no Resume banner, act.resume() blocked."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 23, 9, 0, 0).getTime();
+          T.S.day = 'wed';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        _seed_leftover_draft(pg)
+        # control: before cardio is logged, the draft banner is shown
+        assert pg.locator('.banner [data-a="resume"]').count() == 1
+
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.api.post({t:'cardio',id:'20261223-cardio_a',date:'2026-12-23',session:'cardio_a',mode:'zone2_walk',duration_min:30,speed_kmh:5.5,incline_pct:8});
+          T.render();
+        }""")
+        assert pg.locator('.banner').count() == 0
+        assert pg.locator('[data-a="resume"]').count() == 0
+
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.act.resume();
+          return [T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m];
+        }""")
+        assert res[0] == "today" and res[1] is False, res
+        assert res[2] and "cardio is already completed" in res[2].lower(), res
+        assert pg.locator('[data-a="resume"]').count() == 0
+    finally:
+        ctx.close()
+
+
+def test_v203_completed_strength_hides_draft_banner(browser, static_url):
+    """Leftover unfinished draft + today's strength workout completed -> no Resume banner (mutation M8)."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 9, 0, 0).getTime();
+          T.S.day = 'thu';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        _seed_leftover_draft(pg)
+        assert pg.locator('.banner [data-a="resume"]').count() == 1
+
+        _seed_completed_thu_session(pg)
+        _seed_leftover_draft(pg)
+        assert pg.locator('.banner').count() == 0
+        assert pg.locator('[data-a="resume"]').count() == 0
+
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.act.resume();
+          return [T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m];
+        }""")
+        assert res[0] == "today" and res[1] is False, res
+        assert res[2] and "workout is already completed" in res[2].lower(), res
     finally:
         ctx.close()

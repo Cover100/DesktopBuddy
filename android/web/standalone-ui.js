@@ -457,7 +457,9 @@
     const now = nowDate(), todayK = DOW[now.getDay()], k = S.day;
     const wk = planFor(iso(now)), day = wk.days[k] || PLAN.days[k] || { session: 'rest', type: 'rest' };
     const isC = !!day.cardio, chg = new Set((wk.diff[k] || []).map(x => x.ex));
-    const dr = todayWorkoutLocked() ? null : S.draft;
+    // Hide a leftover unfinished-workout banner once today's strength workout OR today's cardio is completed
+    const todayDone = todayWorkoutLocked() || todayCardioLocked();
+    const dr = todayDone ? null : S.draft;
     const exs = day.exercises || [], wc = weekCells();
     const wd = wc.filter(c => c.st === 'done' || c.st === 'part').length;
     const cell = wc.find(c => c.k === k);
@@ -572,7 +574,7 @@
       return origActAskGo.apply(this, arguments);
     },
     resume() {
-      if (todayWorkoutLocked()) { S.draft = null; save(); toast(LOCK_MSG); render(); return; }
+      if (todayWorkoutLocked() || todayCardioLocked()) { S.draft = null; save(); toast(todayWorkoutLocked() ? LOCK_MSG : LOCK_CARDIO_MSG); render(); return; }
       return origActResume.apply(this, arguments);
     }
   });
