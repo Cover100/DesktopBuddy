@@ -243,17 +243,25 @@
         '<h2>' + esc(title) + '</h2><p style="margin-bottom:14px">' + esc(sub) + '</p>' +
         '<div class="fs-hdet-body">' + histDetail(it, S.rp.fl.ex) + '</div>' +
         '<div class="fs-stack" style="margin-top:16px">' +
+          (it.t !== 'body' ? '<button class="fs-pri" data-a="heditopen">Edit workout</button>' : '') +
           '<button class="fs-sec" data-a="mkeep" data-af="1">Close</button>' +
           (it.t !== 'body' ? '<button class="fs-del" data-a="hdelask">Delete workout</button>' : '') +
         '</div>'
       );
     }
+    if (m === 'hedit') {
+      return renderHistoryEditSheet();
+    }
     if (m === 'askday') {
-      const day = planFor(iso(nowDate())).days[S.day] || PLAN.days[S.day] || {};
+      const info = selectedDayInfo();
+      const day = info.day || {};
       const card = S.ask === 'startcardio';
       const dn = DNF[DOW.indexOf(S.day)];
       const title = card ? ('Log ' + esc(dn) + '’s cardio?') : ('Start ' + esc(dn) + '’s workout?');
-      const sub = esc(snm(day.session) || (card ? 'Cardio' : 'Workout')) + ' will be logged under today’s date (' + esc(fd(iso(nowDate()))) + ').';
+      const targetDs = info.isPast ? info.ds : iso(nowDate());
+      const sub = info.isPast
+        ? (esc(snm(day.session) || (card ? 'Cardio' : 'Workout')) + ' will be logged under ' + esc(fd(targetDs)) + '.')
+        : (esc(snm(day.session) || (card ? 'Cardio' : 'Workout')) + ' will be logged under today’s date (' + esc(fd(targetDs)) + ').');
       return formSheet(
         '<h2>' + title + '</h2><p>' + sub + '</p>' +
         '<div class="fs-row"><button class="fs-sec" data-a="mkeep" data-af="1">Cancel</button><button class="fs-pri" data-a="askgo">' + (card ? 'Log cardio' : 'Start workout') + '</button></div>'
@@ -1054,7 +1062,8 @@
     } else if (isC) {
       const c = day.cardio;
       const logged = cell && (cell.st === 'done' || cell.st === 'part');
-      const foot = todayCardioLocked() ? lockedFooter('Today’s cardio done') : swSlider('startcardio', 'Log Cardio', 'Log cardio');
+      const isPastDay = !isToday && cell && !cell.future;
+      const foot = (!isPastDay && todayCardioLocked()) ? lockedFooter('Today’s cardio done') : swSlider('startcardio', 'Log Cardio', 'Log cardio');
       h += '<div class="g hero scard' + xf + '"><div class="row"><div class="cap sp">' + esc(snm(day.session)) + ' · ' + DN[DOW.indexOf(k)] + '</div>' + (logged ? '<span class="pill ok" style="height:24px;font-size:11.5px;padding:0 9px">Logged</span>' : '') + '</div><h2>' + title + '</h2><div class="sm mut" style="margin-top:2px">' + (c.mode === 'intervals' ? 'Jog / walk intervals' : c.mode === 'easy_walk' ? 'Easy walk' : 'Incline walk') + ' · ' + c.duration_min + ' min · ' + c.speed_kmh.join('–') + ' km/h · ' + c.incline_pct.join('–') + ' % incline</div><div class="tiles">' + tile(c.mode === 'intervals' ? 'ex-treadmill-run' : 'ex-treadmill', 42) + '</div>' + foot + '</div>';
     } else if (!exs.length) {
       h += '<div class="g hero scard' + xf + '"><div class="cap">REST · ' + k.toUpperCase() + '</div><h2>' + title + '</h2><div class="sm mut" style="margin-top:4px">Rest day — recover and get ready for the next session.</div></div>';
@@ -1066,7 +1075,8 @@
       const po = S.phOpen || { wu: false, cd: false };
       const expBlk = (key, lbl, ids) => '<div class="phx hp-exp' + (po[key] ? ' open' : '') + '"><div><div class="hp-eb"><div class="hp-eh">' + lbl + '</div>' + ids.map(id => '<div class="li2"><span>' + esc(FX[id][0]) + '</span><small>' + esc(FX[id][1]) + '</small></div>').join('') + '</div></div></div>';
       const rows = exs.map(e => '<div class="hp-row"><span class="hp-ic">' + ic(CAT[e.ex][4], 23, 'ic') + '</span><div class="hp-main"><div class="hp-name">' + esc(exLabel(e)) + (chg.has(e.ex) ? ' <span class="tag">Changed</span>' : '') + '</div><div class="hp-sub">' + esc(homeSub(e)) + '</div></div><span class="hp-pill">' + esc(homePill(e)) + '</span></div>').join('');
-      const foot = todayWorkoutLocked() ? lockedFooter('Today’s workout done') : swSlider('start', 'Start Workout', 'Start workout');
+      const isPastDay = !isToday && cell && !cell.future;
+      const foot = (!isPastDay && todayWorkoutLocked()) ? lockedFooter('Today’s workout done') : swSlider('start', 'Start Workout', 'Start workout');
       h += '<div class="g hero scard' + xf + '"><div class="cap">' + esc(snm(day.session)) + ' · ' + DN[DOW.indexOf(k)] + '</div><h2>' + title + '</h2><div class="sm mut">' + exs.length + ' exercises · ~' + (est + wuM + cdM) + ' min</div>' + rir + (bs.length ? '<div style="margin:8px 0 0;display:flex;gap:6px;flex-wrap:wrap">' + bs.map(x => '<span class="badge">' + ic('i-bolt', 14) + CAT[x[0].ex][0].split(' ').slice(-2).join(' ') + ' · ' + x[1].replace('Ready to bump ', '').replace('Ready: ', '') + '</span>').join('') + '</div>' : '') + '<div class="hp-blocks"><button class="hp-bp' + (po.wu ? ' open' : '') + '" data-a="phtg" data-v="wu" aria-expanded="' + !!po.wu + '"><span>Warm-up</span><small>· ' + wuM + ' min</small></button><button class="hp-bp' + (po.cd ? ' open' : '') + '" data-a="phtg" data-v="cd" aria-expanded="' + !!po.cd + '"><span>Cool-down</span><small>· ' + cdM + ' min</small></button></div>' + expBlk('wu', 'Warm-up · ' + wu.length + ' items', wu) + expBlk('cd', 'Cool-down · ' + cd.length + ' stretches', cd) + '<div class="hp-rows">' + rows + '</div>' + foot + '</div>';
     }
 
@@ -1109,41 +1119,968 @@
     return h + '</div></div>' + formTabs('settings');
   };
 
-  // Belt-and-suspenders lockout across ALL workout start entry points
+  // ---------- v2.2.0: #3 Clean Resume & Active Duration, #4 History Edit & Past-Day Dates, #5 Emerald Hero Recap, #6 Repeat Last & Flex Skip ----------
+
+  function selectedDayInfo() {
+    const now = nowDate(), todayK = DOW[now.getDay()], k = S.day || todayK;
+    const wc = weekCells();
+    const cell = wc.find(c => c.k === k) || null;
+    const ds = cell ? cell.ds : iso(now);
+    const isToday = k === todayK;
+    const isPast = !isToday && !!cell && !cell.future;
+    const isFuture = !isToday && !!cell && !!cell.future;
+    const wk = planFor(iso(now));
+    const day = wk.days[k] || PLAN.days[k] || { session: 'rest', type: 'rest' };
+    return { k, ds, isToday, isPast, isFuture, day };
+  }
+
+  function isSelectedStrengthLocked() {
+    const info = selectedDayInfo();
+    if (info.isPast) return !!sessForDate(info.ds);
+    return todayWorkoutLocked();
+  }
+
+  function isSelectedCardioLocked() {
+    const info = selectedDayInfo();
+    if (info.isPast) return !!(info.day && info.day.cardio && cardioForDate(info.ds));
+    return todayCardioLocked();
+  }
+
+  function isDraftLocked(dr) {
+    if (!dr || !dr.wo) return todayWorkoutLocked() || todayCardioLocked();
+    const ds = dr.wo.startDate || (dr.wo.started ? String(dr.wo.started).slice(0, 10) : todayIsoStr());
+    if (ds !== todayIsoStr()) return !!sessForDate(ds);
+    return todayWorkoutLocked() || todayCardioLocked();
+  }
+
+  // --- #3 Active training duration only + paused resume + original start date ---
+  const WORKOUT_SCREENS = new Set(['flex', 'active', 'rest', 'switch', 'final']);
+
+  function isActivelyTraining(w) {
+    return !!(w && !w._paused && !document.hidden && S.modal !== 'quit' && WORKOUT_SCREENS.has(S.screen));
+  }
+
+  function activeDurationMs(w) {
+    if (!w) return 0;
+    const base = typeof w._actMs === 'number' && Number.isFinite(w._actMs) ? w._actMs : Math.max(0, clk() - (w.t0 || clk()));
+    if (w._actLast != null && isActivelyTraining(w)) {
+      const dt = clk() - w._actLast;
+      if (dt > 0 && dt < 30000) return base + dt;
+    }
+    return base;
+  }
+
+  function syncActiveTime(w) {
+    if (!w) return;
+    if (typeof w._actMs !== 'number' || !Number.isFinite(w._actMs)) {
+      w._actMs = Math.max(0, clk() - (w.t0 || clk()));
+    }
+    if (isActivelyTraining(w)) {
+      if (w._actLast != null) {
+        const dt = clk() - w._actLast;
+        if (dt > 0 && dt < 30000) w._actMs += dt;
+      }
+      w._actLast = clk();
+    } else {
+      w._actLast = null;
+    }
+    w.t0 = clk() - w._actMs;
+    const el = document.getElementById('el');
+    if (el) el.textContent = mmss(w._actMs / 1000);
+  }
+
+  setInterval(() => {
+    if (S.wo) syncActiveTime(S.wo);
+  }, 250);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!S.wo) return;
+    if (document.hidden) {
+      if (S.wo._actLast != null) {
+        const dt = clk() - S.wo._actLast;
+        if (dt > 0 && dt < 30000) S.wo._actMs = (S.wo._actMs || 0) + dt;
+      }
+      S.wo._actLast = null;
+      S.wo.t0 = clk() - (S.wo._actMs || 0);
+      save();
+    } else if (isActivelyTraining(S.wo)) {
+      S.wo._actLast = clk();
+      S.wo.t0 = clk() - (S.wo._actMs || 0);
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (!S.wo) return;
+    if (S.wo._actLast != null) {
+      const dt = clk() - S.wo._actLast;
+      if (dt > 0 && dt < 30000) S.wo._actMs = (S.wo._actMs || 0) + dt;
+    }
+    S.wo._actLast = null;
+    S.wo.t0 = clk() - (S.wo._actMs || 0);
+    save();
+  });
+
+  // Suppress beeps while paused so a resumed draft never fires an expired-timer beep
+  const origBeep = beep;
+  window.beep = function() {
+    if (S.wo && S.wo._paused) return;
+    return origBeep.apply(this, arguments);
+  };
+
+  // Snapshot active duration and remaining timer ms on every draft save
+  const origSave = save;
+  window.save = function() {
+    const w = S.wo;
+    if (w) {
+      syncActiveTime(w);
+      if (S.screen === 'rest' && !w._paused && w.restEnd != null) {
+        w._remRest = Math.max(0, w.restEnd - clk());
+      }
+      if (S.screen === 'switch' && !w._paused && w.swEnd != null) {
+        w._remSw = Math.max(0, w.swEnd - clk());
+      }
+      if (S.screen === 'flex' && !w._paused && w.gEnd != null) {
+        w._remG = Math.max(0, w.gEnd - clk());
+      }
+    }
+    return origSave.apply(this, arguments);
+  };
+
+  // Override sessionLine so date = original start date (even past midnight) and duration = active time only
+  const origSessionLine = sessionLine;
+  window.sessionLine = function() {
+    const w = S.wo;
+    if (w) syncActiveTime(w);
+    const ln = origSessionLine.apply(this, arguments);
+    if (w) {
+      const startDate = w.startDate || (w.started ? String(w.started).slice(0, 10) : iso(nowDate()));
+      ln.date = startDate;
+      const actSec = Math.max(1, Math.round(activeDurationMs(w) / 1000));
+      ln.duration_sec = actSec;
+      ln.duration_min = Math.max(1, Math.round(actSec / 60));
+      if (w._savedId) ln.id = w._savedId;
+    }
+    return ln;
+  };
+
+  function unpauseWorkout(silent) {
+    const w = S.wo;
+    if (!w || !w._paused) return;
+    w._paused = false;
+    w._actLast = clk();
+    w.t0 = clk() - (w._actMs || 0);
+    if (S.screen === 'rest') {
+      const rem = typeof w._pauseRem === 'number' ? w._pauseRem : 0;
+      w.restEnd = clk() + Math.max(1000, rem);
+      w.beeped = rem <= 0 ? 1 : 0;
+      delete w._pauseRem;
+    }
+    save();
+    if (!silent) render();
+  }
+
+  function pausedBannerHtml() {
+    if (!S.wo || !S.wo._paused) return '';
+    return '<div class="fs-pause-bar" role="status" aria-live="polite">' +
+      '<span class="fs-pause-txt"><b>Paused</b> · Picked up right where you left off</span>' +
+      '<button class="fs-pause-btn" data-a="unpause">Resume</button>' +
+    '</div>';
+  }
+
+  // --- #4 Helper: persist an updated log record to DB.logs, DB.months, and local FormStore ---
+  function updateLogRecord(updated) {
+    const idx = DB.logs.findIndex(l => l && l.t === updated.t && l.id === updated.id);
+    if (idx >= 0) DB.logs[idx] = updated;
+    else DB.logs.push(updated);
+    const month = (updated.date || iso(nowDate())).slice(0, 7);
+    const monthLines = DB.logs.filter(l => l && (l.date || '').slice(0, 7) === month);
+    const ndjson = monthLines.map(l => JSON.stringify(l).replace(/[\r\n]+/g, ' ')).join('\n');
+    const p = api.putMonth(month, ndjson);
+    DB.months.set(month, { lines: monthLines, bytes: -1 });
+    return p;
+  }
+
+  function ensureResultSaved() {
+    const w = S.wo;
+    if (!w) return null;
+    w._actLast = null;
+    syncActiveTime(w);
+    const ln = sessionLine();
+    if (!w._savedId) {
+      w._savedId = ln.id;
+      w._savedDate = ln.date;
+      api.post(ln).catch(() => {});
+    }
+    return ln;
+  }
+
+  // Wrap leaveBlock so finishing cool-down auto-saves the session before entering Result
+  const origLeaveBlock = leaveBlock;
+  window.leaveBlock = function() {
+    const w = S.wo;
+    const wasCooldown = w && w.blk === 'cooldown';
+    const r = origLeaveBlock.apply(this, arguments);
+    if (wasCooldown && S.screen === 'result' && S.wo) {
+      ensureResultSaved();
+    }
+    return r;
+  };
+
+  // --- #4 History Edit Bottom Sheet ---
+  function renderHistoryEditSheet() {
+    const he = S.hedit;
+    if (!he || !he.orig) return '';
+    const it = he.orig;
+    if (it.t === 'cardio') {
+      const c = he.cardio;
+      return formSheet(
+        '<h2>Edit Cardio</h2><p style="margin-bottom:14px">' + esc(fd(it.date)) + '</p>' +
+        '<div class="fs-hedit-body">' +
+          '<div class="fs-he-field"><label>Mode</label><div class="cseg" role="group">' +
+            Object.keys(CM).map(k => '<button data-a="hecmode" data-v="' + k + '" aria-pressed="' + (c.mode === k) + '">' + CM[k] + '</button>').join('') +
+          '</div></div>' +
+          '<div class="fs-he-grid">' +
+            '<label class="fs-he-in"><span>Minutes</span><input type="number" inputmode="decimal" step="1" min="1" max="300" data-he="cd_dur" value="' + esc(c.duration_min) + '"></label>' +
+            '<label class="fs-he-in"><span>Speed (km/h)</span><input type="number" inputmode="decimal" step="0.5" min="0" max="40" data-he="cd_spd" value="' + esc(c.speed_kmh) + '"></label>' +
+            '<label class="fs-he-in"><span>Incline (%)</span><input type="number" inputmode="decimal" step="0.5" min="0" max="30" data-he="cd_inc" value="' + esc(c.incline_pct) + '"></label>' +
+            '<label class="fs-he-in"><span>Distance (km)</span><input type="number" inputmode="decimal" step="0.1" min="0" max="100" data-he="cd_dist" value="' + esc(c.distance_km) + '"></label>' +
+          '</div>' +
+        '</div>' +
+        '<div class="fs-row" style="margin-top:16px">' +
+          '<button class="fs-sec" data-a="heditcancel">Cancel</button>' +
+          '<button class="fs-pri" data-a="heditsave">Save changes</button>' +
+        '</div>'
+      );
+    }
+
+    const title = snm(it.session) || 'Workout';
+    let exHtml = '';
+    he.ex.forEach((e, ei) => {
+      const cat = CAT[e.ex];
+      const name = cat ? cat[0] : e.ex;
+      const typ = cat ? cat[1] : 'rw';
+      const isRw = typ === 'rw';
+      const isHold = typ === 'hold';
+      exHtml += '<div class="fs-he-ex"><div class="fs-he-exnm">' + esc(name) + '</div>';
+      (e.sets || []).forEach((st, si) => {
+        const wVal = st.weight_kg != null ? st.weight_kg : '';
+        const rVal = isHold ? (st.duration_sec != null ? st.duration_sec : '') : (st.reps != null ? st.reps : '');
+        const lr = isSideSet(e, st);
+        const repInput = (key, side, val) =>
+          '<label class="fs-he-num' + (side ? ' fs-he-side' : '') + '">' +
+          (side ? '<small class="fs-he-sd">' + side + '</small>' : '') +
+          '<input type="number" inputmode="numeric" step="1" min="0" max="999" data-he="' + key + '" data-ei="' + ei + '" data-si="' + si + '" aria-label="' + esc(name) + ' set ' + (si + 1) + (side ? ' ' + (side === 'L' ? 'left' : 'right') + ' reps' : isHold ? ' seconds' : ' reps') + '" value="' + esc(val) + '">' +
+          (side ? '' : '<small>' + (isHold ? 'sec' : 'reps') + '</small>') + '</label>';
+        exHtml += '<div class="fs-he-set' + (lr ? ' fs-he-lr' : '') + '">' +
+          '<span class="fs-he-slbl">Set ' + (si + 1) + '</span>' +
+          (isRw ? '<label class="fs-he-num"><input type="number" inputmode="decimal" step="0.5" min="0" max="500" data-he="w" data-ei="' + ei + '" data-si="' + si + '" aria-label="' + esc(name) + ' set ' + (si + 1) + ' weight kg" value="' + esc(wVal) + '"><small>kg</small></label>' : '') +
+          (lr
+            ? repInput('rl', 'L', st.reps_l != null ? st.reps_l : (st.reps != null ? st.reps : '')) +
+              repInput('rr', 'R', st.reps_r != null ? st.reps_r : (st.reps != null ? st.reps : ''))
+            : repInput(isHold ? 'd' : 'r', '', rVal)) +
+        '</div>';
+      });
+      exHtml += '</div>';
+    });
+
+    const rateRow = (k, lbl, lo, hi, val) =>
+      '<div class="fs-he-rate"><div class="fs-res-lbl">' + lbl + '</div>' +
+      '<div class="fs-res-btns" role="group" aria-label="' + lbl + '">' +
+        [1, 2, 3, 4, 5].map(n => '<button type="button" data-a="herate" data-k="' + k + '" data-v="' + n + '" aria-pressed="' + (val === n) + '">' + n + '</button>').join('') +
+      '</div>' +
+      '<div class="fs-res-caps"><span>' + lo + '</span><span>' + hi + '</span></div></div>';
+
+    return formSheet(
+      '<h2>Edit ' + esc(title) + '</h2><p style="margin-bottom:12px">' + esc(fd(it.date)) + ' · Update weights, reps or notes</p>' +
+      '<div class="fs-hedit-body">' +
+        exHtml +
+        rateRow('effort_rpe', 'EFFORT (RPE 1–5)', '1 · Easy', '5 · Max effort', he.effort_rpe) +
+        rateRow('energy', 'ENERGY (1–5)', '1 · Low', '5 · High', he.energy) +
+        '<div class="fs-he-rate"><div class="fs-res-lbl">WORKOUT NOTES</div>' +
+          '<textarea class="fs-res-ta" data-he="notes" maxlength="500" placeholder="How did it feel?" aria-label="Workout notes">' + esc(he.notes || '') + '</textarea>' +
+        '</div>' +
+      '</div>' +
+      '<div class="fs-row" style="margin-top:14px">' +
+        '<button class="fs-sec" data-a="heditcancel">Cancel</button>' +
+        '<button class="fs-pri" data-a="heditsave">Save changes</button>' +
+      '</div>'
+    );
+  }
+
+  // Live input listener for History Edit modal fields
+  APP.addEventListener('input', e => {
+    const el = e.target;
+    if (!el || !el.dataset || !el.dataset.he || !S.hedit) return;
+    const k = el.dataset.he;
+    if (k === 'notes') {
+      S.hedit.notes = el.value;
+      return;
+    }
+    if (k.startsWith('cd_') && S.hedit.cardio) {
+      const map = { cd_dur: 'duration_min', cd_spd: 'speed_kmh', cd_inc: 'incline_pct', cd_dist: 'distance_km' };
+      S.hedit.cardio[map[k]] = el.value;
+      return;
+    }
+    const ei = parseInt(el.dataset.ei, 10), si = parseInt(el.dataset.si, 10);
+    const st = S.hedit.ex[ei] && S.hedit.ex[ei].sets[si];
+    if (!st) return;
+    if (k === 'w') st.weight_kg = el.value;
+    else if (k === 'd') st.duration_sec = el.value;
+    else if (k === 'r') st.reps = el.value;
+    else if (k === 'rl') st.reps_l = el.value;
+    else if (k === 'rr') st.reps_r = el.value;
+  });
+
+  // Per-side set (History Edit): logged L/R reps, or a per-side exercise logged as a single reps value
+  function isSideSet(e, st) {
+    const cat = CAT[e.ex];
+    if (cat && cat[1] === 'hold') return false;
+    return st.reps_l != null || st.reps_r != null || isLR(e.ex);
+  }
+
+  // Strict whole-number check: blank / whitespace / non-integer / out of 0–999 -> null
+  function parseRepCount(raw) {
+    if (raw == null) return null;
+    const s = String(raw).trim();
+    if (!/^\d+$/.test(s)) return null;
+    const n = Number(s);
+    return n >= 0 && n <= 999 ? n : null;
+  }
+
+  // --- #5 Post-Workout Summary — Option 1: Emerald Hero Recap ---
+  function prevBestExcluding(exId, excludeId) {
+    let b = null;
+    sess().forEach(s => {
+      if (!s || s.id === excludeId) return;
+      (s.ex || []).forEach(e => {
+        if (e.ex !== exId) return;
+        (e.sets || []).forEach(r => {
+          if (!r || r.completed === false) return;
+          const v = Number(r.duration_sec != null ? r.duration_sec : r.reps);
+          const w = wOf(exId, r);
+          if (!Number.isFinite(v)) return;
+          if (!b || w > b.w || (w === b.w && v > b.v)) b = { w, v };
+        });
+      });
+    });
+    return b;
+  }
+
+  function sessionNewPRs(ln) {
+    const out = [];
+    if (!ln || !Array.isArray(ln.ex)) return out;
+    ln.ex.forEach(e => {
+      const prev = prevBestExcluding(e.ex, ln.id);
+      if (!prev) return;
+      let top = null;
+      (e.sets || []).forEach(r => {
+        if (!r || r.completed === false) return;
+        const v = Number(r.duration_sec != null ? r.duration_sec : r.reps);
+        const w = wOf(e.ex, r);
+        if (!Number.isFinite(v)) return;
+        if (!top || w > top.w || (w === top.w && v > top.v)) top = { w, v, r };
+      });
+      if (!top) return;
+      if (top.w > prev.w || (top.w === prev.w && top.v > prev.v)) {
+        const cat = CAT[e.ex];
+        const nm = cat ? cat[0] : e.ex;
+        const isHold = cat && cat[1] === 'hold';
+        const isRw = cat && cat[1] === 'rw';
+        const nSets = (e.sets || []).filter(s => s && s.completed !== false).length;
+        const detail = isHold
+          ? (Math.round(top.v) + 's')
+          : (isRw && top.w > 0 ? (fk(top.w) + ' kg × ' + Math.round(top.v)) : (nSets + '×' + Math.round(top.v) + ' BW'));
+        out.push({ ex: e.ex, label: nm + ' · ' + detail });
+      }
+    });
+    return out;
+  }
+
+  function sessionVolDelta(ln) {
+    const curVol = volume(ln);
+    if (!(curVol > 0)) return null;
+    const prior = sess()
+      .filter(s => s && s.id !== ln.id && s.session === ln.session)
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+      .pop();
+    if (!prior) return null;
+    const prevVol = volume(prior);
+    if (!(prevVol > 0)) return null;
+    const pct = Math.round(((curVol - prevVol) / prevVol) * 100);
+    if (!Number.isFinite(pct) || pct === 0) return null;
+    return (pct > 0 ? '+' : '−') + Math.abs(pct) + '%';
+  }
+
+  window.vResult = function() {
+    const w = S.wo;
+    if (!w) return '';
+    const ln = sessionLine();
+    const sessNm = snm(w.session) || 'Workout';
+    const dayIdx = DOW.indexOf(w.day);
+    const dayShort = dayIdx >= 0 ? DN[dayIdx].toUpperCase() : String(w.day || '').toUpperCase();
+    const exCount = (ln.ex || []).length;
+    const setCount = (ln.ex || []).reduce((a, e) => a + (e.sets ? e.sets.length : 0), 0);
+    const loggedAt = fmtClockTime(ln.started_at, ln.duration_sec) || fmtClockTime(w.started, ln.duration_sec);
+    const durStr = mmss(ln.duration_sec || 0);
+    const vol = volume(ln);
+    const volDelta = sessionVolDelta(ln);
+    const wuSt = (ln.warmup && ln.warmup.status) || 'skipped';
+    const cdSt = (ln.cooldown && ln.cooldown.status) || 'skipped';
+    const flexDone = wuSt === 'done' && cdSt === 'done';
+    const flexSkip = wuSt === 'skipped' && cdSt === 'skipped';
+    const flexLabel = flexDone ? (ic('i-check', 16) + '<span>Done</span>') : flexSkip ? '<span>Skipped</span>' : '<span>Partial</span>';
+    const prsList = sessionNewPRs(ln);
+
+    const statusChip = (lbl, st) => {
+      const ok = st === 'done' || st === 'partial';
+      const stTxt = st === 'done' ? 'done' : st === 'partial' ? 'partial' : 'skipped';
+      return '<div class="fs-res-chip' + (ok ? ' ok' : ' skip') + '">' +
+        (ok ? ic('i-check', 13) : '') +
+        '<b>' + lbl + '</b><span>· ' + stTxt + '</span></div>';
+    };
+
+    const rateGroup = (k, lbl, lo, hi, val) =>
+      '<div class="fs-res-grp">' +
+        '<div class="fs-res-lbl">' + lbl + '</div>' +
+        '<div class="fs-res-btns" role="group" aria-label="' + lbl + '">' +
+          [1, 2, 3, 4, 5].map(n => '<button type="button" data-a="rate" data-k="' + k + '" data-v="' + n + '" aria-pressed="' + (val === n) + '">' + n + '</button>').join('') +
+        '</div>' +
+        '<div class="fs-res-caps"><span>' + lo + '</span><span>' + hi + '</span></div>' +
+      '</div>';
+
+    return '<div class="full fs-res">' +
+      '<div class="fs-res-hd">' +
+        '<div class="fs-res-htxt">' +
+          '<h1>Workout <em>Result</em></h1>' +
+          '<div class="fs-res-sub">' + esc(sessNm) + ' · ' + esc(fd(ln.date)) + '</div>' +
+        '</div>' +
+        '<button class="fs-res-x" data-a="resclose" aria-label="Close workout summary">' + ic('i-x', 22) + '</button>' +
+      '</div>' +
+
+      '<div class="fs-res-hero">' +
+        '<div class="fs-res-htop">' +
+          '<span class="fs-res-eye">' + esc(sessNm.toUpperCase()) + ' · ' + esc(dayShort) + '</span>' +
+          '<span class="fs-res-done">' + ic('i-check', 13) + 'Completed</span>' +
+        '</div>' +
+        '<h2 class="fs-res-title">Session <em>Complete</em></h2>' +
+        '<div class="fs-res-meta">' + exCount + ' ' + (exCount === 1 ? 'exercise' : 'exercises') + ' · ' + setCount + ' ' + (setCount === 1 ? 'set' : 'sets') + (loggedAt ? ' · Logged ' + esc(loggedAt) : '') + '</div>' +
+        '<div class="fs-res-tiles">' +
+          '<div class="fs-res-tile"><b>' + esc(durStr) + '</b><span>duration</span></div>' +
+          '<div class="fs-res-tile"><b>' + esc(nf(vol)) + '</b><span class="fs-res-vrow">kg volume' + (volDelta ? '<i class="fs-res-dpill">' + esc(volDelta) + '</i>' : '') + '</span></div>' +
+          '<div class="fs-res-tile"><b class="fs-res-flx">' + flexLabel + '</b><span>flexibility</span></div>' +
+        '</div>' +
+        (prsList.length
+          ? '<div class="fs-res-prs"><div class="fs-res-prh">★ ' + prsList.length + ' NEW ' + (prsList.length === 1 ? 'PR' : 'PRS') + '</div>' +
+            '<div class="fs-res-prlist">' + prsList.map(p => '<span class="fs-res-prpill">★ ' + esc(p.label) + '</span>').join('') + '</div></div>'
+          : '') +
+        '<div class="fs-res-chips">' + statusChip('Warm-up', wuSt) + statusChip('Cool-down', cdSt) + '</div>' +
+      '</div>' +
+
+      '<div class="fs-res-feel">' +
+        '<div class="fs-res-fh"><h3>How did it <em>feel?</em></h3><span>Optional</span></div>' +
+        rateGroup('rpe', 'EFFORT (RPE 1–5)', '1 · Easy', '5 · Max effort', w.rpe) +
+        rateGroup('energy', 'ENERGY (1–5)', '1 · Low', '5 · High', w.energy) +
+        '<div class="fs-res-grp">' +
+          '<div class="fs-res-lbl">WORKOUT NOTES</div>' +
+          '<textarea id="nt" class="fs-res-ta" data-i="notes" maxlength="500" placeholder="How did it feel?" aria-label="Workout notes">' + esc(w.notes || '') + '</textarea>' +
+        '</div>' +
+      '</div>' +
+
+      '<button class="fs-res-cta" data-a="finish">Save &amp; Close</button>' +
+    '</div>';
+  };
+
+  // --- #6 Cardio "Repeat last" chip + past-day target banner ---
+  const origVCardioV21 = window.vCardio;
+  window.vCardio = function() {
+    let html = origVCardioV21();
+    const lastCardio = kind('cardio').slice(-1)[0] || null;
+    if (lastCardio) {
+      const chip = '<button class="fs-repeat-chip" data-a="crepeat" aria-label="Repeat last cardio session">' + ic('i-redo', 14) + '<span>Repeat last</span></button>';
+      html = html.replace(/(<div class="hd th"><div class="hl">[\s\S]*?<\/h1><\/div>)/, '$1' + chip);
+    }
+    if (S.cd && S.cd._targetDate && S.cd._targetDate !== todayIsoStr()) {
+      const pill = '<div class="fs-cd-date-pill"><span>Logging for <b>' + esc(fd(S.cd._targetDate)) + '</b></span><button type="button" data-a="cdclear" aria-label="Reset to today">Today</button></div>';
+      html = html.replace('<div class="g ccard">', pill + '<div class="g ccard">');
+    }
+    return html;
+  };
+
+  // --- #6 Warm-up / Cool-down top bar: compact "1 of N" counter + subtle "Skip" control ---
+  window.gTop = function(w, b, k, n) {
+    const pct = Math.round(k / Math.max(1, n) * 100);
+    const st = gSteps(w, b)[k];
+    const items = blockItems(w, b);
+    const ix = st ? Math.max(0, items.indexOf(st.id)) : Math.min(k, Math.max(0, items.length - 1));
+    const blkLbl = b === 'warmup' ? 'Warm-up' : 'Cool-down';
+    return '<div class="top fs-ftop">' +
+      '<span class="setc fs-flex-cnt" aria-label="' + blkLbl + ' ' + (ix + 1) + ' of ' + items.length + '">' + (ix + 1) + ' of ' + items.length + '</span>' +
+      '<div class="pbar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i><b>' + pct + '%</b></div>' +
+      '<span class="el" id="el">' + mmss(activeDurationMs(w) / 1000) + '</span>' +
+      '<button class="fs-flex-skip" data-a="flexskip" aria-label="Skip ' + blkLbl.toLowerCase() + '">Skip</button>' +
+      '<button class="xb" data-a="quit" aria-label="Close workout">' + ic('i-x', 24) + '</button>' +
+    '</div>';
+  };
+
+  // Wrap vFlex, vActive, vRest, vFinal so per-side flex gets compact "1 of N" + Skip, and paused banner shows cleanly
+  const origVFlex = vFlex;
+  window.vFlex = function() {
+    let html = origVFlex.apply(this, arguments);
+    const w = S.wo;
+    if (w) {
+      const b = w.blk, items = blockItems(w, b), st = gSteps(w, b)[w.gi];
+      const ix = st ? Math.max(0, items.indexOf(st.id)) : 0;
+      const blkLbl = b === 'warmup' ? 'Warm-up' : 'Cool-down';
+      // Inject compact step counter + Skip on per-side stretches that render via sideTop
+      if (html.indexOf('data-a="flexskip"') < 0) {
+        html = html.replace(
+          /<button class="xb" data-a="quit"/,
+          '<span class="fs-flex-cnt" aria-label="' + blkLbl + ' ' + (ix + 1) + ' of ' + items.length + '">' + (ix + 1) + ' of ' + items.length + '</span>' +
+          '<button class="fs-flex-skip" data-a="flexskip" aria-label="Skip ' + blkLbl.toLowerCase() + '">Skip</button>' +
+          '<button class="xb" data-a="quit"'
+        );
+      }
+      if (w._paused) {
+        html = html.replace('<div class="full">', '<div class="full">' + pausedBannerHtml());
+      }
+    }
+    return html;
+  };
+
+  const origVActive = vActive;
+  window.vActive = function() {
+    let html = origVActive.apply(this, arguments);
+    if (S.wo && S.wo._paused) {
+      html = html.replace('<div class="full">', '<div class="full">' + pausedBannerHtml());
+    }
+    return html;
+  };
+
+  const origVRest = vRest;
+  window.vRest = function() {
+    let html = origVRest.apply(this, arguments);
+    const w = S.wo;
+    if (w && w._paused) {
+      const remS = Math.max(0, Math.ceil((w._pauseRem || 0) / 1000));
+      html = html.replace(/<div class="cdn" id="rest">[^<]*/, '<div class="cdn" id="rest-paused">' + remS);
+      html = html.replace('<div class="full">', '<div class="full">' + pausedBannerHtml());
+    }
+    return html;
+  };
+
+  const origVFinal = vFinal;
+  window.vFinal = function() {
+    let html = origVFinal.apply(this, arguments);
+    if (S.wo && S.wo._paused) {
+      html = html.replace('<div class="full">', '<div class="full">' + pausedBannerHtml());
+    }
+    return html;
+  };
+
+  // --- Belt-and-suspenders lockout + Past-day real-date start + Clean Resume + v2.2.0 actions ---
   const LOCK_MSG = 'Today’s workout is already completed';
   const LOCK_CARDIO_MSG = 'Today’s cardio is already completed';
+  const PAST_LOCK_MSG = 'That day’s workout is already completed';
+  const PAST_CARDIO_LOCK_MSG = 'That day’s cardio is already completed';
+
   const origStartWorkout = startWorkout;
   window.startWorkout = function() {
-    if (todayWorkoutLocked()) { toast(LOCK_MSG); return; }
-    return origStartWorkout.apply(this, arguments);
+    const info = selectedDayInfo();
+    if (isSelectedStrengthLocked()) {
+      toast(info.isPast ? PAST_LOCK_MSG : LOCK_MSG);
+      return;
+    }
+    const r = origStartWorkout.apply(this, arguments);
+    if (S.wo) {
+      const nd = nowDate();
+      const targetDs = info.isPast ? info.ds : iso(nd);
+      S.wo.startDate = targetDs;
+      S.wo.id = targetDs.replace(/-/g, '') + '-' + S.wo.session;
+      S.wo.started = targetDs + 'T' + p2(nd.getHours()) + ':' + p2(nd.getMinutes()) + ':' + p2(nd.getSeconds()) + '+10:00';
+      S.wo._actMs = 0;
+      S.wo._actLast = clk();
+      S.wo._paused = false;
+      S.wo.t0 = clk();
+      save();
+    }
+    return r;
   };
+
   const origActStart = act.start;
   const origActStartCardio = act.startcardio;
   const origActSliderGo = act.sliderGo;
   const origActAskGo = act.askgo;
-  const origActResume = act.resume;
+  const origActMend = act.mend;
+  const origActDone = act.done;
+  const origActGready = act.gready;
+  const origActGdone = act.gdone;
+  const origActNext = act.next;
+  const origActFinalgo = act.finalgo;
+  const origActHold = act.hold;
+  const origActTabV22 = act.tab;
+
   Object.assign(act, {
+    tab(v) {
+      if (v === 'cardio' && S.cd) {
+        delete S.cd._targetDate;
+        delete S.cd._targetSession;
+      }
+      return origActTabV22.apply(this, arguments);
+    },
     start() {
-      if (todayWorkoutLocked()) { toast(LOCK_MSG); render(); return; }
+      const info = selectedDayInfo();
+      if (isSelectedStrengthLocked()) { toast(info.isPast ? PAST_LOCK_MSG : LOCK_MSG); render(); return; }
       return origActStart.apply(this, arguments);
     },
     startcardio() {
-      if (todayCardioLocked()) { toast(LOCK_CARDIO_MSG); render(); return; }
-      return origActStartCardio.apply(this, arguments);
+      const info = selectedDayInfo();
+      if (isSelectedCardioLocked()) { toast(info.isPast ? PAST_CARDIO_LOCK_MSG : LOCK_CARDIO_MSG); render(); return; }
+      const r = origActStartCardio.apply(this, arguments);
+      if (S.cd) {
+        if (info.isPast) {
+          S.cd._targetDate = info.ds;
+          S.cd._targetSession = info.day.session || 'cardio_a';
+        } else {
+          delete S.cd._targetDate;
+          delete S.cd._targetSession;
+        }
+        render();
+      }
+      return r;
     },
     sliderGo(a) {
-      if (a === 'start' && todayWorkoutLocked()) { toast(LOCK_MSG); render(); return; }
-      if (a === 'startcardio' && todayCardioLocked()) { toast(LOCK_CARDIO_MSG); render(); return; }
+      const info = selectedDayInfo();
+      if (a === 'start' && isSelectedStrengthLocked()) { toast(info.isPast ? PAST_LOCK_MSG : LOCK_MSG); render(); return; }
+      if (a === 'startcardio' && isSelectedCardioLocked()) { toast(info.isPast ? PAST_CARDIO_LOCK_MSG : LOCK_CARDIO_MSG); render(); return; }
       return origActSliderGo.apply(this, arguments);
     },
     askgo() {
-      if (S.ask === 'start' && todayWorkoutLocked()) { S.modal = null; S.ask = null; toast(LOCK_MSG); render(); return; }
-      if (S.ask === 'startcardio' && todayCardioLocked()) { S.modal = null; S.ask = null; toast(LOCK_CARDIO_MSG); render(); return; }
+      const info = selectedDayInfo();
+      if (S.ask === 'start' && isSelectedStrengthLocked()) { S.modal = null; S.ask = null; toast(info.isPast ? PAST_LOCK_MSG : LOCK_MSG); render(); return; }
+      if (S.ask === 'startcardio' && isSelectedCardioLocked()) { S.modal = null; S.ask = null; toast(info.isPast ? PAST_CARDIO_LOCK_MSG : LOCK_CARDIO_MSG); render(); return; }
       return origActAskGo.apply(this, arguments);
     },
     resume() {
-      if (todayWorkoutLocked() || todayCardioLocked()) { S.draft = null; save(); toast(todayWorkoutLocked() ? LOCK_MSG : LOCK_CARDIO_MSG); render(); return; }
-      return origActResume.apply(this, arguments);
+      if (!S.draft || !S.draft.wo) return;
+      if (isDraftLocked(S.draft)) {
+        S.draft = null;
+        save();
+        toast(todayWorkoutLocked() ? LOCK_MSG : LOCK_CARDIO_MSG);
+        render();
+        return;
+      }
+      const draftAt = S.draft.at || clk();
+      const w = S.draft.wo;
+      S.wo = w;
+      S.screen = S.draft.screen;
+      S.draft = null;
+      S.hold = null;
+
+      // Preserve active training time only (never count closed-app / overnight gaps)
+      if (typeof w._actMs !== 'number' || !Number.isFinite(w._actMs)) {
+        w._actMs = Math.max(0, Math.min(draftAt - (w.t0 || draftAt), 4 * 3600 * 1000));
+      }
+      w._actLast = null;
+      w._paused = true;
+      w.t0 = clk() - w._actMs;
+
+      // Resume paused on the exact set/stretch without expired-timer beep or auto-advance
+      if (S.screen === 'flex') {
+        if (w.gi == null) w.gi = 0;
+        w.gph = 'ready';
+        w.gEnd = null;
+        w.hT0 = null;
+      } else if (S.screen === 'switch') {
+        if (w.ld === 'g') {
+          w.ld = 0; S.screen = 'flex'; w.gph = 'ready';
+        } else if (w.ld === 'hold') {
+          w.ld = 0; S.screen = 'active';
+        } else if (w.gsw) {
+          w.gsw = 0; S.screen = 'flex'; w.gph = 'ready';
+        } else {
+          w.sph = SIDE_ORDER[1]; w.sv = w.s1; S.screen = 'active';
+        }
+        w.swEnd = null;
+      } else if (S.screen === 'rest') {
+        if (w.si >= w.steps.length - 1) {
+          afterFinalSet();
+          w.gph = 'ready';
+        } else {
+          const rem = typeof w._remRest === 'number'
+            ? Math.max(0, w._remRest)
+            : Math.max(0, (w.restEnd || draftAt) - draftAt);
+          w._pauseRem = rem;
+          w.restEnd = clk() + 3600 * 1000; // prevents tick() expiry / beep / auto-advance while paused
+          w.beeped = 0;
+        }
+      }
+      save();
+      render();
+    },
+    unpause() {
+      unpauseWorkout(false);
+    },
+    done() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActDone.apply(this, arguments);
+    },
+    gready() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActGready.apply(this, arguments);
+    },
+    gdone() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActGdone.apply(this, arguments);
+    },
+    next() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActNext.apply(this, arguments);
+    },
+    finalgo() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActFinalgo.apply(this, arguments);
+    },
+    hold() {
+      if (S.wo && S.wo._paused) unpauseWorkout(true);
+      return origActHold.apply(this, arguments);
+    },
+    flexskip() {
+      const w = S.wo;
+      if (!w || S.screen !== 'flex') return;
+      if (w._paused) unpauseWorkout(true);
+      w.gph = 'ready';
+      w.gEnd = null;
+      w.gsw = 0;
+      w.ld = 0;
+      w.hT0 = null;
+      w[w.blk + 'Skipped'] = true;
+      leaveBlock();
+      save();
+      render();
+    },
+    mend() {
+      const r = origActMend.apply(this, arguments);
+      if (S.screen === 'result' && S.wo) {
+        ensureResultSaved();
+        render();
+      }
+      return r;
+    },
+    finish() {
+      const w = S.wo;
+      if (!w) return;
+      const ln = sessionLine();
+      const alreadySaved = !!w._savedId;
+      S.wo = null;
+      S.screen = 'today';
+      if (ln.date) {
+        const dObj = dd(ln.date);
+        if (dObj && !isNaN(dObj.getTime())) S.day = DOW[dObj.getDay()];
+      }
+      save();
+      const req = alreadySaved ? updateLogRecord(ln) : api.post(ln);
+      req.then(() => {
+        toast(('Saved to Form · ' + snm(ln.session)).replace(/ /g, ' '));
+        api.react({ event: 'workout_done', session: ln.session });
+      }).catch(err => {
+        if (!alreadySaved) DB.logs = DB.logs.filter(x => x !== ln);
+        toast('Save failed (' + err.message + ') — not saved to Form', 't503', 5000);
+        render();
+      });
+      render();
+    },
+    resclose() {
+      const w = S.wo;
+      if (w) {
+        const ln = sessionLine();
+        if (w._savedId) {
+          updateLogRecord(ln).catch(() => {});
+        } else {
+          api.post(ln).catch(() => {});
+        }
+        if (ln.date) {
+          const dObj = dd(ln.date);
+          if (dObj && !isNaN(dObj.getTime())) S.day = DOW[dObj.getDay()];
+        }
+      }
+      S.wo = null;
+      S.modal = null;
+      S.screen = 'today';
+      save();
+      render();
+    },
+    csave() {
+      pulseEl('[data-a="csave"]');
+      const c = S.cd, nd = nowDate();
+      const targetDs = c._targetDate || iso(nd);
+      const dk = DOW[dd(targetDs).getDay()];
+      const day = planFor(targetDs).days[dk] || PLAN.days[dk] || { session: 'cardio_a' };
+      const sessKey = c._targetSession || day.session;
+      const ln = {
+        t: 'cardio',
+        id: cardioId(targetDs.replace(/-/g, '') + '-' + sessKey),
+        date: targetDs,
+        session: sessKey,
+        mode: c.mode,
+        duration_min: +c.duration_min,
+        speed_kmh: +c.speed_kmh,
+        incline_pct: +c.incline_pct
+      };
+      if (c.distance_km !== '' && c.distance_km != null) ln.distance_km = +c.distance_km;
+      delete c._targetDate;
+      delete c._targetSession;
+      api.post(ln).then(() => {
+        toast('Cardio saved');
+        api.react({ event: 'workout_done', session: ln.session });
+        render();
+      }).catch(err => {
+        DB.logs = DB.logs.filter(x => x !== ln);
+        toast('Cardio save failed (' + err.message + ')', 't503', 5000);
+        render();
+      });
+      toast('Saving…');
+    },
+    cdclear() {
+      if (S.cd) {
+        delete S.cd._targetDate;
+        delete S.cd._targetSession;
+      }
+      render();
+    },
+    crepeat() {
+      const last = kind('cardio').slice(-1)[0];
+      if (!last) return;
+      initCd();
+      S.cd.mode = CM[last.mode] ? last.mode : 'zone2_walk';
+      S.cd.duration_min = Number(last.duration_min) || 30;
+      S.cd.speed_kmh = Number(last.speed_kmh) || 5.5;
+      S.cd.incline_pct = Number(last.incline_pct) || 0;
+      S.cd.distance_km = last.distance_km != null && Number.isFinite(Number(last.distance_km)) ? Number(last.distance_km) : '';
+      toast('Filled from last cardio');
+      render();
+    },
+    heditopen() {
+      const it = histAnyItem(S.hk);
+      if (!it || it.t === 'body') return;
+      if (it.t === 'cardio') {
+        S.hedit = {
+          key: S.hk,
+          orig: it,
+          cardio: {
+            mode: CM[it.mode] ? it.mode : 'zone2_walk',
+            duration_min: it.duration_min != null ? it.duration_min : 30,
+            speed_kmh: it.speed_kmh != null ? it.speed_kmh : 5.5,
+            incline_pct: it.incline_pct != null ? it.incline_pct : 0,
+            distance_km: it.distance_km != null ? it.distance_km : ''
+          }
+        };
+      } else {
+        S.hedit = {
+          key: S.hk,
+          orig: it,
+          ex: clone(it.ex || []),
+          effort_rpe: Number(it.effort_rpe) >= 1 ? Math.round(Number(it.effort_rpe)) : null,
+          energy: Number(it.energy) >= 1 ? Math.round(Number(it.energy)) : null,
+          notes: it.notes || ''
+        };
+      }
+      S.modal = 'hedit';
+      render();
+    },
+    heditcancel() {
+      S.hedit = null;
+      S.modal = 'hdetail';
+      render();
+    },
+    hecmode(v) {
+      if (S.hedit && S.hedit.cardio && CM[v]) {
+        S.hedit.cardio.mode = v;
+        render();
+      }
+    },
+    herate(v, el) {
+      if (!S.hedit) return;
+      const k = el.dataset.k, n = +v;
+      S.hedit[k] = S.hedit[k] === n ? null : n;
+      render();
+    },
+    heditsave() {
+      const he = S.hedit;
+      if (!he || !he.orig) return;
+      const orig = he.orig;
+      if (orig.t === 'cardio') {
+        const c = he.cardio;
+        const dur = Number(c.duration_min), spd = Number(c.speed_kmh), inc = Number(c.incline_pct);
+        if (!Number.isFinite(dur) || dur <= 0 || dur > 600 || !Number.isFinite(spd) || spd < 0 || spd > 50 || !Number.isFinite(inc) || inc < 0 || inc > 40) {
+          toast('Check cardio numbers');
+          return;
+        }
+        const updated = Object.assign({}, orig, {
+          mode: c.mode,
+          duration_min: dur,
+          speed_kmh: spd,
+          incline_pct: inc
+        });
+        if (c.distance_km !== '' && c.distance_km != null) {
+          const dk = Number(c.distance_km);
+          if (!Number.isFinite(dk) || dk < 0 || dk > 200) { toast('Check distance'); return; }
+          updated.distance_km = dk;
+        } else {
+          delete updated.distance_km;
+        }
+        S.hedit = null;
+        S.modal = null;
+        updateLogRecord(updated).then(() => toast('Workout updated')).catch(err => toast('Update failed (' + err.message + ')', 't503', 5000));
+        render();
+        return;
+      }
+
+      // Strength session validation & save
+      const cleanEx = [];
+      for (const e of he.ex) {
+        const cat = CAT[e.ex];
+        const typ = cat ? cat[1] : 'rw';
+        const isRw = typ === 'rw';
+        const isHold = typ === 'hold';
+        const cleanSets = [];
+        for (const st of (e.sets || [])) {
+          const sCopy = Object.assign({}, st);
+          if (isRw) {
+            const wv = Number(st.weight_kg);
+            if (!Number.isFinite(wv) || wv < 0 || wv > 500) { toast('Enter a valid weight (0–500 kg)'); return; }
+            sCopy.weight_kg = +wv.toFixed(2);
+          }
+          if (isHold) {
+            const dv = Number(st.duration_sec);
+            if (!Number.isFinite(dv) || dv < 0 || dv > 999) { toast('Enter valid seconds (0–999)'); return; }
+            sCopy.duration_sec = Math.round(dv);
+          } else if (isSideSet(e, st)) {
+            // Per-side: keep L and R independent; reps = lower of the two
+            const l = parseRepCount(st.reps_l != null ? st.reps_l : st.reps);
+            const r = parseRepCount(st.reps_r != null ? st.reps_r : st.reps);
+            if (l == null || r == null) { toast('Enter valid left and right reps (0–999)'); return; }
+            sCopy.reps_l = l;
+            sCopy.reps_r = r;
+            sCopy.reps = Math.min(l, r);
+          } else {
+            const rInt = parseRepCount(st.reps);
+            if (rInt == null) { toast('Enter valid reps (0–999)'); return; }
+            sCopy.reps = rInt;
+          }
+          cleanSets.push(sCopy);
+        }
+        cleanEx.push({ ex: e.ex, sets: cleanSets });
+      }
+      const updated = Object.assign({}, orig, {
+        ex: cleanEx,
+        effort_rpe: he.effort_rpe || null,
+        energy: he.energy || null,
+        notes: String(he.notes || '').slice(0, 500)
+      });
+      S.hedit = null;
+      S.modal = null;
+      updateLogRecord(updated).then(() => toast('Workout updated')).catch(err => toast('Update failed (' + err.message + ')', 't503', 5000));
+      render();
     }
   });
 })();

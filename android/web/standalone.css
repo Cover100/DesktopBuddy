@@ -943,3 +943,594 @@ body {
     font-size: 11.5px;
   }
 }
+
+/* ---------- v2.2.0: Paused Resume Banner ---------- */
+.fs-pause-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 0 0 10px;
+  border-radius: 14px;
+  background: #EAF5EE;
+  border: 1px solid #C6E2D1;
+  color: #04392B;
+  font-size: 12.5px;
+}
+.fs-pause-txt b {
+  font-weight: 800;
+}
+.fs-pause-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #04392B;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 0;
+  flex: none;
+}
+
+/* ---------- v2.2.0: Warm-up / Cool-down Top Bar (1 of N + Skip) ---------- */
+.fs-ftop {
+  gap: 8px;
+}
+.fs-flex-cnt {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #04392B;
+  background: #E8F3EC;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex: none;
+}
+.fs-flex-skip {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid #CFE0D5;
+  color: #34433B;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+}
+.fs-flex-skip:active {
+  background: #EAF2ED;
+}
+
+/* ---------- v2.2.0: Cardio Repeat Last Chip & Narrow Steppers ---------- */
+.fs-repeat-chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #E8F3EC;
+  border: 1px solid #C5DEC9;
+  color: #04392B;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+.fs-repeat-chip:active {
+  background: #D6EBDF;
+}
+.fs-cd-date-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: #EAF5EE;
+  border: 1px solid #CBE2D4;
+  color: #04392B;
+  font-size: 12.5px;
+}
+.fs-cd-date-pill button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #C4D9CC;
+  color: #04392B;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 380px) {
+  .ccard {
+    padding: 14px 12px;
+  }
+  .ccard .crow {
+    gap: 6px;
+  }
+  .ccard .crow label {
+    min-width: 62px;
+    font-size: 13px;
+  }
+  .ccard .crow .pm {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+  }
+  .ccard .crow .in {
+    width: 58px;
+    min-width: 52px;
+    padding: 0 6px;
+    font-size: 14.5px;
+  }
+  .ccard .crow .unit {
+    min-width: 30px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 335px) {
+  .ccard .crow {
+    gap: 4px;
+  }
+  .ccard .crow label {
+    min-width: 54px;
+    font-size: 12px;
+  }
+  .ccard .crow .pm {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+  }
+  .ccard .crow .in {
+    width: 50px;
+    min-width: 46px;
+    font-size: 13.5px;
+  }
+  .ccard .crow .unit {
+    min-width: 26px;
+    font-size: 11px;
+  }
+}
+
+/* ---------- v2.2.0: Post-Workout Summary — Option 1 Emerald Hero Recap ---------- */
+.fs-res {
+  padding: 14px 16px 24px;
+  background: var(--bg, #F4F7F5);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fs-res-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fs-res-htxt h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #14201A;
+}
+.fs-res-htxt h1 em {
+  font-style: italic;
+  color: #04392B;
+}
+.fs-res-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #4D5E55;
+}
+.fs-res-x {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1px solid #E2EAE4;
+  color: #14201A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(4, 57, 43, 0.06);
+  flex: none;
+}
+
+.fs-res-hero {
+  background: #04392B;
+  color: #FFFFFF;
+  border-radius: 24px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 10px 24px rgba(4, 57, 43, 0.16);
+}
+.fs-res-htop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-res-eye {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(214, 238, 225, 0.82);
+}
+.fs-res-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #DDF2E6;
+  color: #04392B;
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}
+.fs-res-title {
+  margin: 10px 0 0;
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+}
+.fs-res-title em {
+  font-style: italic;
+  color: #B9E6CE;
+}
+.fs-res-meta {
+  margin-top: 5px;
+  font-size: 13px;
+  color: rgba(226, 242, 234, 0.84);
+}
+.fs-res-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 14px;
+}
+.fs-res-tile {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 15px;
+  padding: 11px 10px;
+  min-width: 0;
+}
+.fs-res-tile b {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+.fs-res-tile span {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: rgba(222, 240, 231, 0.82);
+}
+.fs-res-vrow {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fs-res-dpill {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #DDF2E6;
+  color: #04392B;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.fs-res-flx {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+}
+.fs-res-prs {
+  margin-top: 14px;
+}
+.fs-res-prh {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #C7EBDA;
+  margin-bottom: 8px;
+}
+.fs-res-prlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.fs-res-prpill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #DDF2E6;
+  color: #04392B;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.fs-res-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 14px;
+}
+.fs-res-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.fs-res-chip b {
+  font-weight: 700;
+}
+.fs-res-chip span {
+  color: rgba(222, 240, 231, 0.78);
+}
+.fs-res-chip.skip {
+  opacity: 0.65;
+}
+
+.fs-res-feel {
+  background: #FFFFFF;
+  border-radius: 24px;
+  padding: 18px;
+  border: 1px solid #E4ECE7;
+  box-shadow: 0 4px 14px rgba(4, 57, 43, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fs-res-fh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-res-fh h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #14201A;
+}
+.fs-res-fh h3 em {
+  font-style: italic;
+  color: #04392B;
+}
+.fs-res-fh span {
+  font-size: 12.5px;
+  color: #6B7971;
+  font-weight: 600;
+}
+.fs-res-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #55655D;
+  margin-bottom: 7px;
+}
+.fs-res-btns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.fs-res-btns button {
+  height: 46px;
+  border-radius: 13px;
+  background: #F1F4F2;
+  border: 1px solid #DDE5DF;
+  color: #14201A;
+  font-size: 16px;
+  font-weight: 800;
+}
+.fs-res-btns button[aria-pressed="true"] {
+  background: #04392B;
+  border-color: #04392B;
+  color: #FFFFFF;
+}
+.fs-res-caps {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: #64736B;
+}
+.fs-res-ta {
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  background: #F3F6F4;
+  border: 1px solid #DDE5DF;
+  color: #14201A;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.fs-res-cta {
+  width: 100%;
+  height: 54px;
+  border-radius: 999px;
+  background: #04392B;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 800;
+  border: 0;
+  flex: none;
+  box-shadow: 0 6px 16px rgba(4, 57, 43, 0.22);
+}
+
+/* ---------- v2.2.0: History Edit Bottom Sheet ---------- */
+.fs-hedit-body {
+  max-height: 52vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 2px;
+}
+.fs-he-ex {
+  background: #F5F8F6;
+  border: 1px solid #E2EAE4;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fs-he-exnm {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #14201A;
+}
+.fs-he-set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fs-he-slbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5B675F;
+  min-width: 40px;
+}
+.fs-he-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #FFFFFF;
+  border: 1px solid #D5E0D9;
+  border-radius: 10px;
+  padding: 4px 8px;
+  flex: 1;
+  min-width: 0;
+}
+.fs-he-num input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  color: #14201A;
+  text-align: right;
+}
+.fs-he-num small {
+  font-size: 11.5px;
+  color: #64736B;
+  font-weight: 600;
+  flex: none;
+}
+.fs-he-rate {
+  padding-top: 2px;
+}
+.fs-he-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fs-he-in {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4D5E55;
+}
+.fs-he-in input {
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #D5E0D9;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #14201A;
+  background: #FFFFFF;
+}
+
+@media (max-width: 370px) {
+  .fs-res {
+    padding: 12px 12px 20px;
+  }
+  .fs-res-htxt h1 {
+    font-size: 24px;
+  }
+  .fs-res-title {
+    font-size: 23px;
+  }
+  .fs-res-tile b {
+    font-size: 17px;
+  }
+  .fs-res-chip {
+    font-size: 11.5px;
+    padding: 0 6px;
+  }
+}
+
+/* ---------- v2.2.0 visual polish: skipped chip on dark emerald Completed Card & 320px cardio grid ---------- */
+.fs-done-card .fs-mob-chip.skip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(226, 242, 234, 0.78);
+}
+.fs-done-card .fs-mob-chip.skip small {
+  color: rgba(214, 236, 225, 0.68);
+}
+@media (max-width: 350px) {
+  .ccard .crow {
+    grid-template-columns: minmax(64px, 1fr) 30px 52px 30px 30px;
+    gap: 5px;
+  }
+  .ccard .crow label {
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+
+/* ---------- v2.2.0 History Edit: per-side L / R reps inputs ---------- */
+.fs-he-num.fs-he-side {
+  padding: 4px 8px;
+}
+.fs-he-sd {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #04392B;
+  flex: none;
+}
+@media (max-width: 370px) {
+  .fs-he-set.fs-he-lr {
+    gap: 6px;
+  }
+  .fs-he-set.fs-he-lr .fs-he-slbl {
+    min-width: 34px;
+  }
+  .fs-he-set.fs-he-lr .fs-he-num {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+}
