@@ -26,7 +26,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = REPO_ROOT / "android" / "app" / "src" / "main" / "assets"
 STANDALONE_HTML = ASSETS_DIR / "index.html"
-TABS = [("today", "Home"), ("workouts", "Workouts"), ("cardio", "Cardio"), ("progress", "Reports"), ("settings", "Settings")]
+TABS = [("today", "Home"), ("cardio", "Cardio"), ("progress", "Reports"), ("settings", "Settings")]
 TOL = 0.01
 
 try:
@@ -88,12 +88,16 @@ def test_launches_straight_to_home_and_settings_drops_esp32_ui(browser, static_u
         assert pg.locator(".hd h1").text_content().strip() == "Home"
         assert pg.locator(".pin").count() == 0
 
-        # Switch to Settings -> Profile (default), then Backup
+        # Switch to Settings Hub -> Account, then back -> Backup & restore
         pg.click('.tabs button[data-v="settings"]')
         pg.wait_for_timeout(150)
+        assert pg.locator(".fs-hub").count() == 1
+        pg.click('button[data-a="setsub"][data-v="account"]')
+        pg.wait_for_timeout(150)
         assert pg.locator(".pfcard").count() == 1
-
-        pg.click('button[data-a="setv"][data-v="backup"]')
+        pg.click('button[data-a="setback"]')
+        pg.wait_for_timeout(150)
+        pg.click('button[data-a="setsub"][data-v="backup"]')
         pg.wait_for_timeout(150)
         body_text = pg.locator(".scr").inner_text()
         assert "Export" in body_text
@@ -148,8 +152,8 @@ def test_option1_docked_nav_and_zero_header_jump(browser, static_url, width):
             # v2.0.2: active tab = dark-emerald badge with no label; the other 4 labels stay visible
             assert m["actPillBg"] == "rgb(4, 57, 43)"
             assert m["actLbVisible"] is False
-            assert len(m["labels"]) == 5
-            assert sum(x["visible"] for x in m["labels"]) == 4
+            assert len(m["labels"]) == 4
+            assert sum(x["visible"] for x in m["labels"]) == 3
 
             if ref is None:
                 ref = (m["cap"]["top"], m["h1"]["top"], m["h1"]["left"])
@@ -256,8 +260,10 @@ def test_persistence_across_reload_and_esp32_backup_import_and_exports(browser, 
         assert any(l.get("t") == "cardio" for l in logs_after_reload)
         assert any(l.get("t") == "body" and l.get("weight_kg") == 79.5 for l in logs_after_reload)
 
-        # Create a second profile and verify it survives reload
+        # Create a second profile via Settings -> Account and verify it survives reload
         pg.click('.tabs button[data-v="settings"]')
+        pg.wait_for_timeout(150)
+        pg.click('button[data-a="setsub"][data-v="account"]')
         pg.wait_for_timeout(150)
         pg.click('button[data-a="pfswitch"]')
         pg.wait_for_selector('button[data-a="pfnew"]')
@@ -315,7 +321,7 @@ def test_persistence_across_reload_and_esp32_backup_import_and_exports(browser, 
 
         pg.click('.tabs button[data-v="settings"]')
         pg.wait_for_timeout(150)
-        pg.click('button[data-a="setv"][data-v="backup"]')
+        pg.click('button[data-a="setsub"][data-v="backup"]')
         pg.wait_for_timeout(150)
         pg.set_input_files('input[data-c="impfile"]', str(backup_file))
         pg.wait_for_selector('button[data-a="impgo"]')
@@ -342,7 +348,7 @@ def test_persistence_across_reload_and_esp32_backup_import_and_exports(browser, 
         # Verify Form-branded export downloads
         pg.click('.tabs button[data-v="settings"]')
         pg.wait_for_timeout(120)
-        pg.click('button[data-a="setv"][data-v="backup"]')
+        pg.click('button[data-a="setsub"][data-v="backup"]')
         pg.wait_for_timeout(120)
 
         with pg.expect_download() as dl_full:
@@ -457,7 +463,7 @@ def test_v201_swipe_guards_distance_dominance_and_multitouch(browser, static_url
         _swipe(pg, "left", extra=True)  # multi-touch
         assert _screen(pg) == "today"
         _swipe(pg, "left", dist=120, dy=60)  # 120 > 90 -> horizontal swipe accepted
-        assert _screen(pg) == "workouts"
+        assert _screen(pg) == "cardio"
     finally:
         ctx.close()
 
@@ -619,7 +625,7 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 5" in gradle and 'versionName = "2.0.3"' in gradle
+    assert "versionCode = 6" in gradle and 'versionName = "2.1.0"' in gradle
 
 
 # ======================= Form v2.0.2: web-style active tab badge =======================
@@ -665,7 +671,7 @@ def test_v202_active_tab_matches_web_badge(browser, static_url, width, height):
             assert m["sw"] <= m["vw"] + 1, m
             on = [b for b in m["btns"] if b["on"]]
             off = [b for b in m["btns"] if not b["on"]]
-            assert len(on) == 1 and on[0]["key"] == key and len(off) == 4, m
+            assert len(on) == 1 and on[0]["key"] == key and len(off) == 3, m
             a = on[0]
             assert a["bg"] == "rgb(4, 57, 43)", a            # #04392B dark emerald
             assert a["color"] == "rgb(255, 255, 255)", a     # white icon
@@ -828,8 +834,10 @@ def test_v203_same_day_lockout_across_entry_points_and_uncompleted_still_works(b
             assert scr == "today" and has_wo is False, (name, scr, has_wo, msg)
             assert msg and "already completed" in msg.lower(), (name, msg)
 
-        # Workouts tab clearly marks today as completed
-        _goto_tab(pg, "workouts")
+        # Settings -> Manage workouts clearly marks today as completed
+        _goto_tab(pg, "settings")
+        pg.wait_for_timeout(100)
+        pg.click('button[data-a="setsub"][data-v="workouts"]')
         pg.wait_for_timeout(120)
         wk_text = pg.locator('.scr.mw').inner_text()
         assert "Today completed" in wk_text
@@ -967,5 +975,200 @@ def test_v203_completed_strength_hides_draft_banner(browser, static_url):
         }""")
         assert res[0] == "today" and res[1] is False, res
         assert res[2] and "workout is already completed" in res[2].lower(), res
+    finally:
+        ctx.close()
+
+
+# ======================= Form v2.1.0: Settings Hub, 4-Tab Bar & Simplified Reports =======================
+
+def test_v210_settings_hub_and_subview_back_navigation(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _goto_tab(pg, "settings")
+        pg.wait_for_timeout(120)
+
+        hub = pg.evaluate("""() => {
+          const secs = [...document.querySelectorAll('.fs-sec-lbl')].map(e => e.textContent.trim());
+          const days = [...document.querySelectorAll('.fs-wstrip .fs-wd')].map(e => ({
+            day: e.querySelector('b')?.textContent.trim(),
+            lbl: e.querySelector('small')?.textContent.trim(),
+            isCar: e.classList.contains('car'),
+            bg: getComputedStyle(e).backgroundColor,
+          }));
+          const newBtn = document.querySelector('.fs-new-pill');
+          const av = document.querySelector('.fs-av');
+          return {
+            secs,
+            days,
+            newBg: newBtn ? getComputedStyle(newBtn).backgroundColor : null,
+            newText: newBtn ? newBtn.textContent.trim() : null,
+            avBg: av ? getComputedStyle(av).backgroundColor : null,
+            avText: av ? av.textContent.trim() : null,
+            hubText: document.querySelector('.scr.fs-hub')?.innerText || '',
+          };
+        }""")
+        assert hub["secs"] == ["TRAINING", "ACCOUNT", "DATA"], hub
+        assert len(hub["days"]) == 7, hub["days"]
+        assert [d["day"] for d in hub["days"]] == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], hub["days"]
+        cardio_days = [d for d in hub["days"] if d["isCar"]]
+        assert len(cardio_days) >= 1 and all(d["bg"] == "rgb(221, 243, 228)" for d in cardio_days), cardio_days
+        assert hub["newBg"] == "rgb(4, 57, 43)" and "New" in hub["newText"], hub
+        assert hub["avBg"] == "rgb(4, 57, 43)" and len(hub["avText"]) == 1, hub
+        assert "Workouts & Plan" in hub["hubText"]
+        assert "Manage workouts" in hub["hubText"]
+        assert "Backup & restore" in hub["hubText"]
+
+        # 1) Manage workouts sub-view: swipe disabled, in-UI back link returns to Settings Hub
+        pg.click('button[data-a="setsub"][data-v="workouts"]')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "workouts"
+        assert pg.locator('.tabs button[aria-current="page"]').get_attribute("data-v") == "settings"
+        _swipe(pg, "right")
+        assert _screen(pg) == "workouts"  # swipe disabled inside sub-view
+        pg.click('button[data-a="setback"]')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "settings" and pg.locator(".fs-hub").count() == 1
+
+        # 2) Account sub-view: Android back gesture (history.back) returns to Settings Hub
+        pg.click('button[data-a="setsub"][data-v="account"]')
+        pg.wait_for_timeout(120)
+        assert pg.locator(".pfcard").count() == 1
+        _swipe(pg, "right")
+        assert pg.locator(".pfcard").count() == 1  # swipe disabled inside sub-view
+        pg.evaluate("() => history.back()")
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "settings" and pg.locator(".fs-hub").count() == 1
+
+        # 3) Backup & restore sub-view: Android back gesture (history.back) returns to Settings Hub
+        pg.click('button[data-a="setsub"][data-v="backup"]')
+        pg.wait_for_timeout(120)
+        assert "Export" in pg.locator(".scr").inner_text()
+        pg.evaluate("() => history.back()")
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "settings" and pg.locator(".fs-hub").count() == 1
+
+        # 4) + New pill opens new workout modal -> editor -> back prompts Save changes -> Discard returns to Settings Hub
+        pg.click('button.fs-new-pill')
+        pg.wait_for_selector("#mwnm")
+        pg.fill("#mwnm", "Test Push")
+        pg.click('button[data-a="mwngo"]')
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "wedit"
+        pg.evaluate("() => history.back()")
+        pg.wait_for_selector('button[data-a="mwleavedisc"]')
+        pg.click('button[data-a="mwleavedisc"]')
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "settings" and pg.locator(".fs-hub").count() == 1
+    finally:
+        ctx.close()
+
+
+def test_v210_reports_timeframe_picker_subtabs_and_delete_unlock(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # Seed multi-week strength, cardio & body weight logs including today (Thu 24 Dec)
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.nowDate = () => new Date(2026, 11, 24, 10, 42, 0);
+          T.DB.logs = [
+            {t:'session',id:'20261110-upper_push',date:'2026-11-10',day:'tue',session:'upper_push',duration_min:42,duration_sec:2520,warmup:{status:'done'},cooldown:{status:'done'},ex:[{ex:'db_bench_flat',sets:[{reps:10,weight_kg:17.5,completed:true},{reps:10,weight_kg:17.5,completed:true},{reps:10,weight_kg:17.5,completed:true}]}]},
+            {t:'session',id:'20261208-upper_push',date:'2026-12-08',day:'tue',session:'upper_push',duration_min:44,duration_sec:2640,warmup:{status:'done'},cooldown:{status:'done'},ex:[{ex:'db_bench_flat',sets:[{reps:10,weight_kg:20,completed:true},{reps:10,weight_kg:20,completed:true},{reps:10,weight_kg:20,completed:true}]}]},
+            {t:'session',id:'20261224-upper_pull',date:'2026-12-24',day:'thu',session:'upper_pull',started_at:'2026-12-24T07:38:00+10:00',duration_min:46,duration_sec:2760,warmup:{status:'done'},cooldown:{status:'done'},ex:[{ex:'pullup',sets:[{reps:8,completed:true},{reps:8,completed:true},{reps:8,completed:true},{reps:8,completed:true}]},{ex:'db_row_chest_supported',sets:[{reps:12,weight_kg:15,completed:true},{reps:12,weight_kg:15,completed:true},{reps:12,weight_kg:15,completed:true}]}]},
+            {t:'cardio',id:'20261216-cardio_a',date:'2026-12-16',session:'cardio_a',mode:'zone2_walk',duration_min:30,speed_kmh:5.5,incline_pct:8},
+            {t:'cardio',id:'20261223-cardio_a',date:'2026-12-23',session:'cardio_a',mode:'zone2_walk',duration_min:35,speed_kmh:5.8,incline_pct:8},
+            {t:'body',id:'20261110-body',date:'2026-11-10',weight_kg:74.6,body_fat_pct:15.4},
+            {t:'body',id:'20261224-body',date:'2026-12-24',weight_kg:74.2,body_fat_pct:15.0}
+          ];
+          T.render();
+        }""")
+        pg.wait_for_timeout(120)
+
+        # Open Reports via Completed Card "Reports >" link
+        pg.click('button.fs-done-rep')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "progress"
+
+        # Default: Overview active, 12W timeframe pill, 3 stat tiles, Training card, Highlights card
+        assert pg.locator('.fs-tf-pill').text_content().strip() == "12W"
+        assert pg.locator('.fs-rp-seg button[aria-pressed="true"]').text_content().strip() == "Overview"
+        assert pg.locator('.fs-rp-k3 .k').count() == 3
+        assert pg.locator('.fs-ov-ch polyline').count() == 1
+        assert "74.2 kg" in pg.locator('.fs-hi-card').inner_text()
+        assert "PR" in pg.locator('.fs-hi-card').inner_text()
+
+        # Switch Training metric toggle: Volume -> Sessions -> Cardio
+        pg.click('.fs-tr-seg button[data-v="sess"]')
+        pg.wait_for_timeout(80)
+        assert "session" in pg.locator('.fs-tr-val').inner_text().lower()
+        pg.click('.fs-tr-seg button[data-v="cardio"]')
+        pg.wait_for_timeout(80)
+        assert "65 min" in pg.locator('.fs-tr-val').inner_text()
+        pg.click('.fs-tr-seg button[data-v="vol"]')
+        pg.wait_for_timeout(80)
+
+        # Switch timeframe via 12W picker sheet -> 4W -> 12W
+        pg.click('button.fs-tf-pill')
+        pg.wait_for_selector('.fs-tf-list')
+        pg.click('.fs-tf-opt[data-v="4w"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator('.fs-tf-pill').text_content().strip() == "4W"
+        pg.click('button.fs-tf-pill')
+        pg.wait_for_selector('.fs-tf-list')
+        pg.click('.fs-tf-opt[data-v="12w"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator('.fs-tf-pill').text_content().strip() == "12W"
+
+        # Tap Latest PR highlight row -> navigates to Exercises sub-tab
+        pg.click('.fs-hi-row[data-a="rpv"][data-v="exercises"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator('.fs-rp-seg button[aria-pressed="true"]').text_content().strip() == "Exercises"
+        assert "Exercise progression" in pg.locator('.scr.rp').inner_text()
+        assert "Personal records" in pg.locator('.scr.rp').inner_text()
+
+        # Tap History sub-tab -> tap today's session -> bottom sheet opens -> Delete workout unlocks Home!
+        pg.click('.fs-rp-seg button[data-v="history"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator('.fs-rp-seg button[aria-pressed="true"]').text_content().strip() == "History"
+        pg.click('button[data-a="rphsheet"][data-v="session:20261224-upper_pull"]')
+        pg.wait_for_selector('.fs-hdet-body')
+        pg.click('button[data-a="hdelask"]')
+        pg.wait_for_selector('#hdt')
+        pg.click('button[data-a="hdelgo"]')
+        pg.wait_for_timeout(200)
+
+        # Home is now unlocked (Start Workout slider restored)
+        _goto_tab(pg, "today")
+        pg.wait_for_timeout(120)
+        assert pg.locator('.fs-done-card').count() == 0
+        assert pg.locator('[data-swipe]').count() == 1
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("width,height", [(412, 915), (360, 640), (320, 800), (480, 960)])
+def test_v210_multi_viewport_no_overflow(browser, static_url, width, height):
+    ctx, pg = _open_touch(browser, static_url, width, height)
+    try:
+        # Check Settings Hub + all 3 sub-views
+        _goto_tab(pg, "settings")
+        pg.wait_for_timeout(80)
+        for sub in [None, "workouts", "account", "backup"]:
+            if sub:
+                pg.click(f'button[data-a="setsub"][data-v="{sub}"]')
+                pg.wait_for_timeout(80)
+            m = pg.evaluate("() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth })")
+            assert m["sw"] <= m["vw"] + 1, (sub, width, height, m)
+            if sub:
+                pg.click('button[data-a="setback"]')
+                pg.wait_for_timeout(80)
+
+        # Check Reports Overview, Exercises, History
+        _goto_tab(pg, "progress")
+        pg.wait_for_timeout(80)
+        for rv in ["overview", "exercises", "history"]:
+            pg.click(f'.fs-rp-seg button[data-v="{rv}"]')
+            pg.wait_for_timeout(80)
+            m = pg.evaluate("() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth })")
+            assert m["sw"] <= m["vw"] + 1, (rv, width, height, m)
     finally:
         ctx.close()
