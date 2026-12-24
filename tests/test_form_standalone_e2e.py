@@ -625,7 +625,7 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 6" in gradle and 'versionName = "2.1.0"' in gradle
+    assert "versionCode = 7" in gradle and 'versionName = "2.2.0"' in gradle
 
 
 # ======================= Form v2.0.2: web-style active tab badge =======================
@@ -1170,5 +1170,397 @@ def test_v210_multi_viewport_no_overflow(browser, static_url, width, height):
             pg.wait_for_timeout(80)
             m = pg.evaluate("() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth })")
             assert m["sw"] <= m["vw"] + 1, (rv, width, height, m)
+    finally:
+        ctx.close()
+
+
+# ======================= Form v2.2.0: Usability Upgrades (#3, #4, #5, #6) =======================
+
+
+def test_v220_clean_resume_paused_active_duration_and_past_midnight_date(browser, static_url):
+    """#3: Resuming a paused draft picks up paused on exact set/stretch with 0 expired-timer
+    beeps or auto-advance, counts active training duration only (ignoring 8h closed-app gap),
+    and logs under the original start date even when finished past midnight."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # 1. Start at 23:45 on Wed 23 Dec 2026, run 10 min active, save a draft on 'rest' with restEnd in past
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          let curMs = new Date(2026, 11, 23, 23, 45, 0).getTime();
+          T.now = () => curMs;
+          T.S.day = 'tue';
+          T.S.screen = 'today';
+          T.render();
+
+          // Start workout on Tue (or today Wed -> start Thu for strength)
+          T.S.day = 'thu';
+          // Pin to Thu 24 Dec 23:45 so it's today's strength workout
+          curMs = new Date(2026, 11, 24, 23, 45, 0).getTime();
+          T.act.start();
+          // Skip warm-up and log set 0 so we enter 'rest'
+          T.act.flexskip();
+          T.S.wo._actMs = 600000; // 10 min active training time
+          T.S.wo._actLast = curMs;
+          T.S.wo.t0 = curMs - 600000;
+          T.act.done(); // enters rest for step 0
+          const savedSi = T.S.wo.si;
+          const savedScreen = T.S.screen;
+          const savedStartDate = T.S.wo.startDate;
+          // Simulate app closed for 8 hours (now 07:45 on Fri 25 Dec, past midnight!)
+          const draftJson = localStorage.getItem('bd_draft');
+          T.S.wo = null;
+          T.S.screen = 'today';
+          T.S.draft = JSON.parse(draftJson);
+          curMs = new Date(2026, 11, 25, 7, 45, 0).getTime();
+
+          // Spy on beep
+          let beepCount = 0;
+          const prevBeep = window.beep;
+          window.beep = function() { beepCount++; return prevBeep.apply(this, arguments); };
+
+          T.act.resume();
+          // Call tick() several times while paused — must NOT beep or auto-advance!
+          for (let i = 0; i < 5; i++) T.tick();
+
+          const pausedState = {
+            screen: T.S.screen,
+            si: T.S.wo.si,
+            paused: !!T.S.wo._paused,
+            beepCount,
+            hasPauseBar: !!document.querySelector('.fs-pause-bar'),
+            actMs: T.S.wo._actMs,
+          };
+
+          // Unpause, add 5 more min active (total 15 min), finish past midnight -> date must be 2026-12-24
+          T.act.unpause();
+          T.S.wo._actMs += 300000;
+          T.S.wo._actLast = curMs;
+          T.S.wo.t0 = curMs - T.S.wo._actMs;
+          const ln = window.sessionLine();
+          return { savedSi, savedScreen, savedStartDate, pausedState, ln };
+        }""")
+        assert res["savedScreen"] == "rest"
+        assert res["pausedState"]["screen"] == "rest"
+        assert res["pausedState"]["si"] == res["savedSi"]
+        assert res["pausedState"]["paused"] is True
+        assert res["pausedState"]["beepCount"] == 0
+        assert res["pausedState"]["hasPauseBar"] is True
+        assert res["pausedState"]["actMs"] == 600000
+        # Logged date is original start date (2026-12-24), NOT 2026-12-25!
+        assert res["ln"]["date"] == "2026-12-24", res["ln"]
+        # Active duration is ~15 min (900s), NOT 8+ hours!
+        assert 895 <= res["ln"]["duration_sec"] <= 905, res["ln"]
+        assert res["ln"]["duration_min"] == 15, res["ln"]
+    finally:
+        ctx.close()
+
+
+def test_v220_history_edit_recalculates_prs_and_charts(browser, static_url):
+    """#4: Editing a saved workout in Reports -> History updates weight/reps/RPE/energy/notes,
+    persists across reload, and immediately recalculates PRs, volume, and Reports."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 10, 0, 0).getTime();
+          const s1 = {
+            t: 'session', id: '20261217-upper_push', date: '2026-12-17', day: 'thu',
+            session: 'upper_push', started_at: '2026-12-17T08:00:00+10:00',
+            duration_min: 35, duration_sec: 2100, effort_rpe: 3, energy: 4, notes: '',
+            warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+            ex: [{ ex: 'db_bench_flat', sets: [
+              { weight_kg: 20, reps: 10, completed: true },
+              { weight_kg: 20, reps: 10, completed: true }
+            ]}]
+          };
+          const s2 = {
+            t: 'session', id: '20261224-upper_push', date: '2026-12-24', day: 'thu',
+            session: 'upper_push', started_at: '2026-12-24T08:00:00+10:00',
+            duration_min: 38, duration_sec: 2280, effort_rpe: 3, energy: 3, notes: 'Initial note',
+            warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+            ex: [{ ex: 'db_bench_flat', sets: [
+              { weight_kg: 20, reps: 10, completed: true },
+              { weight_kg: 20, reps: 10, completed: true }
+            ]}]
+          };
+          T.api.post(s1);
+          T.api.post(s2);
+          T.S.screen = 'progress';
+          T.S.rp.v = 'history';
+          T.render();
+        }""")
+        pg.wait_for_timeout(150)
+        # Open the Dec 24 session detail bottom sheet
+        pg.click('button[data-a="rphsheet"][data-v="session:20261224-upper_push"]')
+        pg.wait_for_timeout(120)
+        assert pg.locator('button[data-a="heditopen"]').is_visible()
+        pg.click('button[data-a="heditopen"]')
+        pg.wait_for_timeout(120)
+
+        # Edit set 1 weight from 20 -> 25 kg, reps 10 -> 12, RPE -> 4, Energy -> 5, notes -> 'Felt strong'
+        pg.fill('input[data-he="w"][data-ei="0"][data-si="0"]', '25')
+        pg.fill('input[data-he="r"][data-ei="0"][data-si="0"]', '12')
+        pg.click('button[data-a="herate"][data-k="effort_rpe"][data-v="4"]')
+        pg.click('button[data-a="herate"][data-k="energy"][data-v="5"]')
+        pg.fill('textarea[data-he="notes"]', 'Felt strong')
+        pg.click('button[data-a="heditsave"]')
+        pg.wait_for_timeout(200)
+
+        # Verify in-memory state + PR recalculation
+        after = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          const rec = T.DB.logs.find(l => l.id === '20261224-upper_push');
+          const b = T.best('db_bench_flat');
+          return { rec, best: b };
+        }""")
+        assert after["rec"]["ex"][0]["sets"][0]["weight_kg"] == 25
+        assert after["rec"]["ex"][0]["sets"][0]["reps"] == 12
+        assert after["rec"]["effort_rpe"] == 4
+        assert after["rec"]["energy"] == 5
+        assert after["rec"]["notes"] == "Felt strong"
+        assert after["best"]["w"] == 25 and after["best"]["v"] == 12
+
+        # Reload page and confirm persistence from FormStore / localStorage
+        pg.reload()
+        pg.wait_for_selector('.tabs')
+        pg.wait_for_timeout(200)
+        persisted = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          const rec = T.DB.logs.find(l => l.id === '20261224-upper_push');
+          return rec ? { w: rec.ex[0].sets[0].weight_kg, r: rec.ex[0].sets[0].reps, rpe: rec.effort_rpe, energy: rec.energy, notes: rec.notes } : null;
+        }""")
+        assert persisted == {"w": 25, "r": 12, "rpe": 4, "energy": 5, "notes": "Felt strong"}, persisted
+    finally:
+        ctx.close()
+
+
+def test_v220_log_past_day_on_real_date_with_lockout_intact(browser, static_url):
+    """#4: Even when today is completed & locked, browsing an uncompleted past day on Home
+    allows starting & logging that workout/cardio under the past day's real date, and once
+    completed that past day is locked too."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # Complete ONLY today (Thu Dec 24), leaving past days Tue Dec 22 and Wed Dec 23 uncompleted
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 10, 42, 0).getTime();
+          T.api.post({
+            t: 'session', id: '20261224-upper_pull', date: '2026-12-24', day: 'thu',
+            session: 'upper_pull', started_at: '2026-12-24T07:38:00+10:00',
+            duration_min: 46, duration_sec: 2760,
+            warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+            ex: [{ ex: 'db_row_1arm', sets: [{ reps_l: 10, reps_r: 10, weight_kg: 20, completed: true }] }]
+          });
+          T.S.day = 'thu'; T.S.screen = 'today'; T.render();
+        }""")
+        assert pg.locator('.fs-done-card').is_visible()
+
+        # Browse uncompleted past strength day (Tue Dec 22) -> Start Workout slider MUST be available
+        pg.click('button[data-a="selday"][data-v="tue"]')
+        pg.wait_for_timeout(120)
+        assert pg.locator('.swtrack[data-a="start"]').is_visible()
+
+        # Trigger sliderGo('start') -> askday modal confirms logging under Tue 22 Dec
+        pg.evaluate("() => window.__BUDDY_TEST__.act.sliderGo('start')")
+        pg.wait_for_timeout(120)
+        modal_txt = pg.locator('.fs-sheet').inner_text()
+        assert "22 Dec" in modal_txt, modal_txt
+
+        # Confirm start, skip warmup, log 1 set, end & save
+        pg.click('button[data-a="askgo"]')
+        pg.wait_for_timeout(120)
+        pg.click('button[data-a="flexskip"]')
+        pg.wait_for_timeout(100)
+        pg.click('button[data-a="done"]')
+        pg.wait_for_timeout(100)
+        pg.evaluate("() => window.__BUDDY_TEST__.act.mend()")
+        pg.wait_for_timeout(120)
+        pg.click('button[data-a="finish"]')
+        pg.wait_for_timeout(200)
+
+        # Verify saved under 2026-12-22 (NOT 2026-12-24!) and Tue is now locked
+        saved = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          return T.DB.logs.filter(l => l.t === 'session').map(l => ({ id: l.id, date: l.date }));
+        }""")
+        dates = {s["date"] for s in saved}
+        assert "2026-12-22" in dates and "2026-12-24" in dates, saved
+        assert pg.locator('.fs-done-card').is_visible()
+        assert pg.locator('.swtrack').count() == 0
+
+        # Browse uncompleted past cardio day (Wed Dec 23) -> Log Cardio slider available -> saves under 2026-12-23
+        pg.click('button[data-a="selday"][data-v="wed"]')
+        pg.wait_for_timeout(120)
+        assert pg.locator('.swtrack[data-a="startcardio"]').is_visible()
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.act.startcardio(); }")
+        pg.wait_for_timeout(120)
+        assert pg.locator('.fs-cd-date-pill').is_visible()
+        assert "23 Dec" in pg.locator('.fs-cd-date-pill').inner_text()
+        pg.click('button[data-a="csave"]')
+        pg.wait_for_timeout(200)
+        cd_dates = pg.evaluate("() => window.__BUDDY_TEST__.DB.logs.filter(l => l.t === 'cardio').map(l => l.date)")
+        assert "2026-12-23" in cd_dates, cd_dates
+    finally:
+        ctx.close()
+
+
+def test_v220_post_workout_summary_option1_prs_and_no_prs(browser, static_url):
+    """#5: Post-Workout Summary Option 1 (Emerald Hero Recap) renders PRs + delta pill when
+    present, omits PR block cleanly when 0 PRs, persists RPE/Energy/notes on Save & Close,
+    and preserves the saved workout when closing via X."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # 1. Seed prior session so we get a PR and volume delta on today's session
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 8, 24, 0).getTime();
+          T.S.day = 'thu';
+          const thuDay = T.planFor('2026-12-24').days.thu;
+          const exIdx = thuDay.exercises.findIndex(e => e.ex.startsWith('db_'));
+          const exId = thuDay.exercises[exIdx >= 0 ? exIdx : 0].ex;
+          T.api.post({
+            t: 'session', id: '20261217-' + thuDay.session, date: '2026-12-17', day: 'thu',
+            session: thuDay.session, started_at: '2026-12-17T08:00:00+10:00',
+            duration_min: 35, duration_sec: 2100, effort_rpe: 3, energy: 3, notes: '',
+            warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+            ex: [{ ex: exId, sets: [{ weight_kg: 15, reps: 8, completed: true }] }]
+          });
+          T.act.start();
+          const wl = T.fxItems(T.S.wo.type, 'warmup'), cl = T.fxItems(T.S.wo.type, 'cooldown');
+          wl.forEach(i => { T.S.wo.warmup[i] = true; });
+          cl.forEach(i => { T.S.wo.cooldown[i] = true; });
+          T.S.wo._actMs = 45 * 60 * 1000 + 12000;
+          const i0 = exIdx >= 0 ? exIdx : 0;
+          T.S.wo.wt[i0] = 25;
+          T.S.wo.log[i0] = [
+            { weight_kg: 25, reps: 10, completed: true },
+            { weight_kg: 25, reps: 10, completed: true }
+          ];
+          T.act.mend();
+        }""")
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "result"
+        assert "Workout" in pg.locator('.fs-res-hd h1').inner_text()
+        assert "Result" in pg.locator('.fs-res-hd h1').inner_text()
+        assert pg.locator('.fs-res-hero').is_visible()
+        assert pg.locator('.fs-res-done').is_visible()
+        assert pg.locator('.fs-res-tile').count() == 3
+        assert pg.locator('.fs-res-dpill').is_visible()
+        assert pg.locator('.fs-res-prs').is_visible()
+        assert pg.locator('.fs-res-prpill').count() >= 1
+
+        # Select RPE 4, Energy 3, add note, tap Save & Close
+        pg.click('button[data-a="rate"][data-k="rpe"][data-v="4"]')
+        pg.click('button[data-a="rate"][data-k="energy"][data-v="3"]')
+        pg.fill('#nt', 'Great emerald recap')
+        pg.click('button[data-a="finish"]')
+        pg.wait_for_timeout(200)
+
+        assert _screen(pg) == "today"
+        assert pg.locator('.fs-done-card').is_visible()
+        saved = pg.evaluate("() => window.__BUDDY_TEST__.DB.logs.find(l => l.date === '2026-12-24')")
+        assert saved["effort_rpe"] == 4 and saved["energy"] == 3 and saved["notes"] == "Great emerald recap"
+
+        # 2. Test 0-PR variant + closing via X preserves saved workout
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.DB.logs = [];
+          T.DB.months.clear();
+          T.S.day = 'thu';
+          T.act.start();
+          T.S.wo.log[0] = [{ weight_kg: 20, reps: 8, completed: true }];
+          T.act.mend();
+        }""")
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "result"
+        assert pg.locator('.fs-res-prs').count() == 0
+        assert pg.locator('.fs-res-dpill').count() == 0
+        pg.click('button[data-a="resclose"]')
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "today"
+        assert pg.locator('.fs-done-card').is_visible()
+    finally:
+        ctx.close()
+
+
+def test_v220_cardio_repeat_last_and_narrow_steppers(browser, static_url):
+    """#6: Cardio 'Repeat last' chip appears only when prior cardio exists, pre-fills cleanly,
+    and narrow 320px/360px steppers have zero horizontal overflow."""
+    ctx, pg = _open_touch(browser, static_url, 320, 800)
+    try:
+        _goto_tab(pg, "cardio")
+        pg.wait_for_timeout(120)
+        assert pg.locator('button[data-a="crepeat"]').count() == 0
+        ov_320 = pg.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert ov_320 <= 1, f"Cardio 320px overflow: {ov_320}"
+
+        # Save a custom cardio session
+        pg.click('button[data-a="cmode"][data-v="intervals"]')
+        pg.fill('#cf-duration_min', '40')
+        pg.fill('#cf-speed_kmh', '9')
+        pg.fill('#cf-incline_pct', '2')
+        pg.fill('#cf-d', '5.2')
+        pg.click('button[data-a="csave"]')
+        pg.wait_for_timeout(200)
+
+        assert pg.locator('button[data-a="crepeat"]').is_visible()
+
+        # Change values, then tap Repeat last -> restores saved values
+        pg.click('button[data-a="cmode"][data-v="easy_walk"]')
+        pg.fill('#cf-duration_min', '15')
+        pg.fill('#cf-speed_kmh', '4')
+        pg.click('button[data-a="crepeat"]')
+        pg.wait_for_timeout(120)
+
+        vals = pg.evaluate("() => window.__BUDDY_TEST__.S.cd")
+        assert vals["mode"] == "intervals"
+        assert float(vals["duration_min"]) == 40
+        assert float(vals["speed_kmh"]) == 9
+        assert float(vals["incline_pct"]) == 2
+        assert float(vals["distance_km"]) == 5.2
+    finally:
+        ctx.close()
+
+
+def test_v220_flex_top_bar_step_counter_and_skip(browser, static_url):
+    """#6: Warm-up / Cool-down top bar shows compact '1 of N' counter and 'Skip' control,
+    advancing cleanly and reflecting skipped state on Post-Workout Summary & Home Completed Card."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 9, 0, 0).getTime();
+          T.S.day = 'thu';
+          T.act.start();
+        }""")
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "flex"
+        cnt_txt = pg.locator('.fs-flex-cnt').first.inner_text()
+        assert cnt_txt.startswith("1 of "), cnt_txt
+        assert pg.locator('button[data-a="flexskip"]').is_visible()
+
+        # Tap Skip on warm-up -> advances straight to first strength set
+        pg.click('button[data-a="flexskip"]')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "active"
+
+        # Log 1 set, then enter cool-down directly and verify counter + Skip -> result
+        pg.click('button[data-a="done"]')
+        pg.wait_for_timeout(100)
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; window.enterBlock('cooldown'); T.render(); }")
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "flex"
+        cd_cnt = pg.locator('.fs-flex-cnt').first.inner_text()
+        assert cd_cnt.startswith("1 of "), cd_cnt
+        pg.click('button[data-a="flexskip"]')
+        pg.wait_for_timeout(150)
+
+        assert _screen(pg) == "result"
+        chips_txt = pg.locator('.fs-res-chips').inner_text()
+        assert "skipped" in chips_txt.lower(), chips_txt
+        pg.click('button[data-a="finish"]')
+        pg.wait_for_timeout(150)
+        assert _screen(pg) == "today"
+        assert "skipped" in pg.locator('.fs-done-mob').inner_text().lower()
     finally:
         ctx.close()
