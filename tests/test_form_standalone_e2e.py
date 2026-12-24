@@ -173,7 +173,7 @@ def test_option1_bottom_sheet_dialogs(browser, static_url):
         pg.click('[data-swipe]')
         pg.wait_for_selector(".md.fs-sheet")
 
-        ask_info = pg.evaluate("""() => {
+        ask_info = pg.evaluate(r"""() => {
           const sh = document.querySelector('.md.fs-sheet');
           const r = sh.getBoundingClientRect();
           const row = sh.querySelector('.fs-row');
@@ -619,7 +619,7 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 4" in gradle and 'versionName = "2.0.2"' in gradle
+    assert "versionCode = 5" in gradle and 'versionName = "2.0.3"' in gradle
 
 
 # ======================= Form v2.0.2: web-style active tab badge =======================
@@ -680,5 +680,292 @@ def test_v202_active_tab_matches_web_badge(browser, static_url, width, height):
                 assert b["labelShown"] is True, b
                 assert b["bg"] in ("rgba(0, 0, 0, 0)", "transparent"), b
             assert [b["label"] for b in m["btns"]] == [l for _, l in TABS]
+    finally:
+        ctx.close()
+
+
+# ======================= Form v2.0.3: Option 1 Dark Emerald Completed Card + Lockout =======================
+
+def _seed_completed_thu_session(pg):
+    """Pin clock to Thu 24 Dec 2026 10:42 AM and seed Mon-Thu completed sessions matching Option 1."""
+    pg.evaluate("""() => {
+      const T = window.__BUDDY_TEST__;
+      const fixedNow = new Date(2026, 11, 24, 10, 42, 0).getTime();
+      T.now = () => fixedNow;
+      const prior = [
+        {t:'session',id:'20261221-upper_push',date:'2026-12-21',day:'mon',session:'upper_push',started_at:'2026-12-21T07:30:00+10:00',duration_min:44,duration_sec:2640,warmup:{status:'done',items:['wu_arm_circles_passthru']},cooldown:{status:'done',items:['cd_deadhang']},ex:[{ex:'db_incline_press',sets:[{reps:10,weight_kg:20,completed:true},{reps:10,weight_kg:20,completed:true},{reps:10,weight_kg:20,completed:true}]}]},
+        {t:'session',id:'20261222-lower_a',date:'2026-12-22',day:'tue',session:'lower_a',started_at:'2026-12-22T07:35:00+10:00',duration_min:45,duration_sec:2700,warmup:{status:'done',items:['wu_leg_swings']},cooldown:{status:'done',items:['cd_hamstring']},ex:[{ex:'db_goblet_squat',sets:[{reps:12,weight_kg:20,completed:true},{reps:12,weight_kg:20,completed:true},{reps:12,weight_kg:20,completed:true}]}]},
+        {t:'cardio',id:'20261223-cardio_a',date:'2026-12-23',session:'cardio_a',mode:'zone2_walk',duration_min:30,speed_kmh:5.5,incline_pct:8},
+        {t:'session',id:'20261224-upper_pull',date:'2026-12-24',day:'thu',session:'upper_pull',started_at:'2026-12-24T07:38:00+10:00',duration_min:46,duration_sec:2760,
+          warmup:{status:'done',items:['wu_arm_circles_passthru','wu_primer_upper_a']},
+          cooldown:{status:'done',items:['cd_deadhang','cd_hip_flexor']},
+          ex:[
+            {ex:'pullup',sets:[{reps:8,completed:true},{reps:8,completed:true},{reps:8,completed:true},{reps:8,completed:true}]},
+            {ex:'db_row_1arm',sets:[{reps_l:10,reps_r:10,weight_kg:20,completed:true},{reps_l:10,reps_r:10,weight_kg:20,completed:true},{reps_l:10,reps_r:10,weight_kg:20,completed:true}]},
+            {ex:'db_row_chest_supported',sets:[{reps:12,weight_kg:15,completed:true},{reps:12,weight_kg:15,completed:true},{reps:12,weight_kg:15,completed:true}]},
+            {ex:'db_hammer_curl',sets:[{reps:12,weight_kg:12.5,completed:true},{reps:12,weight_kg:12.5,completed:true},{reps:12,weight_kg:12.5,completed:true}]}
+          ]}
+      ];
+      prior.forEach(ln => T.api.post(ln));
+      T.S.day = 'thu';
+      T.S.screen = 'today';
+      T.render();
+    }""")
+
+
+def test_v203_completed_home_option1_card_and_reports_link(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _seed_completed_thu_session(pg)
+        info = pg.evaluate(r"""() => {
+          const card = document.querySelector('.fs-done-card');
+          const badge = card.querySelector('.fs-done-badge');
+          const chips = [...card.querySelectorAll('.fs-mob-chip')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
+          const rows = [...card.querySelectorAll('.hp-row')].map(r => ({
+            name: r.querySelector('.hp-name').textContent.trim(),
+            sub: r.querySelector('.hp-sub').textContent.trim(),
+            pill: r.querySelector('.hp-pill').textContent.replace(/\s+/g, ' ').trim(),
+            pillBg: getComputedStyle(r.querySelector('.hp-pill')).backgroundColor,
+            pillColor: getComputedStyle(r.querySelector('.hp-pill')).color,
+          }));
+          const foot = card.querySelector('.fs-done-foot');
+          const kpis = [...document.querySelectorAll('.k3 .k')].map(k => k.textContent.replace(/\s+/g, ' ').trim());
+          return {
+            cardBg: getComputedStyle(card).backgroundColor,
+            cap: card.querySelector('.cap').textContent.trim(),
+            title: card.querySelector('h2').textContent.trim(),
+            sub: card.querySelector('.fs-done-sub').textContent.trim(),
+            badgeText: badge.textContent.replace(/\s+/g, ' ').trim(),
+            badgeBg: getComputedStyle(badge).backgroundColor,
+            badgeColor: getComputedStyle(badge).color,
+            chips, rows,
+            hasSlider: !!document.querySelector('.swtrack'),
+            footMsg: foot.querySelector('.fs-done-msg').textContent.replace(/\s+/g, ' ').trim(),
+            footRep: foot.querySelector('.fs-done-rep').textContent.replace(/\s+/g, ' ').trim(),
+            weekSummary: document.querySelector('.wcard').textContent,
+            kpis,
+          };
+        }""")
+        assert info["cardBg"] == "rgb(4, 57, 43)", info
+        assert "UPPER PULL" in info["cap"].upper() and "THU" in info["cap"].upper(), info
+        assert "Today" in info["title"] and "Session" in info["title"], info
+        assert info["sub"] == "4 exercises · 46 min · Logged 8:24 AM", info
+        assert info["badgeText"] == "Completed", info
+        assert info["badgeBg"] == "rgb(221, 243, 228)" and info["badgeColor"] == "rgb(4, 57, 43)", info
+        assert any("Warm-up" in c and "10 min" in c for c in info["chips"]), info["chips"]
+        assert any("Cool-down" in c and "10 min" in c for c in info["chips"]), info["chips"]
+        assert len(info["rows"]) == 4, info["rows"]
+        assert info["rows"][0]["name"] == "Pull-up" and info["rows"][0]["sub"] == "BW · 8, 8, 8, 8" and info["rows"][0]["pill"] == "4×8", info["rows"][0]
+        assert info["rows"][1]["name"] == "One-arm DB row" and info["rows"][1]["sub"] == "20 kg/side · 10, 10, 10" and info["rows"][1]["pill"] == "3×10", info["rows"][1]
+        assert info["rows"][2]["name"] == "Chest-supported DB row" and info["rows"][2]["sub"] == "15 kg/hand · 12, 12, 12" and info["rows"][2]["pill"] == "3×12", info["rows"][2]
+        assert info["rows"][3]["name"] == "DB hammer curl" and info["rows"][3]["sub"] == "12.5 kg/hand · 12, 12, 12" and info["rows"][3]["pill"] == "3×12", info["rows"][3]
+        for r in info["rows"]:
+            assert r["pillBg"] == "rgb(221, 243, 228)" and r["pillColor"] == "rgb(4, 57, 43)", r
+        assert info["hasSlider"] is False
+        assert info["footMsg"] == "Done for today", info
+        assert "Reports" in info["footRep"], info
+        assert "4 of 5 done" in info["weekSummary"], info
+        assert any("4" in k and "day streak" in k for k in info["kpis"]), info["kpis"]
+        assert any("4 / 5" in k for k in info["kpis"]), info["kpis"]
+        assert any("100%" in k and "flexibility" in k for k in info["kpis"]), info["kpis"]
+
+        # Clicking Reports › navigates to the Reports tab
+        pg.click('.fs-done-rep')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) == "progress"
+    finally:
+        ctx.close()
+
+
+def test_v203_same_day_lockout_across_entry_points_and_uncompleted_still_works(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # 1. Uncompleted day still shows Start Workout slider and starts cleanly
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 9, 0, 0).getTime();
+          T.S.day = 'thu';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        assert pg.locator('.swtrack[data-a="start"]').is_visible()
+        pg.click('.swtrack[data-a="start"]')
+        pg.wait_for_timeout(120)
+        assert _screen(pg) != "today"
+        # Discard back to Home
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.wo = null; T.S.screen = 'today'; T.render(); }")
+        assert _screen(pg) == "today"
+
+        # 2. Complete today's workout -> Home & every start entry point are locked
+        _seed_completed_thu_session(pg)
+        assert pg.locator('.swtrack').count() == 0
+
+        # Browsing another upcoming day (Friday) also has no Start Workout slider once today is done
+        pg.click('button[data-a="selday"][data-v="fri"]')
+        pg.wait_for_timeout(100)
+        assert pg.locator('.swtrack').count() == 0
+        assert pg.locator('.fs-done-foot').is_visible()
+
+        # Direct entry points all blocked cleanly with toast
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          const checks = [];
+          T.act.start();
+          checks.push(['act.start', T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m]);
+          T.act.sliderGo('start');
+          checks.push(['sliderGo', T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m]);
+          T.S.ask = 'start'; T.S.modal = 'askday';
+          T.act.askgo();
+          checks.push(['askgo', T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m]);
+          window.startWorkout();
+          checks.push(['startWorkout', T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m]);
+          T.S.draft = { wo: { session: 'upper_pull' }, screen: 'active', at: Date.now() };
+          T.act.resume();
+          checks.push(['resume', T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m]);
+          return checks;
+        }""")
+        for name, scr, has_wo, msg in res:
+            assert scr == "today" and has_wo is False, (name, scr, has_wo, msg)
+            assert msg and "already completed" in msg.lower(), (name, msg)
+
+        # Workouts tab clearly marks today as completed
+        _goto_tab(pg, "workouts")
+        pg.wait_for_timeout(120)
+        wk_text = pg.locator('.scr.mw').inner_text()
+        assert "Today completed" in wk_text
+        assert pg.locator('.wdc.fs-wdc-done').count() == 1
+        assert pg.locator('.dp.fs-wk-done').count() == 1
+    finally:
+        ctx.close()
+
+
+def test_v203_completed_cardio_day_and_lockout(browser, static_url):
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        # Pin to Wednesday (cardio day) before logging -> Log Cardio slider visible
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 23, 9, 0, 0).getTime();
+          T.S.day = 'wed';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        assert pg.locator('.swtrack[data-a="startcardio"]').is_visible()
+
+        # Log today's cardio session -> completed dark emerald cardio card + lockout
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.api.post({t:'cardio',id:'20261223-cardio_a',date:'2026-12-23',session:'cardio_a',mode:'zone2_walk',duration_min:30,speed_kmh:5.5,incline_pct:8,distance_km:2.8});
+          T.render();
+        }""")
+        assert pg.locator('.fs-done-card.fs-done-cardio').is_visible()
+        assert pg.locator('.swtrack').count() == 0
+        txt = pg.locator('.fs-done-cardio').inner_text()
+        assert "Completed" in txt and "30 min" in txt and "Done for today" in txt
+
+        blocked = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.act.startcardio();
+          return [T.S.screen, T.S.toast && T.S.toast.m];
+        }""")
+        assert blocked[0] == "today" and "already completed" in blocked[1].lower(), blocked
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("width,height", [(412, 915), (360, 640), (320, 800), (480, 960)])
+def test_v203_completed_card_multi_viewport_no_overflow(browser, static_url, width, height):
+    ctx, pg = _open_touch(browser, static_url, width, height)
+    try:
+        _seed_completed_thu_session(pg)
+        m = pg.evaluate("""() => {
+          const nav = document.querySelector('.tabs').getBoundingClientRect();
+          const card = document.querySelector('.fs-done-card').getBoundingClientRect();
+          return {
+            sw: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight,
+            navH: nav.height, navBottom: nav.bottom, cardW: card.width,
+          };
+        }""")
+        assert m["sw"] <= m["vw"] + 1, m
+        assert m["navH"] == pytest.approx(67, abs=0.5), m
+        assert abs(m["navBottom"] - m["vh"]) <= 1.0, m
+        assert m["cardW"] <= m["vw"], m
+    finally:
+        ctx.close()
+
+
+def _seed_leftover_draft(pg):
+    """Put a leftover unfinished strength workout draft (from an earlier session) into state."""
+    pg.evaluate("""() => {
+      const T = window.__BUDDY_TEST__;
+      const nd = new Date(T.now ? T.now() : Date.now());
+      T.S.draft = { wo: { id: '20261222-lower_a', day: 'tue', session: 'lower_a', type: 'lower', exs: [], steps: [], si: 0, log: {}, t0: nd.getTime() },
+                    screen: 'active', at: nd.getTime() - 60000, p: 'p1' };
+      T.S.screen = 'today';
+      T.render();
+    }""")
+
+
+def test_v203_completed_cardio_hides_draft_banner_and_blocks_resume(browser, static_url):
+    """Leftover unfinished strength draft + today's cardio completed -> no Resume banner, act.resume() blocked."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 23, 9, 0, 0).getTime();
+          T.S.day = 'wed';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        _seed_leftover_draft(pg)
+        # control: before cardio is logged, the draft banner is shown
+        assert pg.locator('.banner [data-a="resume"]').count() == 1
+
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.api.post({t:'cardio',id:'20261223-cardio_a',date:'2026-12-23',session:'cardio_a',mode:'zone2_walk',duration_min:30,speed_kmh:5.5,incline_pct:8});
+          T.render();
+        }""")
+        assert pg.locator('.banner').count() == 0
+        assert pg.locator('[data-a="resume"]').count() == 0
+
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.act.resume();
+          return [T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m];
+        }""")
+        assert res[0] == "today" and res[1] is False, res
+        assert res[2] and "cardio is already completed" in res[2].lower(), res
+        assert pg.locator('[data-a="resume"]').count() == 0
+    finally:
+        ctx.close()
+
+
+def test_v203_completed_strength_hides_draft_banner(browser, static_url):
+    """Leftover unfinished draft + today's strength workout completed -> no Resume banner (mutation M8)."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.now = () => new Date(2026, 11, 24, 9, 0, 0).getTime();
+          T.S.day = 'thu';
+          T.S.screen = 'today';
+          T.render();
+        }""")
+        _seed_leftover_draft(pg)
+        assert pg.locator('.banner [data-a="resume"]').count() == 1
+
+        _seed_completed_thu_session(pg)
+        _seed_leftover_draft(pg)
+        assert pg.locator('.banner').count() == 0
+        assert pg.locator('[data-a="resume"]').count() == 0
+
+        res = pg.evaluate("""() => {
+          const T = window.__BUDDY_TEST__;
+          T.act.resume();
+          return [T.S.screen, !!T.S.wo, T.S.toast && T.S.toast.m];
+        }""")
+        assert res[0] == "today" and res[1] is False, res
+        assert res[2] and "workout is already completed" in res[2].lower(), res
     finally:
         ctx.close()

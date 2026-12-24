@@ -310,3 +310,137 @@ body {
     animation: none;
   }
 }
+
+/* 5. v2.0.3 — Option 1: Dark Emerald Completed Card + locked footer */
+.fs-done-card .fs-done-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-done-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #DDF3E4;
+  color: #04392B;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+}
+.fs-done-badge svg {
+  flex: none;
+}
+.fs-done-sub {
+  margin-top: 2px;
+  color: #CFE6D6;
+}
+.fs-done-mob {
+  margin: 12px 0 6px;
+}
+.fs-mob-chip {
+  cursor: default;
+  pointer-events: none;
+}
+.fs-mob-chip.done svg {
+  color: #BFE8CC;
+  flex: none;
+}
+.fs-mob-chip.skip {
+  opacity: 0.65;
+}
+.fs-done-pill {
+  background: #DDF3E4;
+  color: #04392B;
+  gap: 4px;
+  padding: 0 10px;
+}
+.fs-done-pill svg {
+  flex: none;
+}
+.fs-done-foot {
+  margin-top: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fs-done-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 0;
+}
+.fs-done-msg svg {
+  color: #BFE8CC;
+  flex: none;
+}
+.fs-done-rep {
+  flex: none;
+  background: transparent;
+  border: 0;
+  color: #CFE6D6;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 6px 2px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.fs-done-rep:active {
+  opacity: 0.72;
+}
+.wdc.fs-wdc-done {
+  background: #DDF3E4;
+  border-color: rgba(4, 57, 43, 0.32);
+}
+.wdc.fs-wdc-done b,
+.wdc.fs-wdc-done small {
+  color: #04392B;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.dp.fs-wk-done {
+  background: #04392B;
+  color: #FFFFFF;
+  gap: 4px;
+}
+@media (max-width: 340px) {
+  .fs-done-badge {
+    height: 24px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+  .fs-done-foot {
+    padding: 0 12px;
+  }
+  .fs-done-msg {
+    font-size: 13px;
+  }
+  .fs-done-rep {
+    font-size: 12.5px;
+  }
+  .fs-mob-chip {
+    font-size: 11.5px;
+    gap: 3px;
+    padding: 0 5px;
+  }
+  .fs-mob-chip small {
+    font-size: 10.5px;
+  }
+}
