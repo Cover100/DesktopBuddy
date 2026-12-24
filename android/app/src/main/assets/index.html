@@ -4852,6 +4852,7 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
         ['4w', '4W', 'Last 4 weeks'],
         ['12w', '12W', 'Last 12 weeks'],
         ['6m', '6M', 'Last 6 months'],
+        ['ytd', 'YTD', 'Year to date · 1 Jan – today'],
         ['all', 'All', 'All time']
       ];
       return formSheet(
@@ -5149,7 +5150,54 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
   }, { passive: true, capture: true });
 
   // ---------- v2.1.0: Simplified Reports — Option 1: 3-Way Focused Sub-Tabs ----------
-  const TF_LABELS = { '4w': '4W', '12w': '12W', '6m': '6M', 'all': 'All' };
+  const TF_LABELS = { '4w': '4W', '12w': '12W', '6m': '6M', 'ytd': 'YTD', 'all': 'All' };
+
+  // v2.2.2: Year to date = local 1 Jan 00:00 of the current year through today (local calendar dates,
+  // never UTC). Buckets follow the same weekly / fortnightly steps as the other ranges, aligned to
+  // Mondays but clipped to [1 Jan, today] so a prior-year 31 Dec can never leak into the first bucket.
+  function makeYtdRange() {
+    const nd = nowDate();
+    const today = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate());
+    const jan1 = new Date(nd.getFullYear(), 0, 1);
+    const startIso = iso(jan1), todayIso = iso(today);
+    const days = Math.max(1, Math.round((today - jan1) / 864e5) + 1);
+    const mode = Math.ceil(days / 7) <= 16 ? 'wk' : 'fn';
+    const step = mode === 'fn' ? 14 : 7;
+    const buckets = [];
+    for (let d = monOf(jan1); d <= today; d = addD(d, step)) {
+      const bs = d < jan1 ? jan1 : d;
+      let be = addD(d, step - 1);
+      if (be > today) be = today;
+      const sI = iso(bs), eI = iso(be);
+      buckets.push({ s: sI, e: eI, lb: sdY(sI, false), rl: (mode === 'fn' ? '2w ' : 'W/c ') + sdY(sI, false), cur: todayIso >= sI && todayIso <= eI });
+    }
+    // Elapsed weeks since 1 Jan, never below 1 (sessions/wk is safe on 1–2 Jan).
+    const weeks = Math.max(1, Math.round(days / 7));
+    return { rk: 'ytd', startIso, endIso: todayIso, todayIso, weeks, spanYr: false, label: sdY(startIso, false) + ' – ' + sdY(todayIso, false), buckets };
+  }
+  // PRs computed from sessions dated within [from, to] only, so a record set outside the range
+  // (e.g. prior-year 31 Dec) never hides or replaces this range's own records.
+  function prsWithin(from, to) {
+    const saved = DB.logs;
+    try {
+      DB.logs = saved.filter(l => l && typeof l.date === 'string' && l.date >= from && l.date <= to);
+      return allPRs();
+    } finally {
+      DB.logs = saved;
+    }
+  }
+  function pbTxtWithin(ex, from, to) {
+    const saved = DB.logs;
+    try {
+      DB.logs = saved.filter(l => l && typeof l.date === 'string' && l.date >= from && l.date <= to);
+      return pbTxt(ex);
+    } finally {
+      DB.logs = saved;
+    }
+  }
+  const baseMakeRange = makeRange;
+  makeRange = function(rk) { return rk === 'ytd' ? makeYtdRange() : baseMakeRange(rk); };
+
 
   function calcDeltaPct(pts) {
     const active = pts.filter(p => p.has && p.v > 0);
@@ -5235,8 +5283,9 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
   function renderReportsOverview(rg) {
     const R = S.rp;
     const allS = sess(), allC = kind('cardio'), allB = kind('body');
-    const inS = allS.filter(s => s.date >= rg.startIso && s.date <= rg.endIso);
-    const inC = allC.filter(c => c.date >= rg.startIso && c.date <= rg.endIso);
+    const hiIso = rg.todayIso || rg.endIso;   // YTD ends today; other ranges end on Sunday of this week
+    const inS = allS.filter(s => s.date >= rg.startIso && s.date <= hiIso);
+    const inC = allC.filter(c => c.date >= rg.startIso && c.date <= hiIso);
 
     const totSess = inS.length + inC.length;
     const spw = (totSess / rg.weeks).toFixed(1);
@@ -5304,13 +5353,14 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
     '</div>';
 
     // 3. 2-row Highlights card (Latest PR + Body weight)
-    const prs = allPRs();
+    const prs = R.r === 'ytd' ? prsWithin(rg.startIso, hiIso) : allPRs();
     const latestPr = prs.slice().sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0))[0] || null;
     const prText = latestPr ? ((CAT[latestPr.ex] ? CAT[latestPr.ex][0] : latestPr.ex) + ' · ' + latestPr.val) : 'No PRs yet';
 
     const wLogs = allB.filter(b => b && b.weight_kg != null && b.weight_kg !== '' && fin(Number(b.weight_kg)));
-    const lastW = wLogs.length ? wLogs[wLogs.length - 1] : null;
-    const inW = wLogs.filter(b => b.date >= rg.startIso && b.date <= rg.endIso);
+    const inW = wLogs.filter(b => b.date >= rg.startIso && b.date <= hiIso);
+    // YTD shows the latest weigh-in of this year (never a prior-year one); other ranges keep the overall latest.
+    const lastW = R.r === 'ytd' ? (inW.length ? inW[inW.length - 1] : null) : (wLogs.length ? wLogs[wLogs.length - 1] : null);
     let bwValHtml = '<b>Log body weight</b>';
     if (lastW) {
       let deltaTxt = '';
@@ -5342,7 +5392,8 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
 
   function renderReportsExercises(rg) {
     const R = S.rp;
-    const allS = sess();
+    const hiIso = rg.todayIso || rg.endIso;
+    const allS = R.r === 'ytd' ? sess().filter(s => s.date >= rg.startIso && s.date <= hiIso) : sess();
     const loggedEx = [];
     for (let i = allS.length - 1; i >= 0; i--) {
       (allS[i].ex || []).forEach(e => {
@@ -5361,7 +5412,7 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
       if (v == null) return;
       allExPts.push({ date: s.date, x: dd(s.date).getTime(), v, lb: sdY(s.date, rg.spanYr), rl: sdY(s.date, rg.spanYr), vf: fmtExVal(ex, m, v) });
     });
-    const exPts = allExPts.filter(p => p.date >= rg.startIso && p.date <= rg.endIso);
+    const exPts = allExPts.filter(p => p.date >= rg.startIso && p.date <= hiIso);
     const hl = [];
     const b0 = baseFor(ex), b0p = b0 && allExPts.find(p => p.date === b0.date);
     if (b0p) hl.push({ y: b0p.v, t: 'baseline ' + b0p.vf });
@@ -5379,10 +5430,10 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
           ? '<div class="chips" style="margin-bottom:6px">' + mDefs.map(([k, l]) => '<button class="chip" data-a="rpexm" data-ex="' + esc(ex) + '" data-v="' + k + '" aria-pressed="' + (m === k) + '">' + l + '</button>').join('') + '</div>'
           : '') +
       chart({ cid: 'ex', kind: 'line', pts: exPts, hl, pr: prPt, int: m !== 'maxw', empty: 'No ' + CAT[ex][0] + ' entries in this range yet', a: CAT[ex][0] + ' progression' + (prPt ? ', best ' + prPt.vf : '') }) +
-      '<div class="row sm" style="margin-top:8px"><span class="pill">' + ic('i-star', 14) + ' PB ' + pbTxt(ex) + '</span><span class="mut">Last ' + lastTxt(ex) + '</span></div>' +
+      '<div class="row sm" style="margin-top:8px"><span class="pill">' + ic('i-star', 14) + ' PB ' + (R.r === 'ytd' ? pbTxtWithin(ex, rg.startIso, hiIso) : pbTxt(ex)) + '</span><span class="mut">Last ' + lastTxt(ex) + '</span></div>' +
     '</div>';
 
-    const prs = allPRs(), shownPrs = R.prAll ? prs : prs.slice(0, 8);
+    const prs = R.r === 'ytd' ? prsWithin(rg.startIso, hiIso) : allPRs(), shownPrs = R.prAll ? prs : prs.slice(0, 8);
     h += '<div class="card sec"><h2>Personal records</h2>' +
       (prs.length
         ? shownPrs.map(p =>
@@ -5392,7 +5443,7 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
             '</div>'
           ).join('') +
           (prs.length > 8 ? '<button class="btn sec sm2" style="margin-top:10px" data-a="rppr">' + (R.prAll ? 'Show less' : 'Show all (' + prs.length + ')') + '</button>' : '')
-        : '<p class="mut sm" style="margin-top:8px">No records yet. Finish a workout to set your first.</p>') +
+        : '<p class="mut sm" style="margin-top:8px">' + (R.r === 'ytd' && allPRs().length ? 'No records set this year yet.' : 'No records yet. Finish a workout to set your first.') + '</p>') +
     '</div>';
 
     h += readyCard();
@@ -5403,7 +5454,8 @@ function xmove(from,to){const xs=S.we.exs,L=ssLetters(xs);let s=from,n=1;if(L[fr
     const R = S.rp, fl = R.fl;
     const all = [...sess(), ...kind('cardio'), ...kind('body')]
       .sort((a, b) => a.date > b.date ? -1 : a.date < b.date ? 1 : String(a.id) > String(b.id) ? -1 : 1);
-    const inRange = R.r === 'all' ? all : all.filter(x => x.date >= rg.startIso && x.date <= rg.endIso);
+    const hiIso = rg.todayIso || rg.endIso;
+    const inRange = R.r === 'all' ? all : all.filter(x => x.date >= rg.startIso && x.date <= hiIso);
     const allEx = [...new Set(sess().flatMap(s => (s.ex || []).map(e => e.ex)))].filter(Boolean);
 
     let rows = inRange;
