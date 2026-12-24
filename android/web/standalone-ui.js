@@ -2083,4 +2083,115 @@
       render();
     }
   });
+
+  // ---------- v2.2.1: per-set rep goal = max historical reps for that set index (current profile) ----------
+  // Old target() used last session's same set + 1, clamped to the plan range. Now the big "<N> x"
+  // indicator and the rest/final-set picker default show the best reps ever logged at that set index
+  // across the current profile's saved sessions. No history for that exercise/index -> plan range[0].
+  // Hold (timed) exercises keep the old target.
+  const isRepEx = ex => !!CAT[ex] && CAT[ex][1] !== 'hold';
+  const repNum = v => { if (v == null || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+  // Reps of one logged set for side 'l' | 'r' | null (combined). Legacy fallbacks:
+  // a side missing reps_l/reps_r uses reps; a combined record without reps uses min(reps_l, reps_r).
+  function setRepsFor(x, side) {
+    if (side === 'l') return repNum(x.reps_l != null ? x.reps_l : x.reps);
+    if (side === 'r') return repNum(x.reps_r != null ? x.reps_r : x.reps);
+    if (x.reps != null) return repNum(x.reps);
+    const l = repNum(x.reps_l), r = repNum(x.reps_r);
+    if (l == null) return r;
+    if (r == null) return l;
+    return Math.min(l, r);
+  }
+  // Max reps logged at set index i for exercise ex (side optional). sess() is the current profile's
+  // saved, non-deleted sessions, so profiles stay isolated. The session being logged now never counts.
+  // Non-positive / invalid / not-completed entries are ignored. Returns null when there is no history.
+  function histMaxSetReps(ex, i, side) {
+    const curId = S.wo && S.wo.id, today = iso(nowDate());
+    let best = null;
+    sess().forEach(s => {
+      if (s.id === curId || s.date > today) return;
+      (s.ex || []).forEach(e => {
+        if (!e || e.ex !== ex) return;
+        const x = (e.sets || [])[i];
+        if (!x || x.completed === false) return;
+        const v = setRepsFor(x, side || null);
+        if (v == null || v <= 0) return;
+        if (best == null || v > best) best = v;
+      });
+    });
+    return best;
+  }
+  function setGoal(pe, s, side) {
+    if (!pe || !CAT[pe.ex] || !isRepEx(pe.ex)) return target(pe, s);
+    const m = histMaxSetReps(pe.ex, s, side);
+    if (m == null) return Math.max(1, Math.round(Number(pe.reps[0]) || 1));
+    return Math.max(1, Math.round(m));
+  }
+  // Side key ('l'/'r') of the side currently shown on a per-side set page
+  const curSideKey = w => String(sideCur(w)).toLowerCase();
+
+  // Per-side set pages: the stepper starts on this side's per-set max (first side at set start,
+  // second side after the switch) instead of the old target / matching the first side.
+  const origSideReset221 = sideReset;
+  window.sideReset = function(w) {
+    const r = origSideReset221.apply(this, arguments);
+    try {
+      if (w && S.wo === w && w.steps && w.steps[w.si]) {
+        const st = w.steps[w.si], pe = w.exs[st.e];
+        if (sideMode(w, pe)) w.sv = setGoal(pe, st.s, curSideKey(w));
+      }
+    } catch (e) { /* keep old behaviour on unexpected state */ }
+    return r;
+  };
+  const origAdvanceSwitch221 = advanceSwitch;
+  window.advanceSwitch = function() {
+    const r = origAdvanceSwitch221.apply(this, arguments);
+    const w = S.wo;
+    if (w && !w.gsw && S.screen === 'active' && w.steps[w.si]) {
+      const st = w.steps[w.si], pe = w.exs[st.e];
+      if (sideMode(w, pe) && sideCur(w) === SIDE_ORDER[1]) { w.sv = setGoal(pe, st.s, curSideKey(w)); save(); render(); }
+    }
+    return r;
+  };
+
+  // Non-per-side sets: the default reps written when the set is completed feed the rest / final-set
+  // picker, so replace the old target default with this set's goal. doneStep is captured by the tap
+  // handler table (act.done) at load, so hook finishSet (called by name) instead, before it records
+  // the set and renders the rest / final-set screen.
+  const origFinishSet221 = finishSet;
+  window.finishSet = function(rec) {
+    const w = S.wo;
+    if (w && rec && S.screen === 'active' && w.steps[w.si] && !w.finBack) {
+      const st = w.steps[w.si], pe = w.exs[st.e];
+      if (!sideMode(w, pe) && isRepEx(pe.ex) && rec.reps != null) rec.reps = setGoal(pe, st.s, null);
+    }
+    return origFinishSet221.apply(this, arguments);
+  };
+
+  // Active exercise screen: show this set's goal in the big "<N> x" (or "kg × N") indicator.
+  const prevVActive221 = vActive;
+  window.vActive = function() {
+    let html = prevVActive221.apply(this, arguments);
+    const w = S.wo;
+    if (!w || S.screen !== 'active' || !w.steps[w.si]) return html;
+    const st = w.steps[w.si], pe = w.exs[st.e];
+    if (!isRepEx(pe.ex)) return html;
+    if (sideActive()) {
+      const old = target(pe, st.s), g = setGoal(pe, st.s, curSideKey(w));
+      if (old !== g) html = html.replace('Target ' + old + ' reps · this side only', 'Target ' + g + ' reps · this side only');
+      // Second side no longer copies the first side's reps, so only say "Matched to" when it really matches.
+      if (sideCur(w) === SIDE_ORDER[1] && w.s1 != null && w.sv !== w.s1) {
+        html = html.replace('Matched to ' + SIDE_NAME[SIDE_ORDER[0]].toLowerCase() + ': ' + w.s1, 'Target ' + w.sv + ' reps · this side only');
+      }
+      return html;
+    }
+    const old = target(pe, st.s), g = setGoal(pe, st.s, null);
+    if (old === g) return html;
+    if (CAT[pe.ex][1] === 'rw') {
+      html = html.replace('<span style="font-size:36px;color:#5B675F">×</span><span>' + old + '</span>', '<span style="font-size:36px;color:#5B675F">×</span><span>' + g + '</span>');
+    } else {
+      html = html.replace('<div class="tgt"><span>' + old + '</span><small>x</small></div>', '<div class="tgt"><span>' + g + '</span><small>x</small></div>');
+    }
+    return html;
+  };
 })();

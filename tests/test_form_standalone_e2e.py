@@ -625,7 +625,7 @@ def test_v201_native_insets_single_source_and_version():
     css = (root / "web/standalone.css").read_text(encoding="utf-8")
     assert "--sb: 0px;" in css and "--st: 0px;" in css
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    assert "versionCode = 7" in gradle and 'versionName = "2.2.0"' in gradle
+    assert "versionCode = 8" in gradle and 'versionName = "2.2.1"' in gradle
 
 
 # ======================= Form v2.0.2: web-style active tab badge =======================
@@ -1683,5 +1683,323 @@ def test_v220_history_edit_legacy_perside_without_reps_and_blank_rejected(browse
         assert pg.locator('button[data-a="heditsave"]').is_visible()
         bench = pg.evaluate("() => window.__BUDDY_TEST__.DB.logs.find(l => l.id === '20261223-upper_push').ex[0].sets[0].reps")
         assert bench == 10, bench
+    finally:
+        ctx.close()
+
+
+
+# ---------- v2.2.1: per-set rep goal = max historical reps for that set index ----------
+
+_V221_SESSION = """([sid, date, ex, sets]) => {
+  const T = window.__BUDDY_TEST__;
+  T.now = () => new Date(2026, 11, 24, 10, 0, 0).getTime();
+  T.api.post({ t: 'session', id: sid, date, day: 'thu', session: 'upper_pull',
+    started_at: date + 'T08:00:00+10:00', duration_min: 30, duration_sec: 1800,
+    warmup: { status: 'done', items: [] }, cooldown: { status: 'done', items: [] },
+    ex: [{ ex, sets }] });
+}"""
+
+
+def _v221_seed(pg, sid, date, ex, sets):
+    pg.evaluate(_V221_SESSION, [sid, date, ex, sets])
+    pg.wait_for_timeout(80)
+
+
+def _v221_use_chinup(pg, rng=(8, 10), sets=4):
+    """Cody's plan uses Chin-ups on Thursday; swap the default Pull-up for Chin-up in memory."""
+    pg.evaluate("""([rng, sets]) => {
+      const T = window.__BUDDY_TEST__;
+      const plan = JSON.parse(JSON.stringify(T.DB.plan));
+      Object.assign(plan.days.thu.exercises[0], { ex: 'chinup', reps: rng, sets });
+      T.DB.plan = plan;
+      T.S.day = 'thu'; T.S.screen = 'today'; T.render();
+    }""", [list(rng), sets])
+
+
+def _v221_start(pg):
+    pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.act.start(); T.act.flexskip(); T.render(); }")
+    pg.wait_for_timeout(100)
+
+
+def _v221_active(pg):
+    return pg.evaluate("""() => {
+      const t = document.querySelector('.sheet .tgt');
+      const m = document.querySelector('.sheet .meta');
+      return { screen: window.__BUDDY_TEST__.S.screen, tgt: t ? t.textContent.trim() : null,
+               meta: m ? m.textContent.replace(/\\s+/g, ' ').trim() : null };
+    }""")
+
+
+def _v221_picked(pg):
+    return pg.evaluate("""() => [...document.querySelectorAll('.picker')].map(p => {
+      const b = p.querySelector('[aria-pressed=true]');
+      const centred = b ? Math.abs((b.offsetLeft + b.offsetWidth / 2) - (p.scrollLeft + p.clientWidth / 2)) : null;
+      return { label: p.getAttribute('aria-label'), v: b ? b.textContent.trim() : null, off: centred,
+               min: Math.min(...[...p.querySelectorAll('button')].map(x => +x.textContent)) };
+    })""")
+
+
+def _v221_done(pg):
+    pg.evaluate("() => { window.__BUDDY_TEST__.act.done(); }")
+    pg.wait_for_timeout(80)
+
+
+def _v221_next(pg):
+    pg.evaluate("() => { window.__BUDDY_TEST__.act.next(); }")
+    pg.wait_for_timeout(80)
+
+
+def test_v221_perset_max_active_indicator_and_context(browser, static_url):
+    """Set 1/2/3/4 big '<N> x' shows the max historical reps at that set index across sessions
+    (8·5·3 and 10·4·4·4 -> 10, 5, 4, 4) while Range, ★ Best and ↻ last stay visible."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _v221_seed(pg, "20261210-upper_pull", "2026-12-10", "chinup",
+                   [{"reps": 8, "completed": True}, {"reps": 5, "completed": True}, {"reps": 3, "completed": True}])
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "chinup",
+                   [{"reps": 10, "completed": True}, {"reps": 4, "completed": True},
+                    {"reps": 4, "completed": True}, {"reps": 4, "completed": True}])
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        seen = []
+        for k in range(4):
+            a = _v221_active(pg)
+            assert a["screen"] == "active", a
+            seen.append(a["tgt"])
+            assert "Range 8–10" in a["meta"], a
+            assert "Best 10x" in a["meta"], a
+            assert "10·4·4·4" in a["meta"], a
+            _v221_done(pg)
+            if k < 3:
+                _v221_next(pg)
+        assert seen == ["10x", "5x", "4x", "4x"], seen
+    finally:
+        ctx.close()
+
+
+def test_v221_rest_picker_preselects_set_max_and_commits_on_skip(browser, static_url):
+    """Rest picker pre-selects & centres the just-completed set's max historical reps ([5] on
+    Set 2) and SKIP REST / timer expiry commits that value without tapping a number."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _v221_seed(pg, "20261210-upper_pull", "2026-12-10", "chinup",
+                   [{"reps": 8, "completed": True}, {"reps": 5, "completed": True}, {"reps": 3, "completed": True}])
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "chinup",
+                   [{"reps": 10, "completed": True}, {"reps": 4, "completed": True},
+                    {"reps": 4, "completed": True}, {"reps": 4, "completed": True}])
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        _v221_done(pg)  # set 1 -> rest
+        assert pg.evaluate("() => window.__BUDDY_TEST__.S.screen") == "rest"
+        assert "How many Chin-up did you do?" in pg.inner_text("body")
+        pk = _v221_picked(pg)
+        assert pk[0]["v"] == "10", pk
+        pg.click("#skip")  # SKIP REST
+        pg.wait_for_timeout(100)
+        _v221_done(pg)  # set 2 -> rest
+        pk = _v221_picked(pg)
+        assert pk[0]["v"] == "5", pk
+        assert pk[0]["off"] is not None and pk[0]["off"] <= 2, pk
+        # Let the rest timer expire instead of tapping: still commits the pre-selected 5
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.wo.restEnd = T.S.wo.restEnd - 3600000; }")
+        pg.evaluate("() => window.__BUDDY_TEST__.tick()")
+        pg.wait_for_timeout(100)
+        log = pg.evaluate("() => window.__BUDDY_TEST__.S.wo.log[0].map(r => r.reps)")
+        assert log[:2] == [10, 5], log
+        assert _v221_active(pg)["tgt"] == "4x"
+        _v221_done(pg)
+        assert _v221_picked(pg)[0]["v"] == "4"
+        pg.click("#skip")
+        pg.wait_for_timeout(100)
+        _v221_done(pg)  # set 4 (last set of exercise) -> rest before next exercise
+        assert _v221_picked(pg)[0]["v"] == "4"
+        pg.click("#skip")
+        pg.wait_for_timeout(100)
+        log = pg.evaluate("() => window.__BUDDY_TEST__.S.wo.log[0].map(r => r.reps)")
+        assert log == [10, 5, 4, 4], log
+    finally:
+        ctx.close()
+
+
+def test_v221_fallback_to_plan_range_for_unseen_exercise_or_set(browser, static_url):
+    """No history for the exercise, or no history at that set index (Set 4 when history has
+    3 sets), falls back to the plan's range[0]."""
+    ctx, pg = _open_touch(browser, static_url, 360, 640)
+    try:
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        assert _v221_active(pg)["tgt"] == "8x"
+        _v221_done(pg)
+        assert _v221_picked(pg)[0]["v"] == "8"
+    finally:
+        ctx.close()
+
+    ctx, pg = _open_touch(browser, static_url, 360, 640)
+    try:
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "chinup",
+                   [{"reps": 10, "completed": True}, {"reps": 5, "completed": True}, {"reps": 4, "completed": True}])
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        seen = []
+        for k in range(4):
+            seen.append(_v221_active(pg)["tgt"])
+            _v221_done(pg)
+            if k == 3:
+                assert _v221_picked(pg)[0]["v"] == "8"
+            if k < 3:
+                _v221_next(pg)
+        assert seen == ["10x", "5x", "4x", "8x"], seen
+    finally:
+        ctx.close()
+
+
+def test_v221_low_rep_history_clamped_to_at_least_one(browser, static_url):
+    """Historical 0 (or invalid) reps never become a 0 / negative goal; 1-rep history shows 1
+    and the picker includes and pre-selects it."""
+    ctx, pg = _open_touch(browser, static_url, 360, 640)
+    try:
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "chinup",
+                   [{"reps": 6, "completed": True}, {"reps": 0, "completed": True},
+                    {"reps": 1, "completed": True}, {"reps": -2, "completed": True}])
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        assert _v221_active(pg)["tgt"] == "6x"
+        _v221_done(pg); _v221_next(pg)
+        # Set 2: only a 0 logged -> ignored -> plan range[0] = 8
+        assert _v221_active(pg)["tgt"] == "8x"
+        _v221_done(pg); _v221_next(pg)
+        assert _v221_active(pg)["tgt"] == "1x"
+        _v221_done(pg)
+        pk = _v221_picked(pg)
+        assert pk[0]["v"] == "1" and pk[0]["min"] >= 1, pk
+        pg.click("#skip")
+        pg.wait_for_timeout(100)
+        # Set 4: only -2 logged -> ignored -> range[0]
+        assert _v221_active(pg)["tgt"] == "8x"
+        log = pg.evaluate("() => window.__BUDDY_TEST__.S.wo.log[0].map(r => r.reps)")
+        assert log[:3] == [6, 8, 1], log
+    finally:
+        ctx.close()
+
+
+def _v221_goto_rows(pg):
+    for _ in range(4):
+        _v221_done(pg)
+        if pg.evaluate("() => window.__BUDDY_TEST__.S.screen") == "rest":
+            _v221_next(pg)
+    if pg.evaluate("() => window.__BUDDY_TEST__.S.screen") == "final":
+        pg.evaluate("() => window.__BUDDY_TEST__.act.finalgo()")
+        pg.wait_for_timeout(80)
+    assert pg.evaluate("() => window.__BUDDY_TEST__.S.wo.exs[window.__BUDDY_TEST__.S.wo.steps[window.__BUDDY_TEST__.S.wo.si].e].ex") == "db_row_1arm"
+
+
+def _v221_side(pg):
+    return pg.evaluate("""() => { const w = window.__BUDDY_TEST__.S.wo; return {
+      screen: window.__BUDDY_TEST__.S.screen, side: w.sph, sv: (document.querySelector('#sv') || {}).textContent,
+      cap: (document.querySelector('.cap2') || {}).textContent }; }""")
+
+
+def test_v221_perside_lr_set_max_with_legacy_records(browser, static_url):
+    """Per-side exercise: each side's page targets that side's max at the set index
+    (legacy reps-only records count for both sides)."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _v221_seed(pg, "20261210-upper_pull", "2026-12-10", "db_row_1arm", [
+            {"reps_l": 10, "reps_r": 8, "reps": 8, "weight_kg": 20, "completed": True},
+            {"reps": 9, "weight_kg": 20, "completed": True},
+            {"reps_l": 6, "reps_r": 5, "weight_kg": 20, "completed": True}])
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "db_row_1arm", [
+            {"reps_l": 7, "reps_r": 9, "reps": 7, "weight_kg": 20, "completed": True},
+            {"reps_l": 12, "reps_r": 4, "reps": 4, "weight_kg": 20, "completed": True}])
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.day = 'thu'; T.S.screen = 'today'; T.render(); }")
+        _v221_start(pg)
+        _v221_goto_rows(pg)
+        expect = [("R", "9"), ("L", "10"), ("R", "9"), ("L", "12"), ("R", "5"), ("L", "6")]
+        got = []
+        for k in range(3):
+            s = _v221_side(pg); got.append((s["side"], s["sv"]))
+            _v221_done(pg)
+            assert pg.evaluate("() => window.__BUDDY_TEST__.S.screen") == "switch"
+            pg.evaluate("() => window.__BUDDY_TEST__.act.swgo()")
+            pg.wait_for_timeout(80)
+            s = _v221_side(pg); got.append((s["side"], s["sv"]))
+            assert "Matched to" not in (s["cap"] or "") or s["sv"] == pg.evaluate("() => String(window.__BUDDY_TEST__.S.wo.s1)"), s
+            _v221_done(pg)
+            chips = pg.evaluate("() => [...document.querySelectorAll('.chp')].map(c => c.textContent.trim())")
+            assert chips[0] == expect[2 * k][0] + " " + expect[2 * k][1], chips
+            assert chips[1] == expect[2 * k + 1][0] + " " + expect[2 * k + 1][1], chips
+            if pg.evaluate("() => window.__BUDDY_TEST__.S.screen") == "rest":
+                # Edit opens the L/R pickers pre-filled with the logged per-side defaults
+                pg.click('button[data-a="redit"]')
+                pg.wait_for_timeout(80)
+                pk = _v221_picked(pg)
+                assert [p["v"] for p in pk] == [expect[2 * k + 1][1], expect[2 * k][1]] or \
+                       sorted(p["v"] for p in pk) == sorted([expect[2 * k][1], expect[2 * k + 1][1]]), pk
+                _v221_next(pg)
+        assert got == expect, got
+        log = pg.evaluate("() => window.__BUDDY_TEST__.S.wo.log[1].map(r => [r.reps_l, r.reps_r, r.reps])")
+        assert log == [[10, 9, 9], [12, 9, 9], [6, 5, 5]], log
+    finally:
+        ctx.close()
+
+
+def test_v221_perside_lr_off_combined_picker_uses_combined_max(browser, static_url):
+    """With L/R logging off, the combined indicator and rest picker use the combined per-set max
+    (reps, or min(L, R) on legacy records without reps)."""
+    ctx, pg = _open_touch(browser, static_url, 360, 640)
+    try:
+        _v221_seed(pg, "20261210-upper_pull", "2026-12-10", "db_row_1arm", [
+            {"reps_l": 10, "reps_r": 8, "reps": 8, "weight_kg": 20, "completed": True},
+            {"reps_l": 7, "reps_r": 6, "weight_kg": 20, "completed": True}])
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "db_row_1arm", [
+            {"reps_l": 7, "reps_r": 9, "reps": 7, "weight_kg": 20, "completed": True}])
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.day = 'thu'; T.S.screen = 'today'; T.render(); }")
+        _v221_start(pg)
+        _v221_goto_rows(pg)
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.wo.lr = { db_row_1arm: false }; T.render(); }")
+        a = _v221_active(pg)
+        assert a["tgt"].endswith("×8"), a  # combined set 1: max(8, 7) = 8
+        _v221_done(pg)
+        assert _v221_picked(pg)[0]["v"] == "8"
+        _v221_next(pg)
+        a = _v221_active(pg)
+        assert a["tgt"].endswith("×6"), a  # set 2: legacy min(7, 6) = 6
+        _v221_done(pg)
+        assert _v221_picked(pg)[0]["v"] == "6"
+    finally:
+        ctx.close()
+
+
+def test_v221_profile_isolation_of_perset_targets(browser, static_url):
+    """History from profile A never feeds profile B's per-set targets."""
+    ctx, pg = _open_touch(browser, static_url, 412, 915)
+    try:
+        _v221_seed(pg, "20261217-upper_pull", "2026-12-17", "chinup",
+                   [{"reps": 10, "completed": True}, {"reps": 5, "completed": True}, {"reps": 4, "completed": True}])
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        assert _v221_active(pg)["tgt"] == "10x"
+
+        # Create & open a second profile (fresh history)
+        pg.evaluate("() => { const T = window.__BUDDY_TEST__; T.S.wo = null; T.S.draft = null; }")
+        pg.reload(); pg.wait_for_selector('.tabs'); pg.wait_for_timeout(300)
+        pg.click('.tabs button[data-v="settings"]')
+        pg.wait_for_timeout(150)
+        pg.click('button[data-a="setsub"][data-v="account"]')
+        pg.wait_for_timeout(150)
+        pg.click('button[data-a="pfswitch"]')
+        pg.wait_for_selector('button[data-a="pfnew"]')
+        pg.click('button[data-a="pfnew"]')
+        pg.wait_for_selector("#pfn")
+        pg.fill("#pfn", "Partner")
+        pg.click("#pfgo")
+        pg.wait_for_timeout(500)
+        pg.evaluate("() => { window.__BUDDY_TEST__.now = () => new Date(2026, 11, 24, 10, 0, 0).getTime(); }")
+        assert pg.evaluate("() => window.__BUDDY_TEST__.DB.logs.filter(l => l.t === 'session').length") == 0
+        _v221_use_chinup(pg)
+        _v221_start(pg)
+        assert _v221_active(pg)["tgt"] == "8x"
+        _v221_done(pg)
+        assert _v221_picked(pg)[0]["v"] == "8"
     finally:
         ctx.close()
